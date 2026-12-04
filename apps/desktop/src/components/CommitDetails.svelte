@@ -6,6 +6,7 @@
   import type { Commit, FileChange, RepoStatus, StatusEntry } from '../lib/ipc';
   import { fileHistory, errorText, openPath, repoStatus } from '../lib/ipc';
   import { buildFileTree, type TreeNode } from '../lib/fileTree';
+  import { isModKey } from '../lib/keymap';
   import { fullTimestamp } from '../lib/format';
   import Avatar from './Avatar.svelte';
   import FileTree from './FileTree.svelte';
@@ -199,7 +200,7 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       cancelEdit();
-    } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    } else if (isModKey(e) && e.key === 'Enter') {
       e.preventDefault();
       void saveEdit();
     }

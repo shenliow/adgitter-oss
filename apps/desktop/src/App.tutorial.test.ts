@@ -65,6 +65,17 @@ async function settleAll() {
 }
 
 describe("tutorial startup trigger", () => {
+  it("holds the crash-report notice back while the tutorial runs (it would cover targets)", async () => {
+    const notice = () =>
+      document.querySelector(`[aria-label="${t("crashConsent.label")}"]`);
+    await mountApp({
+      settings: { tutorial: { completed: false }, crashReports: "unset" },
+      openRepo: false,
+    });
+    expect(welcomeTour()).not.toBeNull();
+    expect(notice()).toBeNull();
+  });
+
   it("greets a first launch in the main window with the welcome tour", async () => {
     await mountApp({
       settings: { tutorial: { completed: false } },

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { mount, unmount, flushSync, type ComponentProps } from "svelte";
 import SettingsModal from "./SettingsModal.svelte";
+import { registerFixturePacks, resetFixturePacks } from "../test/fixturePacks";
 import { DEFAULT_SETTINGS, type Settings } from "../lib/settings";
 import type { TutorialEvent } from "../lib/tutorial/types";
 
@@ -8,7 +9,7 @@ import type { TutorialEvent } from "../lib/tutorial/types";
 // environment. `VITE_STORE_MOCK` lives in a gitignored `.env`, so it reads
 // `false` in a normal checkout (real entitlement → the harness owns nothing,
 // every paid row shows Buy) but is UNSET inside a `git worktree`, where
-// `MOCK_STORE` defaults to true and demo-owns `synthwave` — so a test that
+// `MOCK_STORE` defaults to true (owning nothing) — so a test that
 // waits for an Apply button passes in one and fails in the other. Own exactly
 // one paid pack, which is what the assertions below actually need.
 vi.mock("../lib/themes/storeOwnership.svelte", async (importOriginal) => {
@@ -19,7 +20,7 @@ vi.mock("../lib/themes/storeOwnership.svelte", async (importOriginal) => {
   return {
     ...actual,
     MOCK_STORE: false,
-    ownsStoreTheme: (id: string) => id === "default" || id === "synthwave",
+    ownsStoreTheme: (id: string) => id === "default" || id === "fx-neon",
   };
 });
 
@@ -43,6 +44,7 @@ let host: HTMLDivElement;
 let app: any;
 
 beforeEach(() => {
+  registerFixturePacks();
   gitIpc.getGitEmail.mockReset();
   gitIpc.setGitEmail.mockReset();
   gitIpc.setGitName.mockReset();
@@ -54,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetFixturePacks();
   if (app) unmount(app);
   host?.remove();
   app = undefined;
@@ -146,9 +149,9 @@ describe("SettingsModal", () => {
 
     // Every remaining tab routes to a real panel (Hooks/Webhooks stubs are
     // gone) — Shortcut renders the keymap editor.
-    tab(h, "Shortcut").click();
+    tab(h, "Shortcuts").click();
     flushSync();
-    expect(h.querySelector("h2")?.textContent).toBe("Shortcut");
+    expect(h.querySelector("h2")?.textContent).toBe("Shortcuts");
     expect(h.querySelector(".placeholder")).toBeNull();
   });
 
@@ -168,7 +171,7 @@ describe("SettingsModal", () => {
     settings.keymap = { pull: "Mod+P" }; // collides with push's default Mod+P
     const onSave = vi.fn();
     const h = render({ settings, onSave });
-    tab(h, "Shortcut").click();
+    tab(h, "Shortcuts").click();
     flushSync();
     expect(ok(h).disabled).toBe(true);
     ok(h).click();
@@ -193,7 +196,7 @@ describe("SettingsModal: repo-level settings (General/Personalize/Themes/Log Any
 
   it("shows no scope hint on a global-only tab (e.g. Shortcut)", () => {
     const h = render({ repoPath: "/repo" });
-    tab(h, "Shortcut").click();
+    tab(h, "Shortcuts").click();
     flushSync();
     expect(h.querySelector(".scope-hint")).toBeNull();
   });
@@ -318,7 +321,7 @@ describe("SettingsModal: personalize preview reporting (onPersonalizePreview)", 
 
   it("with a repo open, the first report is the repo-scoped personalize, not the global one", () => {
     const settings = structuredClone(DEFAULT_SETTINGS);
-    settings.personalize.graphTheme = "synthwave";
+    settings.personalize.graphTheme = "fx-neon";
     const onPersonalizePreview = vi.fn();
     render({
       settings,
@@ -326,12 +329,12 @@ describe("SettingsModal: personalize preview reporting (onPersonalizePreview)", 
       projectGeneral: { ...DEFAULT_SETTINGS.general },
       projectPersonalize: {
         ...DEFAULT_SETTINGS.personalize,
-        graphTheme: "blueprint",
+        graphTheme: "fx-draft",
       },
       projectLogAnytime: { ...DEFAULT_SETTINGS.logAnytime },
       onPersonalizePreview,
     });
-    expect(onPersonalizePreview.mock.calls[0][0].graphTheme).toBe("blueprint");
+    expect(onPersonalizePreview.mock.calls[0][0].graphTheme).toBe("fx-draft");
   });
 });
 
@@ -755,7 +758,7 @@ describe("SettingsModal — guided-tutorial hooks", () => {
 
   it("with a repo open, themeChanged compares against the repo's own theme", () => {
     const settings = structuredClone(DEFAULT_SETTINGS);
-    settings.personalize.graphTheme = "synthwave";
+    settings.personalize.graphTheme = "fx-neon";
     const events: TutorialEvent[] = [];
     const h = render({
       settings,
@@ -765,7 +768,7 @@ describe("SettingsModal — guided-tutorial hooks", () => {
       // modal OPENED with, so saving it untouched is not a theme change.
       projectPersonalize: {
         ...DEFAULT_SETTINGS.personalize,
-        graphTheme: "blueprint",
+        graphTheme: "fx-draft",
       },
       projectLogAnytime: { ...DEFAULT_SETTINGS.logAnytime },
       onTutorialEvent: (e) => events.push(e),

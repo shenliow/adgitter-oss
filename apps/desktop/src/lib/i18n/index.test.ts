@@ -20,7 +20,7 @@ describe("i18n runtime", () => {
   it("uses the zh-Hant translation for every launch-locale key (100% covered)", () => {
     setLocale("zh-Hant");
     // topbar.repoFallback used to be en-only; zh-Hant is now complete.
-    expect(t("topbar.repoFallback")).toBe("儲存庫名稱");
+    expect(t("topbar.repoFallback")).toBe("儲存庫");
   });
 
   it("every locale is now fully translated — no en fallback", () => {

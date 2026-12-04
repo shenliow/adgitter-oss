@@ -7,7 +7,8 @@
  * functions here so they can never disagree about whether a given id is
  * owned:
  *
- *   • A pack with no `priceUsd` is a free built-in (`default`) — always owned.
+ *   • A pack with no `priceUsd` is a free built-in (`default`, `midnight`) —
+ *     always owned.
  *   • A priced item is owned once purchased.
  *
  * Two backends, selected by the `VITE_STORE_MOCK` env flag (repo-root env,
@@ -35,6 +36,7 @@ import { graphThemes, type GraphThemePack } from "../graphTheme";
 import { ownsTheme, refreshEntitlement } from "../license.svelte";
 import { startCheckout, type CheckoutResult } from "../checkoutFlow";
 import { renewLicense } from "../ipc";
+import { isDevCatalogueTheme } from "./remote.svelte";
 
 /** Mock is the default; set `VITE_STORE_MOCK=false` to use real entitlement. */
 export const MOCK_STORE = import.meta.env.VITE_STORE_MOCK !== "false";
@@ -42,11 +44,12 @@ export const MOCK_STORE = import.meta.env.VITE_STORE_MOCK !== "false";
 /**
  * Ids that are free built-ins (no price) → owned unconditionally.
  *
- * Only the graph themes are scanned: the CSS catalog (`lib/themes/catalog.ts`)
- * declares `priceUsd: number` as required on every entry, so it can never
- * contribute a free id. If that ever changes, add `catalog()` here too — do
- * NOT fall back to "unknown id → owned"; an id this module has never heard of
- * must read as unowned, not free.
+ * Only the bundled graph themes are scanned: they are the only themes that
+ * ship inside the app, and every one of them is free. Everything sold arrives
+ * through the remote catalogue (`remote.svelte.ts`) and always carries a
+ * price, so it can never contribute a free id. Do NOT fall back to "unknown id
+ * → owned"; an id this module has never heard of must read as unowned, not
+ * free.
  */
 function isFreeId(id: string): boolean {
   return graphThemes().some((t) => t.id === id && t.priceUsd == null);
@@ -57,11 +60,12 @@ function isFreeId(id: string): boolean {
 // it would silently wipe that install's purchases.
 const LS_KEY = "adgitter.mockOwnedGraphThemes";
 
-// Mock demo seed (first run only): pre-own the flagship paid theme so the
-// "owned → apply" path has something to show out of the box, while blueprint
-// stays purchasable to demo the buy path. Ignored once the user has any stored
-// list (so a mock "reset" to empty sticks).
-const DEMO_OWNED = MOCK_STORE ? ["synthwave"] : [];
+// The mock store starts out owning nothing. It used to pre-own one paid theme
+// so "owned → apply" had something to show out of the box; that only worked
+// while paid packs were bundled. A pack is now downloaded with the licence, so
+// a mock-owned theme the licence does not own cannot be applied — pre-owning
+// one would put a guaranteed-failing Apply on the first screen.
+const DEMO_OWNED: string[] = [];
 
 function loadBought(): string[] {
   try {
@@ -82,18 +86,20 @@ let bought = $state<string[]>(loadBought());
 /** Whether `id` may be applied (free built-in, or owned via the active backend). */
 export function ownsStoreTheme(id: string): boolean {
   if (isFreeId(id)) return true;
+  // DEV BUILDS ONLY (`VITE_DEV_THEMES_DIR`): the catalogue came from a local
+  // directory and so do the packs — nothing is bought or licensed, in the mock
+  // store and the real one alike. False for any network catalogue.
+  if (isDevCatalogueTheme(id)) return true;
   return MOCK_STORE ? bought.includes(id) : ownsTheme(id);
 }
 
 /**
  * Whether `pack` has a price and is not yet owned (→ show a Buy button).
  *
- * Kept graph-pack-shaped rather than generalised to `(id, priceUsd)`: its only
- * caller is `PersonalizePanel.svelte`, which only ever deals in
- * `GraphThemePack`s, and `ThemeStore.svelte` (which also lists CSS-catalog
- * items) computes the same thing inline as `!owned && item.priceUsd != null`
- * rather than through this helper. Generalising the signature would move the
- * one real caller further from the type it actually has for no shared use.
+ * Graph-pack-shaped: it answers for a pack that is in hand. The store screens
+ * (`PersonalizePanel.svelte`, `ThemeStore.svelte`) decide Buy-vs-Apply per
+ * catalogue row from {@link ownsStoreTheme} directly, because a row for sale
+ * usually has no pack yet.
  */
 export function isPurchasable(pack: GraphThemePack): boolean {
   return pack.priceUsd != null && !ownsStoreTheme(pack.id);

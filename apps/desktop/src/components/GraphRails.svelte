@@ -183,7 +183,7 @@
   /** ` scale(k)` to append to an inline fragment's own `<g transform>`.
    *
    *  A `GraphAsset.svg` fragment is a self-sizing fragment with its drawn size
-   *  baked into its own markup (blueprint's and synthwave's node/head sprites
+   *  baked into its own markup (a tintable-mark theme's node/head sprites
    *  are the ones that ship it), centred on the origin — so unlike the `url`
    *  arms, its size CANNOT be
    *  changed by handing it a different width/height, and it has to be scaled by
@@ -260,7 +260,7 @@
     return Array.from({ length: n }, (_, i) => i * step);
   }
   /** Width of the lane-coloured branch track stroked OVER the road tiles, or 0
-   *  when the theme wants tiles alone (blueprint: its art carries its own
+   *  when the theme wants tiles alone (a tiled-art theme: its art carries its own
    *  line). Deliberately NOT multiplied by `geom.spriteScale` — same
    *  absolute-pixel currency as the casing rim and the select ring above; see
    *  `GraphThemePack.edges.trackWidth`. */
@@ -540,10 +540,10 @@
 
              Colour: `.scroller`'s actual backdrop is `gtheme.background`
              when the active theme sets one (inline `style:background`
-             above overrides the CSS class for that seam — e.g. synthwave's
+             above overrides the CSS class for that seam — e.g. a glow theme's
              purple gradient), and only falls back to the `--workspace-bg`
              custom property when the theme leaves it unset. A bare
-             `var(--workspace-bg)` would be right for `default`/`blueprint`
+             `var(--workspace-bg)` would be right for `default`
              but paint a mismatched rim over a themed gradient, so mirror
              the same fallback here rather than hardcoding the CSS var. -->
         <path

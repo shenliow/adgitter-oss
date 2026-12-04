@@ -158,13 +158,18 @@ describe("featuresForPlan", () => {
   it("mirrors the server tiers", () => {
     // Custom themes are free on every tier; the rest stays paid.
     expect(featuresForPlan("free")).toEqual(["ApplyTheme"]);
-    expect(featuresForPlan("basic")).toEqual([
+    expect(featuresForPlan("basic")).toEqual(["NoAd", "ApplyTheme"]);
+    expect(featuresForPlan("advance")).toEqual([
       "NoAd",
       "ApplyTheme",
       "TicketsPriority",
       "MultiWindow",
+      "LogAnytimeBackground",
+      "LogAnytimeSquash",
+      "IssueTracker",
     ]);
-    // advance == enterprise: the full set.
+    expect(featuresForPlan("team")).toEqual(featuresForPlan("enterprise"));
+    // Team and Enterprise: the full set — team seats are a team's, not Advance's.
     expect(featuresForPlan("enterprise")).toEqual([
       "NoAd",
       "ApplyTheme",
@@ -175,7 +180,6 @@ describe("featuresForPlan", () => {
       "TeamSeats",
       "IssueTracker",
     ]);
-    expect(featuresForPlan("advance")).toEqual(featuresForPlan("enterprise"));
   });
 });
 
@@ -199,10 +203,10 @@ describe("dev VITE_DEV_PLAN override", () => {
   it("keeps the owned themes the real licence records", async () => {
     vi.stubEnv("VITE_DEV_PLAN", "enterprise");
     verifyLicense.mockResolvedValue(
-      dto({ status: "active", plan: "free", ownedThemes: ["blueprint"] }),
+      dto({ status: "active", plan: "free", ownedThemes: ["fx-draft"] }),
     );
     await refreshEntitlement();
-    expect(ownsTheme("blueprint")).toBe(true);
+    expect(ownsTheme("fx-draft")).toBe(true);
     expect(getPlan()).toBe("enterprise"); // tier still comes from the override
   });
 
@@ -219,10 +223,10 @@ describe("dev VITE_DEV_PLAN override", () => {
   it("does not believe an invalid licence's owned themes", async () => {
     vi.stubEnv("VITE_DEV_PLAN", "enterprise");
     verifyLicense.mockResolvedValue(
-      dto({ status: "invalid", ownedThemes: ["aurora"] }),
+      dto({ status: "invalid", ownedThemes: ["fx-tiled"] }),
     );
     await refreshEntitlement();
-    expect(ownsTheme("aurora")).toBe(false);
+    expect(ownsTheme("fx-tiled")).toBe(false);
   });
 
   it("ignores an unknown plan and falls through to real verification", async () => {
@@ -258,8 +262,8 @@ describe("dev runtime plan override (E-dev)", () => {
 
   it.each([
     ["free", ["ApplyTheme"]],
-    ["basic", ["NoAd", "ApplyTheme", "TicketsPriority", "MultiWindow"]],
-    ["advance", ["IssueTracker", "TeamSeats", "LogAnytimeSquash"]],
+    ["basic", ["NoAd", "ApplyTheme"]],
+    ["advance", ["IssueTracker", "MultiWindow", "LogAnytimeSquash"]],
     ["enterprise", ["IssueTracker", "TeamSeats", "LogAnytimeBackground"]],
   ] as const)(
     "switching to %s takes effect on plan and features",
@@ -273,8 +277,12 @@ describe("dev runtime plan override (E-dev)", () => {
       for (const f of expected) expect(m.hasFeature(f)).toBe(true);
       expect(m.getFeatures()).toEqual(m.featuresForPlan(tier));
       // A tier is not a skeleton key: `basic` must not reach advance-only gates.
-      if (tier === "basic" || tier === "free")
+      if (tier === "basic" || tier === "free") {
         expect(m.hasFeature("IssueTracker")).toBe(false);
+        expect(m.hasFeature("MultiWindow")).toBe(false);
+      }
+      // Team seats are a team's: a personal Advance licence has none.
+      if (tier !== "enterprise") expect(m.hasFeature("TeamSeats")).toBe(false);
       if (tier === "free") expect(m.hasFeature("NoAd")).toBe(false);
     },
   );
@@ -370,7 +378,7 @@ describe("dev runtime plan override (E-dev)", () => {
   // lands, so the purchase could never surface.
   it("leaves owned themes alone at every tier, and on the way back", async () => {
     verifyLicense.mockResolvedValue(
-      dto({ status: "active", plan: "free", ownedThemes: ["blueprint"] }),
+      dto({ status: "active", plan: "free", ownedThemes: ["fx-draft"] }),
     );
     const m = await fresh();
     for (const c of [
@@ -382,8 +390,8 @@ describe("dev runtime plan override (E-dev)", () => {
     ] as const) {
       m.setDevPlanChoice(c);
       await m.refreshEntitlement();
-      expect(m.ownsTheme("blueprint")).toBe(true);
-      expect(m.ownedThemes()).toEqual(["blueprint"]);
+      expect(m.ownsTheme("fx-draft")).toBe(true);
+      expect(m.ownedThemes()).toEqual(["fx-draft"]);
     }
   });
 
@@ -394,7 +402,7 @@ describe("dev runtime plan override (E-dev)", () => {
     await m.refreshEntitlement();
     expect(m.getPlan()).toBe("enterprise");
     expect(m.ownedThemes()).toEqual([]);
-    expect(m.ownsTheme("aurora")).toBe(false);
+    expect(m.ownsTheme("fx-tiled")).toBe(false);
   });
 
   // The frontend gate, independent of the native `#[cfg(debug_assertions)]`
@@ -424,17 +432,17 @@ describe("ownedThemes / ownsTheme", () => {
     verifyLicense.mockResolvedValue(dto({ status: "invalid" }));
     await refreshEntitlement();
     expect(ownedThemes()).toEqual([]);
-    expect(ownsTheme("aurora")).toBe(false);
+    expect(ownsTheme("fx-tiled")).toBe(false);
   });
 
   it("reflects the license's owned themes", async () => {
     verifyLicense.mockResolvedValue(
-      dto({ status: "active", plan: "basic", ownedThemes: ["aurora"] }),
+      dto({ status: "active", plan: "basic", ownedThemes: ["fx-tiled"] }),
     );
     await refreshEntitlement();
-    expect(ownsTheme("aurora")).toBe(true);
-    expect(ownsTheme("sunset")).toBe(false);
-    expect(ownedThemes()).toEqual(["aurora"]);
+    expect(ownsTheme("fx-tiled")).toBe(true);
+    expect(ownsTheme("fx-alt")).toBe(false);
+    expect(ownedThemes()).toEqual(["fx-tiled"]);
   });
 
   it("keeps owned themes on a free plan — ownership is plan-independent", async () => {
@@ -443,21 +451,22 @@ describe("ownedThemes / ownsTheme", () => {
       dto({
         status: "active",
         plan: "free",
-        ownedThemes: ["aurora", "sunset"],
+        ownedThemes: ["fx-tiled", "fx-alt"],
       }),
     );
     await refreshEntitlement();
     expect(getPlan()).toBe("free");
-    expect(ownsTheme("aurora")).toBe(true);
-    expect(ownsTheme("sunset")).toBe(true);
+    expect(ownsTheme("fx-tiled")).toBe(true);
+    expect(ownsTheme("fx-alt")).toBe(true);
   });
 });
 
 describe("device cap", () => {
-  it("matches the shipped pricing matrix (1 / 2 / 3 / 3)", () => {
+  it("matches the shipped pricing matrix (1 / 2 / 3 / 3 / 3)", () => {
     expect(deviceLimit("free")).toBe(1);
     expect(deviceLimit("basic")).toBe(2);
     expect(deviceLimit("advance")).toBe(3);
+    expect(deviceLimit("team")).toBe(3);
     expect(deviceLimit("enterprise")).toBe(3);
   });
 });

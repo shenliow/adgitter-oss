@@ -468,7 +468,7 @@ mod tests {
     fn fixture_repo() -> (TempDir, PathBuf) {
         let dir = TempDir::new().expect("tempdir");
         let path = dir.path().to_path_buf();
-        let repo = Repository::init(&path).expect("init");
+        let repo = crate::test_support::init(&path);
         let sig = Signature::now("Tester", "tester@example.com").expect("sig");
 
         // A
@@ -549,7 +549,7 @@ mod tests {
     fn file_history_returns_only_commits_that_touched_the_path() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().to_path_buf();
-        let repo = Repository::init(&path).unwrap();
+        let repo = crate::test_support::init(&path);
         let sig = Signature::now("Tester", "tester@example.com").unwrap();
         // f.txt is added, then an unrelated commit, then f.txt is edited.
         let c1 = commit_file(&repo, &sig, "f.txt", "1", "add f", &[]);
@@ -703,7 +703,7 @@ mod tests {
         // walk completes quickly (no full-history traversal).
         let dir = TempDir::new().unwrap();
         let path = dir.path().to_path_buf();
-        let repo = Repository::init(&path).unwrap();
+        let repo = crate::test_support::init(&path);
         let sig = Signature::now("Tester", "tester@example.com").unwrap();
         let mut parents: Vec<git2::Oid> = vec![];
         for i in 0..50 {
@@ -785,7 +785,9 @@ mod tests {
 
     #[test]
     fn returns_error_for_missing_path() {
-        let result = list_commits(PathBuf::from("/definitely/not/here/abc123"), None);
+        let dir = TempDir::new().unwrap();
+        let missing = dir.path().join("definitely").join("not").join("here");
+        let result = list_commits(missing, None);
         assert!(matches!(result, Err(AdgitterError::InvalidPath(_))));
     }
 
@@ -873,7 +875,7 @@ mod tests {
     fn reword_ghosts_the_orphaned_old_head_until_backup_expires() {
         let dir = TempDir::new().expect("tempdir");
         let path = dir.path().to_path_buf();
-        let repo = Repository::init(&path).expect("init");
+        let repo = crate::test_support::init(&path);
         let sig = Signature::now("Tester", "tester@example.com").expect("sig");
 
         let c1 = commit_file(&repo, &sig, "a.txt", "1", "c1", &[]);

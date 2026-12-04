@@ -1492,7 +1492,7 @@ mod tests {
                 .join("..")
                 .join(".."),
             tmp.path().to_path_buf(),
-            PathBuf::from("/"),
+            tmp.path().ancestors().last().unwrap().to_path_buf(),
         ] {
             assert!(is_invalid(write_file(&base, &bad, "x.txt", "x")), "{bad:?}");
             assert!(is_invalid(remove_demo(&base, &bad)), "remove {bad:?}");
@@ -1514,12 +1514,13 @@ mod tests {
     fn write_file_refuses_paths_that_escape_the_repo() {
         let (tmp, base, repo) = demo();
         let outside = tmp.path().join("outside.txt");
+        let abs_other = tmp.path().join("adgitter-test-abs");
         for rel in [
             "../outside.txt",
             "../../outside.txt",
             "a/../../outside.txt",
             "a/../../../outside.txt",
-            "/etc/adgitter-test",
+            abs_other.to_str().unwrap(),
             outside.to_str().unwrap(),
             ".git/config",
             ".git/hooks/pre-commit",
@@ -1535,7 +1536,7 @@ mod tests {
             );
         }
         assert!(!outside.exists());
-        assert!(!Path::new("/etc/adgitter-test").exists());
+        assert!(!abs_other.exists());
         let cfg = std::fs::read_to_string(repo.join(".git/config")).unwrap();
         assert!(!cfg.contains("pwned"));
     }
@@ -1753,11 +1754,24 @@ mod tests {
                 "{rel:?} must be refused"
             );
         }
-        for stray in [".git.", ".git ", "GIT~1", "sub", "notes:1.md", "dir:x"] {
+        // On Windows `.git.`, `.git ` and `GIT~1` are other names for the real
+        // `.git` (trailing dots and spaces are stripped; GIT~1 is its 8.3 short
+        // name), so `exists()` is true there whatever happened. The payloads
+        // they would have reached inside `.git` are checked below instead.
+        let strays: &[&str] = if cfg!(windows) {
+            &["sub", "notes:1.md", "dir:x"]
+        } else {
+            &[".git.", ".git ", "GIT~1", "sub", "notes:1.md", "dir:x"]
+        };
+        for stray in strays {
             assert!(!repo.join(stray).exists(), "{stray:?} was created");
         }
         let cfg = std::fs::read_to_string(repo.join(".git/config")).unwrap();
         assert!(!cfg.contains("pwned"));
+        assert!(
+            !repo.join(".git/hooks/pre-commit").exists(),
+            "a hook was written into .git"
+        );
     }
 
     #[test]

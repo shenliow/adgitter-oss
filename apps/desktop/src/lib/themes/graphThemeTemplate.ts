@@ -12,16 +12,19 @@
  *    the resolved pack actually sets that field, so an unset field silently
  *    falls back to the plain default look (same as `id: "default"` does).
  * 2. Copy this object, rename `id`/`name`, fill in your own colors.
- * 3. Register it in the list `graphThemes()` returns (`lib/graphTheme.ts`).
- *    Free built-in → omit `premium`/`priceUsd`. Paid store theme → set
- *    `premium: true` and a `priceUsd`.
+ * 3. Free built-in → omit `premium`/`priceUsd` and add it to the list
+ *    `graphThemes()` returns (`lib/graphTheme.ts`). Paid store theme → set
+ *    `premium: true` and a `priceUsd`; it is NOT added to this codebase —
+ *    sold themes are never bundled, they are published as a manifest and
+ *    reach the app through the remote catalogue and a licence-gated download
+ *    (`lib/themes/remote.svelte.ts`).
  * 4. Want the full visual treatment (custom HEAD/commit-node icons, tiled
- *    rail artwork, sun/scanline decoration)? Don't reinvent it from scratch —
- *    read the `blueprint` and `synthwave` entries already in
- *    `lib/graphTheme.ts`. They're real, shipping examples of every advanced
- *    field this type supports; the commented-out block near the bottom of
- *    this file shows the SHAPE of those fields, but the two built-ins are the
- *    better reference for actually drawing something good.
+ *    rail artwork, sun/scanline decoration)? The commented-out block near the
+ *    bottom of this file shows the SHAPE of every advanced field, and
+ *    `src/test/fixturePacks.ts` has three small complete packs that exercise
+ *    each of them (tintable `svg` marks and glow rails; pattern + run tiles +
+ *    a rotated corner with both decor layers; the ten role tiles at a 2x
+ *    geometry).
  *
  * SVG ASSET RULES (if you go beyond `lanes`/`background`):
  * - Assets are tiny inline `data:image/svg+xml;utf8,...` URIs — no network
@@ -80,11 +83,11 @@ export const GRAPH_THEME_TEMPLATE: GraphThemePack = {
   // `rowH`/`laneW` are the row and lane pitch in px (defaults 56 / 30). Two
   // separate knobs on purpose — art size and art spacing are separate calls.
   // A scale that would make nodes touch at the declared pitch is clamped down,
-  // so raise the pitch alongside it (`hero` uses 2 / 84 / 60).
+  // so raise the pitch alongside it (a 2x pixel-art pack uses 2 / 84 / 60).
   // geometry: { spriteScale: 1, rowH: 56, laneW: 30 },
 
-  // ---- Advanced tier (all optional — see `blueprint`/`synthwave` in
-  // `lib/graphTheme.ts` for complete, working examples of each) ----
+  // ---- Advanced tier (all optional — see `src/test/fixturePacks.ts` for
+  // small, complete examples of each) ----
   //
   // head: { url: "data:image/svg+xml;utf8,<svg ...>...</svg>", width: 22, height: 20 },
   // node: {
@@ -98,7 +101,7 @@ export const GRAPH_THEME_TEMPLATE: GraphThemePack = {
   //   horizontal: { url: "data:image/svg+xml;utf8,<svg ...>...</svg>", width: 8, height: 7 },
   //   corner: { url: "data:image/svg+xml;utf8,<svg ...>...</svg>", width: 16, height: 16 },
   //   // OR, instead of custom tile art, keep the default stroked rails but
-  //   // add a lane-tinted glow halo (what `synthwave` uses):
+  //   // add a lane-tinted glow halo:
   //   // glow: { blur: 4, widthScale: 1.1 },
   // },
   // decorUnder: {

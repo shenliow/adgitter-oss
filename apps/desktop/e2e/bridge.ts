@@ -43,12 +43,12 @@
  * and the real Rust implementations already have cargo-test coverage (this
  * e2e layer's job is the DOM/gesture/git-plumbing seam, not re-proving the
  * Rust layer). `verify_license` is the one deliberate departure from
- * "benign": it returns an ACTIVE enterprise-plan DTO (rather than jsdom's
+ * "benign": it returns an ACTIVE team-plan DTO (rather than jsdom's
  * default `invalid`) so every paid feature unlocks —
  * several settings/branches assertions would otherwise sit behind an upsell
  * lock. Since startup session restore reads the same command, the app also
  * boots *signed in* under e2e; no spec asserts the signed-out account panel,
- * and a live enterprise license is what being signed in actually looks like.
+ * and a live team license is what being signed in actually looks like.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -73,6 +73,7 @@ import {
   type RebaseStep,
 } from "./gitOps";
 import { TutorialDemoHost } from "./tutorialDemo";
+import { FakeThemeServer } from "./fixtures/themeServer";
 
 // ---------------------------------------------------------------------------
 // list_commits — mirrors crates/git-core/src/git.rs's ghost rule: a commit
@@ -770,13 +771,13 @@ function emptyDiff(path: string) {
   return { path, old_path: null, status: "modified", binary: false, hunks: [] };
 }
 
-/** An always-active, all-features enterprise entitlement — unlocks every
+/** An always-active, all-features team entitlement — unlocks every
  *  paid feature so no
  *  spec has to fight an upsell lock. See the module doc for why this is the
  *  one deliberate departure from "benign default". */
 const ACTIVE_LICENSE = {
   status: "active",
-  plan: "enterprise",
+  plan: "team",
   error: null,
   expiresMs: Date.now() + 365 * 24 * 60 * 60 * 1000,
   features: [
@@ -821,6 +822,7 @@ export function createBridge(
   options: BridgeOptions = {},
 ): Bridge {
   const tutorial = new TutorialDemoHost(options.tutorialBaseDir);
+  const themeServer = new FakeThemeServer();
 
   const invoke = (cmd: string, args: Record<string, unknown> = {}): unknown => {
     const rp =
@@ -914,7 +916,10 @@ export function createBridge(
         return null;
       case "cherry_pick":
         cherryPick(rp, args.commits as string[]);
-        return null;
+        return {
+          status: "completed",
+          outcome: { remapped: [], skipped: [] },
+        };
       case "rebase_onto":
         return rebaseOnto(rp, args.onto as string);
       case "rebase_branch":
@@ -1011,6 +1016,8 @@ export function createBridge(
         return null;
       case "abort_op":
         return undefined;
+      case "discard_pause":
+        return { stashOid: null, branch: "main", restored: true, warnings: [] };
       case "init_repository":
       case "clone_repository":
       case "fetch":
@@ -1040,6 +1047,18 @@ export function createBridge(
       case "dev_seed_license":
         return ACTIVE_LICENSE;
       case "set_dev_plan":
+        return undefined;
+      // The theme store: paid themes are not bundled, they come from here.
+      case "theme_catalog":
+        return themeServer.catalog();
+      case "theme_pack":
+        return themeServer.pack(String(args?.id));
+      case "theme_pack_update":
+        return themeServer.update(String(args?.id));
+      case "e2e_theme_server":
+        themeServer.control(
+          (args ?? {}) as { publish?: string; offline?: boolean },
+        );
         return undefined;
       case "check_feature":
         return true;

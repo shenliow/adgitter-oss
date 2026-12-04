@@ -3,6 +3,7 @@ import {
   applyTheme,
   resolveThemePack,
   registerRemoteThemePack,
+  themePackAvailable,
   __resetRemoteThemePacks,
   THEMES,
   COLOR_SCHEMES,
@@ -99,7 +100,7 @@ describe("applyTheme", () => {
   });
 });
 
-describe("catalog packs through the engine", () => {
+describe("unknown ids", () => {
   it("resolveThemePack falls back to default for unknown ids", () => {
     expect(resolveThemePack("no-such-theme").id).toBe("default");
   });
@@ -137,6 +138,47 @@ describe("remote pack resolution order", () => {
     expect(resolveThemePack("dark")).toEqual(
       THEMES.find((t) => t.id === "dark"),
     );
+  });
+
+  it("reports availability without going near the network", () => {
+    expect(themePackAvailable("dark")).toBe(true);
+    expect(themePackAvailable("nebula")).toBe(false);
+    registerRemoteThemePack({ id: "nebula", name: "Nebula", vars: {} });
+    expect(themePackAvailable("nebula")).toBe(true);
+  });
+
+  it("applies a registered pack's vars through the same engine", () => {
+    const el = root();
+    registerRemoteThemePack({
+      id: "nebula",
+      name: "Nebula",
+      vars: { "select-ring": "#7c5cff", fg: "#eeeeee" },
+    });
+    applyTheme(personalize("nebula"), el);
+    expect(el.style.getPropertyValue("--select-ring")).toBe("#7c5cff");
+    expect(el.style.getPropertyValue("--fg")).toBe("#eeeeee");
+  });
+
+  // An update replaces the registered pack. A var the new version no longer
+  // sets must not stay stuck on :root after the live re-apply.
+  it("re-applying after a replacement drops vars the new pack no longer sets", () => {
+    const el = root();
+    registerRemoteThemePack({
+      id: "nebula",
+      name: "Nebula",
+      vars: { "select-ring": "#111111", "dropped-var": "#222222" },
+    });
+    applyTheme(personalize("nebula"), el);
+    expect(el.style.getPropertyValue("--dropped-var")).toBe("#222222");
+
+    registerRemoteThemePack({
+      id: "nebula",
+      name: "Nebula",
+      vars: { "select-ring": "#999999" },
+    });
+    applyTheme(personalize("nebula"), el);
+    expect(el.style.getPropertyValue("--select-ring")).toBe("#999999");
+    expect(el.style.getPropertyValue("--dropped-var")).toBe("");
   });
 
   // A remote pack sets vars no built-in mentions; if those weren't cleared,

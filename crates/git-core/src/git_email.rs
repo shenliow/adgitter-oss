@@ -193,11 +193,10 @@ fn read_local(repo_path: &Path, key: &str) -> AdgitterResult<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use git2::Repository;
 
     fn repo() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
-        Repository::init(dir.path()).unwrap();
+        crate::test_support::init(dir.path());
         let p = dir.path().to_path_buf();
         (dir, p)
     }

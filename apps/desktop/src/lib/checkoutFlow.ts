@@ -36,6 +36,7 @@ import {
 } from "./auth.svelte";
 import {
   createCheckout,
+  type BillingInterval,
   createCustomerPortal,
   isAdgitterError,
   openExternalUrl,
@@ -70,11 +71,12 @@ export type CheckoutResult =
  * The paid tiers in ascending order. `free` is not in the list: it is the
  * absence of a purchase, never something to upgrade *to*.
  */
-const PAID_TIERS = ["basic", "advance", "enterprise"] as const;
+const PAID_TIERS = ["basic", "advance", "team", "enterprise"] as const;
 
 /**
  * The tier an "Upgrade" from `plan` should buy — the next one **above** the
  * user's current tier, or `null` on `enterprise` where there is nothing above.
+ * The order is free < basic < advance < team < enterprise.
  *
  * Shared so a surface cannot accidentally offer someone the tier they already
  * hold. (`PlanPanel.svelte` still hardcodes `'advance'` and therefore does
@@ -85,6 +87,18 @@ export function nextPlanAbove(plan: Plan): Plan | null {
   // `free` isn't in the list (i === -1), and its next tier is the first paid
   // one; otherwise step one along, falling off the end at `enterprise`.
   return PAID_TIERS[i + 1] ?? null;
+}
+
+/**
+ * The tier an in-app "Upgrade" button may sell. `team` and `enterprise` are
+ * bought by a team on the website, never by one person here, so a user whose
+ * next tier is one of those (or who already holds one) gets `null` — the
+ * button then opens the subscription portal instead, exactly as it always did
+ * at the top tier.
+ */
+export function inAppUpgradeTarget(plan: Plan): Plan | null {
+  const next = nextPlanAbove(plan);
+  return next === "team" || next === "enterprise" ? null : next;
 }
 
 /**
@@ -189,9 +203,19 @@ async function openWithLazySignIn(
 export async function startCheckout(
   kind: CheckoutKind,
   id: string,
-  opts: { signal?: AbortSignal; timeoutMs?: number } = {},
+  opts: {
+    signal?: AbortSignal;
+    timeoutMs?: number;
+    /** Plan billing cadence; default monthly. */
+    interval?: BillingInterval;
+  } = {},
 ): Promise<CheckoutResult> {
-  return openWithLazySignIn(() => createCheckout(kind, id), opts);
+  const { interval, ...rest } = opts;
+  return openWithLazySignIn(
+    () =>
+      interval ? createCheckout(kind, id, interval) : createCheckout(kind, id),
+    rest,
+  );
 }
 
 /**

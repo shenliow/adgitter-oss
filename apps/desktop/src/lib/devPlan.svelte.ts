@@ -74,8 +74,14 @@ export type DevPlanChoice = Plan | "real";
  */
 export const REAL_LICENCE = "real" as const;
 
-/** The four real tiers, in ascending order. Mirrors `license.svelte.ts`'s `PLANS`. */
-const PLAN_TIERS: readonly Plan[] = ["free", "basic", "advance", "enterprise"];
+/** The five real tiers, in ascending order. Mirrors `license.svelte.ts`'s `PLANS`. */
+const PLAN_TIERS: readonly Plan[] = [
+  "free",
+  "basic",
+  "advance",
+  "team",
+  "enterprise",
+];
 
 /** Every value the switcher offers, in menu order. */
 export const DEV_PLAN_CHOICES: readonly DevPlanChoice[] = [

@@ -53,7 +53,7 @@ describe("PrivacyPanel", () => {
       adConsent: "granted",
       crashReports: "unset",
     });
-    expect(h.textContent).toContain("switch to a paid plan");
+    expect(h.textContent).toContain("choose a paid plan");
     h.querySelector<HTMLButtonElement>(".btn")!.click();
     flushSync();
     expect(props.adConsent).toBe("declined");

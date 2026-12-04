@@ -58,7 +58,8 @@
      app stays coherent. `free` deliberately has no token: it wears no star. */
   --plan-basic: #f2b134; /* yellow, = lane-5 */
   --plan-advance: #e0533d; /* red,    = lane-7 */
-  --plan-enterprise: #3a86ff; /* blue,   = lane-4 */
+  --plan-team: #3a86ff; /* blue,   = lane-4 */
+  --plan-enterprise: #8e5cf0; /* violet */
 
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans:

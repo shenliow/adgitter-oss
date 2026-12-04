@@ -145,7 +145,7 @@ export interface AdgitterError {
     | "NO_SUBSCRIPTION"
     /**
      * The account already has as many signed-in devices as its plan allows
-     * (free 1 / basic 2 / advance & enterprise 3), so this install could not be
+     * (free 1 / basic 2 / advance, team & enterprise 3), so this install could not be
      * seated. **Nothing on the server changed.**
      *
      * The only licensing refusal with a user action attached: ask whether to
@@ -198,13 +198,28 @@ export interface AdgitterError {
     /** A local file or folder is missing. */
     | "FILE_NOT_FOUND"
     /** The disk is full. */
-    | "DISK_FULL";
+    | "DISK_FULL"
+    /**
+     * A mutation was refused because an operation is paused waiting for
+     * resolution (`op` names it). The UI re-probes `conflictState` so the
+     * resolve banner (continue / abort) is visible.
+     */
+    | "OPERATION_IN_PROGRESS"
+    /**
+     * An untracked working-tree file would be overwritten by the operation
+     * (`paths` lists them). Nothing changed; move/delete/commit and retry.
+     */
+    | "UNTRACKED_WOULD_BE_OVERWRITTEN";
   message: string;
   /**
    * Set for the sha-carrying codes (`CONFLICT`, `MERGE_COMMIT_IN_RANGE`): the
    * full sha of the offending commit.
    */
   sha?: string;
+  /** `OPERATION_IN_PROGRESS`: the paused operation's kind. */
+  op?: string;
+  /** `UNTRACKED_WOULD_BE_OVERWRITTEN`: the untracked paths in the way. */
+  paths?: string[];
 }
 
 export async function ping(): Promise<string> {
@@ -522,14 +537,16 @@ export async function reset(
   return invoke<void>("reset", { repoPath, target, mode });
 }
 
-/** Cherry-pick a commit selection onto the current branch. Order is
- *  ignored: the backend replays in history order and rebuilds the
- *  selection's own merge/branch shape. */
+/**
+ * Cherry-pick `commits` (in order) onto the current branch. Resolves
+ * `{status:"conflict", state}` instead of throwing when a pick conflicts — the
+ * caller enters resolve mode.
+ */
 export async function cherryPick(
   repoPath: string,
   commits: string[],
-): Promise<void> {
-  return invoke<void>("cherry_pick", { repoPath, commits });
+): Promise<HistoryOpResult> {
+  return invoke<HistoryOpResult>("cherry_pick", { repoPath, commits });
 }
 
 /** Revert `commit` — create an inverse commit on the current branch. */
@@ -562,6 +579,12 @@ export interface ResolveState {
   branch: string;
   /** The commit that was being applied when the conflict hit. */
   sha: string;
+  /** The app auto-stashed the user's uncommitted changes (restored on
+   *  continue/abort). */
+  stashed: boolean;
+  /** Started outside the app (git CLI) or orphaned. External kinds also
+   *  include `"revert" | "am" | "bisect" | "other"`. */
+  external: boolean;
 }
 
 /**
@@ -722,6 +745,27 @@ export async function continueOp(repoPath: string): Promise<HistoryOpResult> {
 /** Abort the paused op, restoring the pre-op state, and leave resolve mode. */
 export async function abortOp(repoPath: string): Promise<void> {
   return invoke<void>("abort_op", { repoPath });
+}
+
+export interface DiscardOutcome {
+  /** Short name of the branch HEAD ended on ("" when detached). */
+  branch: string;
+  /** Non-null only when the autostash is still parked (`git stash pop`). */
+  stashOid: string | null;
+  /** True iff every step of the force abort succeeded. */
+  restored: boolean;
+  /** One human-readable line per failed step. */
+  warnings: string[];
+}
+
+/**
+ * Last-resort "force abort": returns the repository completely to the state
+ * before the operation started (hard-resets index and worktree, so edits made
+ * during the pause are lost) and pops the pre-op autostash. Best-effort: a
+ * failed step is reported in `warnings` and `restored` is false.
+ */
+export async function discardPause(repoPath: string): Promise<DiscardOutcome> {
+  return invoke<DiscardOutcome>("discard_pause", { repoPath });
 }
 
 /** A pre-operation ref snapshot recorded under `refs/adgitter/backup/`. */
@@ -1111,7 +1155,7 @@ export type LicenseStatusValue = "active" | "grace" | "invalid";
 /** IPC view of a verified license (mirrors the backend `LicenseStatusDto`). */
 export interface LicenseStatusDto {
   status: LicenseStatusValue;
-  /** Plan tier when valid ("free" | "basic" | "advance" | "enterprise"). */
+  /** Plan tier when valid ("free" | "basic" | "advance" | "team" | "enterprise"). */
   plan: string | null;
   /** Reason when `status === "invalid"`. */
   error: string | null;
@@ -1468,11 +1512,15 @@ export async function clerkPortalCapabilities(
   });
 }
 
+/** Billing cadence of a plan purchase. Ignored by the server for themes. */
+export type BillingInterval = "month" | "year";
+
 /**
  * Create a Polar checkout for the signed-in user and return the hosted
  * checkout URL to open in the browser. Auth is the persisted license, read
  * server-side by the Rust command — no token argument here. `kind` selects a
- * subscription plan or a one-time theme; `id` is the tier / theme id. Rejects
+ * subscription plan or a one-time theme; `id` is the tier / theme id; `interval`
+ * (default `"month"`) is the plan's billing cadence. Rejects
  * with an {@link AdgitterError}: `NOT_SIGNED_IN` when there is no license yet
  * (recoverable — see `startCheckout` in `checkoutFlow.ts`, which signs in and
  * retries), `NETWORK_ERROR` when the server could not be reached, otherwise
@@ -1481,8 +1529,9 @@ export async function clerkPortalCapabilities(
 export async function createCheckout(
   kind: "plan" | "theme",
   id: string,
+  interval?: BillingInterval,
 ): Promise<string> {
-  return invoke<string>("create_checkout", { kind, id });
+  return invoke<string>("create_checkout", { kind, id, interval });
 }
 
 /**
@@ -1545,11 +1594,29 @@ export interface CatalogThemeDto {
    * field prevents.
    */
   purchasable?: boolean;
+  /**
+   * True iff a pack for this theme is in the local cache and its checksum
+   * differs from this entry's — i.e. the theme was changed server-side since
+   * the user downloaded it. Derived by Rust on every call, never stale.
+   * Optional so a stub or an older cached payload reads as "no update".
+   */
+  updateAvailable?: boolean;
+  /**
+   * Localised store description: BCP 47 tag -> plain text, validated in Rust.
+   * Optional — older servers and caches omit it. Render as text, never HTML.
+   */
+  descriptions?: Record<string, string>;
 }
 
 export interface ThemeCatalogDto {
   version: string;
   themes: CatalogThemeDto[];
+  /**
+   * DEBUG BUILDS ONLY: the catalogue was built from the local
+   * `VITE_DEV_THEMES_DIR`, so every theme in it is treated as owned (the packs
+   * come from the same directory). Derived natively, never from the network.
+   */
+  devOwned?: boolean;
 }
 
 /** A full pack. `pack` is the shape `ThemePack` / `GraphThemePack` already use. */
@@ -1603,6 +1670,19 @@ export type ThemePackErrorCode =
  */
 export async function themePack(id: string): Promise<ThemePackPayloadDto> {
   return invoke<ThemePackPayloadDto>("theme_pack", { id });
+}
+
+/**
+ * Re-download an already-cached theme (the store's "Update" action).
+ *
+ * Licence-gated and verified exactly like a first download; only a pack that
+ * passes replaces the cached one. Rejects with the same {@link ThemePackErrorCode}
+ * codes as {@link themePack}, and on any rejection the cached pack is untouched.
+ */
+export async function themePackUpdate(
+  id: string,
+): Promise<ThemePackPayloadDto> {
+  return invoke<ThemePackPayloadDto>("theme_pack_update", { id });
 }
 
 /**

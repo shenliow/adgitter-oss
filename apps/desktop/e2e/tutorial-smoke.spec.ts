@@ -339,25 +339,43 @@ async function expectTargetsReachable(
     .toEqual([]);
 }
 
+/** Resolve once every `ls` box has been identical for 10 consecutive
+ *  animation frames. The tutorial overlay smooth-scrolls the graph to reveal
+ *  a step's targets (up to ~1.5 s after the step changes, longer on a loaded
+ *  machine), so a box read mid-scroll is stale by the time the mouse moves
+ *  there: the pointer then lands on the dim / another row instead of the
+ *  target and no hover or drop ever reaches it. Frame-driven, not a timer. */
+async function settle(page: Page, ...ls: Locator[]) {
+  const els = await Promise.all(ls.map((l) => l.elementHandle()));
+  await page.evaluate(
+    (els) =>
+      new Promise<void>((resolve) => {
+        let prev = "";
+        let same = 0;
+        const tick = () => {
+          const key = els
+            .map((e) => {
+              const r = e!.getBoundingClientRect();
+              return `${r.x},${r.y},${r.width},${r.height}`;
+            })
+            .join("|");
+          same = key === prev ? same + 1 : 0;
+          prev = key;
+          if (same >= 10) resolve();
+          else requestAnimationFrame(tick);
+        };
+        tick();
+      }),
+    els,
+  );
+}
+
 /** A real native HTML5 drag (Chromium starts one from mouse input) from
  *  `source` to the centre of `target`, with `key` held on the keyboard the
  *  whole time — the way a user does an Alt-drag. `grabY` is where in the
  *  source's height to press: a branch tip's merge dot perches on the node's
  *  top half, so a node is grabbed below its centre (a press on the dot is a
  *  merge drag, not a rebase / cherry-pick). */
-/** `l`'s box once it has stopped moving (the overlay may be smooth-scrolling
- *  the graph to reveal it). */
-async function settledBox(l: Locator) {
-  let prev = await l.boundingBox();
-  for (let i = 0; i < 40; i++) {
-    await l.page().waitForTimeout(50);
-    const cur = await l.boundingBox();
-    if (prev && cur && prev.x === cur.x && prev.y === cur.y) return cur;
-    prev = cur;
-  }
-  return prev!;
-}
-
 async function realDrag(
   page: Page,
   source: Locator,
@@ -365,16 +383,27 @@ async function realDrag(
   key?: "Alt" | "Shift",
   grabY = 0.5,
 ) {
-  const s = await settledBox(source);
+  await settle(page, source, target);
+  const s = (await source.boundingBox())!;
   const x0 = s.x + s.width / 2;
   const y0 = s.y + s.height * grabY;
   if (key) await page.keyboard.down(key);
   await page.mouse.move(x0, y0);
   await page.mouse.down();
   await page.mouse.move(x0 + 8, y0 + 8, { steps: 4 });
-  // Re-read: the drag may have scrolled the target.
+  // Aim at where the target is NOW, a leg at a time: a node near the graph's
+  // edge starts its edge auto-scroll with the drag itself, so the target keeps
+  // moving until the pointer has left that band. Then let it come to rest and
+  // land on its final centre, as a user watching the chip would.
+  for (let leg = 4; leg >= 1; leg--) {
+    const t = (await target.boundingBox())!;
+    await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, {
+      steps: leg * 3,
+    });
+  }
+  await settle(page, target);
   const t = (await target.boundingBox())!;
-  await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 12 });
+  await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2);
   await page.mouse.up();
   if (key) await page.keyboard.up(key);
 }
@@ -440,6 +469,7 @@ async function walkthrough(page: Page, w: number, h: number) {
   await expectStep(page, "Merge by dragging");
   const loginTip = git(["rev-parse", "feature/login"]);
   const mainTip = git(["rev-parse", "main"]);
+  await settle(page, node(page, loginTip), node(page, mainTip));
   const lb = (await node(page, loginTip).boundingBox())!;
   await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
   const handle = page.locator('[data-tutorial="merge-handle"]');

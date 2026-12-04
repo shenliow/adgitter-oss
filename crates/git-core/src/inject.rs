@@ -197,8 +197,8 @@ pub fn add_file_to_commit(
                 let _ = r.delete();
             }
             // A failed op must not cost the user their uncommitted work either.
-            if stashed {
-                let _ = crate::autostash::pop(&repo);
+            if stashed.is_some() {
+                let _ = crate::autostash::pop(&repo, stashed);
             }
             return Err(e);
         }
@@ -224,8 +224,10 @@ pub fn add_file_to_commit(
     // batch, so a single undo restores all of it).
     let outcome = crate::remap::remap_descendants(&repo, &rewritten, &branch, "add-file", &backup);
     crate::undo::seal(&repo, &backup)?;
-    if stashed {
-        crate::autostash::pop(&repo).map_err(|e| crate::autostash::pop_failed("add-file", e))?;
+    if stashed.is_some() {
+        crate::autostash::pop(&repo, stashed).map_err(|e| {
+            crate::autostash::pop_failed(&repo, "the add-file succeeded", stashed, e)
+        })?;
     }
     Ok(outcome)
 }
@@ -239,7 +241,7 @@ mod tests {
     use std::path::Path as StdPath;
 
     fn init_repo(dir: &StdPath) -> Repository {
-        let repo = Repository::init(dir).unwrap();
+        let repo = crate::test_support::init(dir);
         let mut cfg = repo.config().unwrap();
         cfg.set_str("user.name", "Tester").unwrap();
         cfg.set_str("user.email", "t@example.com").unwrap();

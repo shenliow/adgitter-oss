@@ -25,6 +25,7 @@
 
 <script lang="ts">
   import { t } from '../lib/i18n/index.svelte';
+  import { isModKey } from '../lib/keymap';
   const groupName = `confirm-choice-${seq++}`;
   let {
     title,
@@ -127,7 +128,7 @@
         bind:value={message}
         placeholder={t('confirmRewrite.messagePlaceholder')}
         onkeydown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') confirm();
+          if (isModKey(e) && e.key === 'Enter') confirm();
         }}
       ></textarea>
     {/if}

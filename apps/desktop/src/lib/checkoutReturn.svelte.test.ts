@@ -64,17 +64,17 @@ describe("entitlement comparison", () => {
 
   it("sees a newly owned theme", () => {
     expect(
-      grantsSomethingNew(base, { ...base, ownedThemes: ["synthwave"] }),
+      grantsSomethingNew(base, { ...base, ownedThemes: ["fx-neon"] }),
     ).toBe(true);
     expect(
       newlyOwnedThemes(
-        { ...base, ownedThemes: ["aurora"] },
+        { ...base, ownedThemes: ["fx-tiled"] },
         {
           ...base,
-          ownedThemes: ["aurora", "synthwave"],
+          ownedThemes: ["fx-tiled", "fx-neon"],
         },
       ),
-    ).toEqual(["synthwave"]);
+    ).toEqual(["fx-neon"]);
   });
 
   it("sees a new feature and a plan upgrade", () => {
@@ -93,7 +93,7 @@ describe("entitlement comparison", () => {
 
 describe("polling through the webhook race", () => {
   it("unlocks on the first attempt when the webhook already landed", async () => {
-    mocked(renewLicense).mockResolvedValue(dto({ ownedThemes: ["synthwave"] }));
+    mocked(renewLicense).mockResolvedValue(dto({ ownedThemes: ["fx-neon"] }));
     const { wait, waited } = recordingWait();
 
     const out = await pollForNewEntitlement({
@@ -102,7 +102,7 @@ describe("polling through the webhook race", () => {
       wait,
     });
 
-    expect(out).toMatchObject({ status: "unlocked", newThemes: ["synthwave"] });
+    expect(out).toMatchObject({ status: "unlocked", newThemes: ["fx-neon"] });
     expect(renewLicense).toHaveBeenCalledTimes(1);
     expect(waited).toEqual([]); // no delay before the first try
   });
@@ -113,7 +113,7 @@ describe("polling through the webhook race", () => {
     mocked(renewLicense)
       .mockResolvedValueOnce(dto())
       .mockResolvedValueOnce(dto())
-      .mockResolvedValue(dto({ ownedThemes: ["synthwave"] }));
+      .mockResolvedValue(dto({ ownedThemes: ["fx-neon"] }));
     const { wait, waited } = recordingWait();
 
     const out = await pollForNewEntitlement({
@@ -200,7 +200,7 @@ describe("handleCheckoutReturn (the deep-link entry point)", () => {
   const fast = { delays: [0, 0], wait: async () => {} };
 
   it("shows processing, then unlocks and refreshes the entitlement store", async () => {
-    const unlocked = dto({ ownedThemes: ["synthwave"] });
+    const unlocked = dto({ ownedThemes: ["fx-neon"] });
     mocked(renewLicense).mockResolvedValue(unlocked);
     mocked(verifyLicense).mockResolvedValue(unlocked);
 
@@ -210,10 +210,10 @@ describe("handleCheckoutReturn (the deep-link entry point)", () => {
 
     expect(checkoutReturnState()).toEqual({
       status: "unlocked",
-      newThemes: ["synthwave"],
+      newThemes: ["fx-neon"],
     });
     // The store the UI actually gates on was re-read.
-    expect(ownsTheme("synthwave")).toBe(true);
+    expect(ownsTheme("fx-neon")).toBe(true);
   });
 
   it("reports pending — never a lie — when confirmation never arrives", async () => {
@@ -248,7 +248,7 @@ describe("the deep link is not a proof of purchase", () => {
 
     expect(checkoutReturnState().status).not.toBe("unlocked");
     expect(getPlan()).toBe("free");
-    expect(ownsTheme("synthwave")).toBe(false);
+    expect(ownsTheme("fx-neon")).toBe(false);
     expect(currentEntitlement().ownedThemes).toEqual([]);
   });
 

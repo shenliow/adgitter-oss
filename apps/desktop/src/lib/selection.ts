@@ -229,8 +229,7 @@ export function selectedInOrder(sel: Selection, order: string[]): string[] {
  * Selected shas in history order, **oldest first**: by commit `timestamp`
  * ascending, ties broken by on-screen position (lower in the newest-first
  * `commits` list = older). Click/selection order never matters — picking
- * #1, #4, #3, #2 yields #1, #2, #3, #4. The backend rebuilds the selection's
- * own branch/merge shape from this set (see git-core `pick_graph`).
+ * #1, #4, #3, #2 yields #1, #2, #3, #4.
  */
 export function chronological(
   shas: Iterable<string>,

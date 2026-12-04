@@ -73,7 +73,7 @@ describe("buyStoreTheme (real backend)", () => {
 
     // The assertion that matters: it *resolves*. Before the fix this rejected
     // with the raw `{code, message}` and nothing caught it.
-    const result = await buyStoreTheme("blueprint");
+    const result = await buyStoreTheme("fx-draft");
 
     expect(result).toEqual({ status: "signin-unavailable" });
     // And it says so immediately — no waiting out the sign-in timeout.
@@ -86,7 +86,7 @@ describe("buyStoreTheme (real backend)", () => {
     );
     const { buyStoreTheme } = await realStore();
 
-    const result = await buyStoreTheme("blueprint");
+    const result = await buyStoreTheme("fx-draft");
 
     expect(result).toEqual({ status: "opened", url: CHECKOUT_URL });
     expect(commands()).toEqual(["create_checkout", "open_external_url"]);
@@ -98,7 +98,7 @@ describe("buyStoreTheme (real backend)", () => {
     });
     const { buyStoreTheme } = await realStore();
 
-    const result = await buyStoreTheme("blueprint");
+    const result = await buyStoreTheme("fx-draft");
 
     expect(result.status).toBe("failed");
   });
@@ -114,7 +114,7 @@ describe("buyStoreTheme (real backend)", () => {
         throw thrown;
       });
       const { buyStoreTheme } = await realStore();
-      await expect(buyStoreTheme("blueprint")).resolves.toBeDefined();
+      await expect(buyStoreTheme("fx-draft")).resolves.toBeDefined();
     }
   });
 });

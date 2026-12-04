@@ -379,7 +379,7 @@ describe("CommitDetails — file-row icon actions (commit-file-actions)", () => 
 
     const body = confirmDialog(h)!.textContent ?? "";
     expect(body).toContain("src/app.ts");
-    expect(body).toMatch(/every commit after it/i);
+    expect(body).toMatch(/every later commit/i);
   });
 });
 

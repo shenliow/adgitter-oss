@@ -16,14 +16,16 @@
  * 2. Register it:
  *    - **Free, built-in theme** → add it to the `THEMES` array in
  *      `lib/theme.ts`.
- *    - **Paid, store-sold theme** → wrap it in a `CatalogTheme` (add `id`,
- *      `name`, `priceUsd`) and add that to the list `catalog()` returns
- *      (`lib/themes/catalog.ts`).
+ *    - **Paid, store-sold theme** → it is NOT added to this codebase. Sold
+ *      themes are never bundled: the pack is published as a manifest (`id`,
+ *      `name`, `priceUsd`, a preview and this pack) and reaches the app
+ *      through the remote catalogue and a licence-gated download
+ *      (`lib/themes/remote.svelte.ts`).
  * 3. Registering it is what makes it show up AND makes its CSS vars get
  *    cleaned up correctly when the user switches away — `applyTheme()`
  *    computes "which vars to reset" from every pack currently in `THEMES` /
- *    `COLOR_SCHEMES` / `catalog()`, so an unregistered pack's vars would leak
- *    if you ever stopped applying it.
+ *    `COLOR_SCHEMES` plus every downloaded pack, so an unregistered pack's
+ *    vars would leak if you ever stopped applying it.
  * 4. Preview instantly: `SettingsModal.svelte`'s Personalize tab calls
  *    `applyTheme()` live as you pick a theme in the dropdown — no rebuild
  *    needed in dev mode.
@@ -39,7 +41,7 @@ import type { ThemePack } from "../theme";
 export const THEME_TEMPLATE: ThemePack = {
   // Stable id — this is what gets persisted in `PersonalizeSettings.theme`
   // and (for a paid theme) recorded in `entitlement.owned_themes`. Must be
-  // unique across THEMES + every catalog entry; never rename it once shipped
+  // unique across THEMES + every store theme; never rename it once shipped
   // (existing users' saved settings reference it by this string).
   id: "template",
 

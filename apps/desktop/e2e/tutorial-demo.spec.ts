@@ -715,7 +715,7 @@ test.describe("the tutorial script on the demo repo", () => {
       .split("\n")
       .filter(Boolean);
     expect(backups).toHaveLength(3);
-    expect(new Set(backups.map((b) => b.split("/")[3])).size).toBe(1);
+    expect(new Set(backups.map((b) => b.split(/[\\/]/)[3])).size).toBe(1);
     expect(backups.every((b) => b.includes("/purge-path/refs/heads/"))).toBe(
       true,
     );

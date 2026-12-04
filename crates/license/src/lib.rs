@@ -5,12 +5,19 @@ use std::fmt;
 use std::str::FromStr;
 
 /// Subscription plan tiers.
+///
+/// `Team` is what used to be called `Enterprise` (seat-based, 5–20 seats).
+/// `Enterprise` is the larger seat-based tier above it (15 seats and up), which
+/// will add SAML SSO (specs/016-team-enterprise-annual). Renamed outright, with
+/// no compatibility alias, because the old `enterprise` only ever existed in
+/// pre-launch test data (spec 016 §3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Plan {
     Free,
     Basic,
     Advance,
+    Team,
     Enterprise,
 }
 
@@ -22,6 +29,7 @@ impl Plan {
             Plan::Free => "free",
             Plan::Basic => "basic",
             Plan::Advance => "advance",
+            Plan::Team => "team",
             Plan::Enterprise => "enterprise",
         }
     }
@@ -36,19 +44,22 @@ impl Plan {
     /// paywall bypass gets shipped by accident. The server and the desktop's
     /// dev unlock now both read this one table.
     ///
-    /// | feature                | Free | Basic | Advance | Enterprise |
-    /// |------------------------|:----:|:-----:|:-------:|:----------:|
-    /// | ApplyTheme             |  ✓   |   ✓   |    ✓    |     ✓      |
-    /// | NoAd                   |      |   ✓   |    ✓    |     ✓      |
-    /// | TicketsPriority        |      |   ✓   |    ✓    |     ✓      |
-    /// | MultiWindow            |      |   ✓   |    ✓    |     ✓      |
-    /// | LogAnytimeBackground   |      |       |    ✓    |     ✓      |
-    /// | LogAnytimeSquash       |      |       |    ✓    |     ✓      |
-    /// | TeamSeats              |      |       |    ✓    |     ✓      |
-    /// | IssueTracker           |      |       |    ✓    |     ✓      |
+    /// | feature                | Free | Basic | Advance | Team | Enterprise |
+    /// |------------------------|:----:|:-----:|:-------:|:----:|:----------:|
+    /// | ApplyTheme             |  ✓   |   ✓   |    ✓    |  ✓   |     ✓      |
+    /// | NoAd                   |      |   ✓   |    ✓    |  ✓   |     ✓      |
+    /// | TicketsPriority        |      |       |    ✓    |  ✓   |     ✓      |
+    /// | MultiWindow            |      |       |    ✓    |  ✓   |     ✓      |
+    /// | LogAnytimeBackground   |      |       |    ✓    |  ✓   |     ✓      |
+    /// | LogAnytimeSquash       |      |       |    ✓    |  ✓   |     ✓      |
+    /// | TeamSeats              |      |       |         |  ✓   |     ✓      |
+    /// | IssueTracker           |      |       |    ✓    |  ✓   |     ✓      |
+    ///
+    /// Team and Enterprise grant the same features today; what separates them
+    /// is seat rules (server-side) and, later, SAML SSO.
     pub fn features(&self) -> Vec<Feature> {
         let paid = !matches!(self, Plan::Free);
-        let advance_plus = matches!(self, Plan::Advance | Plan::Enterprise);
+        let advance_plus = matches!(self, Plan::Advance | Plan::Team | Plan::Enterprise);
 
         let mut features = Vec::new();
         if paid {
@@ -56,17 +67,26 @@ impl Plan {
         }
         // Applying custom themes is free on every tier.
         features.push(Feature::ApplyTheme);
-        if paid {
+        if advance_plus {
             features.push(Feature::TicketsPriority);
             features.push(Feature::MultiWindow);
-        }
-        if advance_plus {
             features.push(Feature::LogAnytimeBackground);
             features.push(Feature::LogAnytimeSquash);
+        }
+        // Seats are a team's, never one person's: Advance is a personal plan.
+        if self.is_team_plan() {
             features.push(Feature::TeamSeats);
+        }
+        if advance_plus {
             features.push(Feature::IssueTracker);
         }
         features
+    }
+
+    /// The seat-based tiers a team buys (Team, Enterprise) — as opposed to the
+    /// personal ones. One place to ask, so a new team tier can't be missed.
+    pub fn is_team_plan(&self) -> bool {
+        matches!(self, Plan::Team | Plan::Enterprise)
     }
 
     /// Whether this tier is entitled to `feature`. Derived from
@@ -93,6 +113,7 @@ impl FromStr for Plan {
             "free" => Ok(Plan::Free),
             "basic" => Ok(Plan::Basic),
             "advance" => Ok(Plan::Advance),
+            "team" => Ok(Plan::Team),
             "enterprise" => Ok(Plan::Enterprise),
             _ => Err(()),
         }
@@ -945,7 +966,13 @@ mod tests {
 
     #[test]
     fn plan_serde_round_trip() {
-        let plans = [Plan::Free, Plan::Basic, Plan::Advance, Plan::Enterprise];
+        let plans = [
+            Plan::Free,
+            Plan::Basic,
+            Plan::Advance,
+            Plan::Team,
+            Plan::Enterprise,
+        ];
         for plan in plans {
             let json = serde_json::to_string(&plan).unwrap();
             let decoded: Plan = serde_json::from_str(&json).unwrap();
@@ -969,7 +996,13 @@ mod tests {
     /// here would silently mean "unknown plan" on one side of the wire.
     #[test]
     fn plan_as_str_matches_the_serde_wire_form() {
-        for plan in [Plan::Free, Plan::Basic, Plan::Advance, Plan::Enterprise] {
+        for plan in [
+            Plan::Free,
+            Plan::Basic,
+            Plan::Advance,
+            Plan::Team,
+            Plan::Enterprise,
+        ] {
             let json = serde_json::to_string(&plan).unwrap();
             assert_eq!(json, format!("\"{}\"", plan.as_str()));
             assert_eq!(Plan::from_str(plan.as_str()), Ok(plan));
@@ -999,25 +1032,33 @@ mod tests {
         assert_eq!(Plan::Free.features(), vec![Feature::ApplyTheme]);
         assert_eq!(
             Plan::Basic.features(),
+            vec![Feature::NoAd, Feature::ApplyTheme]
+        );
+        assert_eq!(
+            Plan::Advance.features(),
             vec![
                 Feature::NoAd,
                 Feature::ApplyTheme,
                 Feature::TicketsPriority,
                 Feature::MultiWindow,
+                Feature::LogAnytimeBackground,
+                Feature::LogAnytimeSquash,
+                Feature::IssueTracker,
             ]
         );
-        let advance = vec![
-            Feature::NoAd,
-            Feature::ApplyTheme,
-            Feature::TicketsPriority,
-            Feature::MultiWindow,
-            Feature::LogAnytimeBackground,
-            Feature::LogAnytimeSquash,
-            Feature::TeamSeats,
-            Feature::IssueTracker,
-        ];
-        assert_eq!(Plan::Advance.features(), advance);
-        assert_eq!(Plan::Enterprise.features(), advance);
+        assert_eq!(
+            Plan::Enterprise.features(),
+            vec![
+                Feature::NoAd,
+                Feature::ApplyTheme,
+                Feature::TicketsPriority,
+                Feature::MultiWindow,
+                Feature::LogAnytimeBackground,
+                Feature::LogAnytimeSquash,
+                Feature::TeamSeats,
+                Feature::IssueTracker,
+            ]
+        );
     }
 
     /// `grants` is the query form of `features` and must never disagree with it
@@ -1034,7 +1075,13 @@ mod tests {
             Feature::IssueTracker,
             Feature::MultiWindow,
         ];
-        for plan in [Plan::Free, Plan::Basic, Plan::Advance, Plan::Enterprise] {
+        for plan in [
+            Plan::Free,
+            Plan::Basic,
+            Plan::Advance,
+            Plan::Team,
+            Plan::Enterprise,
+        ] {
             for f in all {
                 assert_eq!(
                     plan.grants(f),
@@ -1045,9 +1092,29 @@ mod tests {
         }
         // Spot-checks of the tier boundaries the paywall actually rides on.
         assert!(!Plan::Free.grants(Feature::MultiWindow));
-        assert!(Plan::Basic.grants(Feature::MultiWindow));
+        assert!(!Plan::Basic.grants(Feature::MultiWindow));
+        assert!(!Plan::Basic.grants(Feature::TicketsPriority));
         assert!(!Plan::Basic.grants(Feature::IssueTracker));
+        assert!(Plan::Advance.grants(Feature::MultiWindow));
         assert!(Plan::Advance.grants(Feature::IssueTracker));
         assert!(Plan::Advance.grants(Feature::LogAnytimeSquash));
+        assert!(!Plan::Advance.grants(Feature::TeamSeats));
+        assert!(Plan::Team.grants(Feature::TeamSeats));
+        assert!(Plan::Enterprise.grants(Feature::TeamSeats));
+    }
+
+    /// `team` is the tier that used to be called `enterprise`: same features,
+    /// its own wire string, and both count as team plans.
+    #[test]
+    fn team_is_its_own_tier_with_the_old_enterprise_features() {
+        assert_eq!(Plan::Team.as_str(), "team");
+        assert_eq!("team".parse::<Plan>(), Ok(Plan::Team));
+        assert_eq!(serde_json::to_string(&Plan::Team).unwrap(), "\"team\"");
+        assert_eq!(Plan::Team.features(), Plan::Enterprise.features());
+        assert!(Plan::Team.is_team_plan());
+        assert!(Plan::Enterprise.is_team_plan());
+        for personal in [Plan::Free, Plan::Basic, Plan::Advance] {
+            assert!(!personal.is_team_plan(), "{personal}");
+        }
     }
 }

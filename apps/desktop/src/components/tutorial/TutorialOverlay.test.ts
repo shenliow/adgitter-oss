@@ -851,7 +851,7 @@ describe("TutorialOverlay — coach card", () => {
   it("shows the default hint when blocked, or the step's own hintKey", () => {
     let h = render({ presentation: pres({ blocked: true }) });
     expect(h.querySelector(".hint")!.textContent).toContain(
-      "Only the highlighted area is active",
+      "Only the highlighted area is available",
     );
     unmount(app);
     host.remove();

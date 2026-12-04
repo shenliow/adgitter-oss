@@ -16,6 +16,7 @@ import {
   startSubscriptionPortal,
   checkoutNotice,
   nextPlanAbove,
+  inAppUpgradeTarget,
 } from "./checkoutFlow";
 import { signOut } from "./auth.svelte";
 import type { LoopbackAuthResult } from "./ipc";
@@ -151,13 +152,25 @@ describe("startCheckout — already signed in", () => {
     });
     expect(checkoutNotice(result)).toBeNull();
   });
+
+  it("passes the billing interval through to create_checkout", async () => {
+    backend((cmd) => (cmd === "create_checkout" ? CHECKOUT_URL : undefined));
+
+    await startCheckout("plan", "advance", { interval: "year" });
+
+    expect(invoke).toHaveBeenCalledWith("create_checkout", {
+      kind: "plan",
+      id: "advance",
+      interval: "year",
+    });
+  });
 });
 
 describe("startCheckout — signed out (lazy sign-in)", () => {
   it("signs in and resumes the same purchase, with no second click", async () => {
     backendNeedingSignIn();
 
-    const pending = startCheckout("theme", "aurora");
+    const pending = startCheckout("theme", "fx-tiled");
     // The browser is now at the Clerk portal; nothing else has happened yet.
     await vi.waitFor(() =>
       expect(
@@ -178,7 +191,7 @@ describe("startCheckout — signed out (lazy sign-in)", () => {
       (c) => c[0] === "create_checkout",
     );
     expect(checkouts).toHaveLength(2);
-    expect(checkouts[1][1]).toEqual({ kind: "theme", id: "aurora" });
+    expect(checkouts[1][1]).toEqual({ kind: "theme", id: "fx-tiled" });
     expect(invoke).toHaveBeenCalledWith("open_external_url", {
       url: CHECKOUT_URL,
     });
@@ -187,7 +200,7 @@ describe("startCheckout — signed out (lazy sign-in)", () => {
   it("reports a cancelled sign-in and buys nothing", async () => {
     backendNeedingSignIn();
 
-    const pending = startCheckout("theme", "aurora");
+    const pending = startCheckout("theme", "fx-tiled");
     await vi.waitFor(() => expect(commands()).toContain("open_external_url"));
     // The portal bounced back with an error (user cancelled / denied).
     await finishSignIn({
@@ -286,7 +299,7 @@ describe("startCheckout — signed out (lazy sign-in)", () => {
     vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", "");
     backendNeedingSignIn();
 
-    const result = await startCheckout("theme", "aurora");
+    const result = await startCheckout("theme", "fx-tiled");
 
     expect(result).toEqual({ status: "signin-unavailable" });
     expect(checkoutNotice(result)).toBe("checkout.signInUnavailable");
@@ -347,7 +360,7 @@ describe("startCheckout — a second entry point joins the sign-in in flight", (
     await vi.waitFor(() => expect(portalOpens()).toHaveLength(1));
 
     // …then the theme store starts one too, while that sign-in is still open.
-    const second = startCheckout("theme", "aurora", { timeoutMs: 2000 });
+    const second = startCheckout("theme", "fx-tiled", { timeoutMs: 2000 });
     await vi.waitFor(() =>
       expect(
         invoke.mock.calls.filter((c) => c[0] === "create_checkout"),
@@ -367,7 +380,7 @@ describe("startCheckout — a second entry point joins the sign-in in flight", (
     expect(products.slice(2)).toEqual(
       expect.arrayContaining([
         { kind: "plan", id: "advance" },
-        { kind: "theme", id: "aurora" },
+        { kind: "theme", id: "fx-tiled" },
       ]),
     );
     // Exactly one sign-in, one browser tab, one license exchange.
@@ -410,7 +423,7 @@ describe("startCheckout — a second entry point joins the sign-in in flight", (
     await vi.waitFor(() => expect(commands()).toContain("issue_license"));
 
     // Second entry point arrives mid-exchange.
-    const second = startCheckout("theme", "aurora", { timeoutMs: 2000 });
+    const second = startCheckout("theme", "fx-tiled", { timeoutMs: 2000 });
     await vi.waitFor(() =>
       expect(
         invoke.mock.calls.filter((c) => c[0] === "create_checkout"),
@@ -470,6 +483,17 @@ describe("startCheckout — other failures", () => {
 
 // ── Which tier an "Upgrade" buys ───────────────────────────────────────────
 
+describe("inAppUpgradeTarget", () => {
+  // Team/Enterprise are bought on the website by a team, never in-app.
+  it("only sells individual tiers; team plans fall through to the portal", () => {
+    expect(inAppUpgradeTarget("free")).toBe("basic");
+    expect(inAppUpgradeTarget("basic")).toBe("advance");
+    for (const p of ["advance", "team", "enterprise"] as const) {
+      expect(inAppUpgradeTarget(p), p).toBeNull();
+    }
+  });
+});
+
 describe("nextPlanAbove", () => {
   // The defect this exists to prevent: a single generic "Upgrade" button that
   // charges someone for the tier they are already on. `PlanPanel.svelte` still
@@ -478,7 +502,8 @@ describe("nextPlanAbove", () => {
   it("steps one tier up, and never sells the current tier back", () => {
     expect(nextPlanAbove("free")).toBe("basic");
     expect(nextPlanAbove("basic")).toBe("advance");
-    expect(nextPlanAbove("advance")).toBe("enterprise");
+    expect(nextPlanAbove("advance")).toBe("team");
+    expect(nextPlanAbove("team")).toBe("enterprise");
     for (const p of ["free", "basic", "advance"] as const) {
       expect(nextPlanAbove(p)).not.toBe(p);
     }

@@ -1259,7 +1259,7 @@ describe("checkout-complete deep link (payment return)", () => {
     // not read, so nothing is captured for an exchange and the user stays out.
     expect(
       handleCallback(
-        "adgitter://checkout-complete?__clerk_db_jwt=forged&plan=enterprise&theme=synthwave",
+        "adgitter://checkout-complete?__clerk_db_jwt=forged&plan=enterprise&theme=fx-neon",
       ),
     ).toBe(true);
     expect(getPendingCallback()).toBeNull();

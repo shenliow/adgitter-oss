@@ -484,7 +484,7 @@ const SCRIPT: Entry[] = [
     ok: [
       { kind: "openSettings" },
       { kind: "settingsTab", tab: "Personalize" },
-      { kind: "applyTheme", id: "synthwave" },
+      { kind: "applyTheme", id: "fx-neon" },
       { kind: "saveSettings" },
       { kind: "closeSettings" },
     ],

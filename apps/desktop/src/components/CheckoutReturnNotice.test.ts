@@ -64,7 +64,7 @@ describe("CheckoutReturnNotice", () => {
 
   it("announces the unlock once the server confirms it", async () => {
     mocked(renewLicense).mockResolvedValue(
-      verified({ ownedThemes: ["synthwave"] }),
+      verified({ ownedThemes: ["fx-neon"] }),
     );
     const h = render();
 
@@ -88,7 +88,7 @@ describe("CheckoutReturnNotice", () => {
     await handleCheckoutReturn({ delays: [0], wait: async () => {} });
     flushSync();
 
-    expect(h.textContent).toContain("hasn't arrived yet");
+    expect(h.textContent).toContain("still being confirmed");
     expect(h.textContent).not.toContain("Purchase complete");
     const retry = h.querySelector(
       "[data-checkout-return-retry]",

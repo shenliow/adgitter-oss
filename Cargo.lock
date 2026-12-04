@@ -23,7 +23,6 @@ dependencies = [
  "notify",
  "opener",
  "percent-encoding",
- "quick-xml",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -36,6 +35,7 @@ dependencies = [
  "tauri-plugin-store",
  "telemetry",
  "tempfile",
+ "theme-pack",
  "tracing",
  "tracing-subscriber",
  "uuid",
@@ -4919,6 +4919,17 @@ checksum = "c4790fc369d5a530f4b544b094e31388b9b3a37c0f4652ade4505945f5660d24"
 dependencies = [
  "new_debug_unreachable",
  "utf-8",
+]
+
+[[package]]
+name = "theme-pack"
+version = "0.0.1"
+dependencies = [
+ "base64 0.22.1",
+ "percent-encoding",
+ "quick-xml",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

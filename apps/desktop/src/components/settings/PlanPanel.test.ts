@@ -138,7 +138,7 @@ describe("PlanPanel", () => {
     await settled();
     // The tier sold is the one ABOVE the current plan, not a fixed headline
     // tier: a free user is sold `basic`.
-    expect(ipc.createCheckout).toHaveBeenCalledWith("plan", "basic");
+    expect(ipc.createCheckout).toHaveBeenCalledWith("plan", "basic", "month");
     expect(ipc.openExternalUrl).toHaveBeenCalledWith(
       "https://checkout.polar.sh/adv",
     );
@@ -149,14 +149,50 @@ describe("PlanPanel", () => {
   // `advance` subscriber's Upgrade button sold them the plan they were already
   // paying for.
   it("sells the tier above the current one, never the current one", async () => {
-    lic.plan = "advance";
+    lic.plan = "basic";
     auth.status = "signed-in";
-    ipc.createCheckout.mockResolvedValueOnce("https://checkout.polar.sh/ent");
+    ipc.createCheckout.mockResolvedValueOnce("https://checkout.polar.sh/adv");
     const h = render();
 
     h.querySelector<HTMLButtonElement>(".btn.upgrade")!.click();
     await settled();
-    expect(ipc.createCheckout).toHaveBeenCalledWith("plan", "enterprise");
+    expect(ipc.createCheckout).toHaveBeenCalledWith("plan", "advance", "month");
+  });
+
+  // Team / Enterprise are bought by a team on the website, so Advance (whose
+  // next tier is Team) and Team itself get the portal, not a checkout.
+  it.each(["advance", "team"] as const)(
+    "at %s it opens the portal, never a checkout",
+    async (plan) => {
+      lic.plan = plan;
+      auth.status = "signed-in";
+      ipc.createCustomerPortal.mockResolvedValueOnce("https://polar.sh/p");
+      const h = render();
+      expect(h.querySelector(".interval")).toBeNull();
+      h.querySelector<HTMLButtonElement>(".btn.upgrade")!.click();
+      await settled();
+      expect(ipc.createCheckout).not.toHaveBeenCalled();
+      expect(ipc.createCustomerPortal).toHaveBeenCalled();
+    },
+  );
+
+  it("defaults to Monthly and sends interval=year after choosing Yearly", async () => {
+    lic.plan = "free";
+    auth.status = "signed-in";
+    ipc.createCheckout.mockResolvedValue("https://checkout.polar.sh/y");
+    const h = render();
+    const radios = h.querySelectorAll<HTMLInputElement>(
+      '.interval input[type="radio"]',
+    );
+    expect(radios[0].checked).toBe(true); // Monthly
+    expect(h.querySelector(".interval")!.textContent).toContain(
+      "Yearly — save 1 month",
+    );
+    radios[1].click();
+    await settled();
+    h.querySelector<HTMLButtonElement>(".btn.upgrade")!.click();
+    await settled();
+    expect(ipc.createCheckout).toHaveBeenCalledWith("plan", "basic", "year");
   });
 
   // At the top tier there is nothing left to sell, but a subscriber still needs
@@ -281,21 +317,52 @@ function matrixRow(h: HTMLElement, label: string): string[] {
 }
 
 describe("plan comparison matrix", () => {
-  it("shows the concurrent-device cap for each tier (1 / 2 / 3 / 3)", () => {
+  it("keeps priority support and multiple windows off Basic", () => {
     const h = render();
-    expect(matrixRow(h, "Concurrent devices")).toEqual(["1", "2", "3", "3"]);
+    // ✓/✗ cells are icons with no text; read the yes/no class instead.
+    const marks = (label: string) => {
+      const row = [...h.querySelectorAll("table.matrix tbody tr")].find(
+        (tr) => tr.querySelector("td.feat")?.textContent?.trim() === label,
+      );
+      if (!row) throw new Error(`no matrix row labelled "${label}"`);
+      return [...row.querySelectorAll("td span")].map((el) =>
+        el.classList.contains("yes"),
+      );
+    };
+    expect(marks("Priority support tickets")).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+    ]);
+    expect(marks("Multiple windows")).toEqual([false, false, true, true, true]);
   });
 
-  it("gives team seats to Enterprise only, as a finite number with add-ons", () => {
+  it("shows the concurrent-device cap for each tier (1 / 2 / 3 / 3 / 3)", () => {
+    const h = render();
+    expect(matrixRow(h, "Concurrent devices")).toEqual([
+      "1",
+      "2",
+      "3",
+      "3",
+      "3",
+    ]);
+  });
+
+  it("gives team seats to Team and Enterprise only, as a finite number with add-ons", () => {
     const h = render();
     const seats = matrixRow(h, "Team seats");
     // Free, Basic AND Advance have none — uniformly. Advance used to claim 3.
     expect(seats.slice(0, 3)).toEqual(["–", "–", "–"]);
-    // Enterprise: five, and the add-on availability is stated rather than
-    // implied. It used to read "Unlimited", which was simply untrue.
+    // Team: five; Enterprise: fifteen. The add-on availability is stated
+    // rather than implied. It used to read "Unlimited", which was untrue.
     expect(seats[3]).toContain("5");
-    expect(seats[3]).toContain("add-ons");
-    expect(seats[3]).not.toContain("Unlimited");
+    expect(seats[4]).toContain("15");
+    for (const c of [seats[3], seats[4]]) {
+      expect(c).toContain("add-ons");
+      expect(c).not.toContain("Unlimited");
+    }
   });
 
   it("has no row claiming anything is unlimited", () => {
@@ -377,6 +444,6 @@ describe("PlanPanel free trial", () => {
     expect(buy.textContent).toContain("Buy Advance");
     buy.click();
     await settled();
-    expect(ipc.createCheckout).toHaveBeenCalledWith("plan", "advance");
+    expect(ipc.createCheckout).toHaveBeenCalledWith("plan", "advance", "month");
   });
 });

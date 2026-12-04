@@ -34,6 +34,7 @@
   import { createEdgeAutoScroll } from '../lib/edgeAutoScroll';
   import Avatar from './Avatar.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { modLabel } from '../lib/keymap';
   import {
     resolveGraphThemePack,
     themeLane,
@@ -2358,7 +2359,7 @@
             CROWN_DY}px"
           style:--crown-return-dx={crownReturn ? `${crownReturn.dx}px` : null}
           style:--crown-return-dy={crownReturn ? `${crownReturn.dy}px` : null}
-          title={t('graph.crownHint')}
+          title={t('graph.crownHint', { mod: modLabel() })}
           aria-label={t('graph.crownLabel')}
           draggable="true"
           onclick={(e) => headCommit && selectClick(headCommit, e)}

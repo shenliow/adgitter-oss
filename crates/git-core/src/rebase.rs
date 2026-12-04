@@ -59,6 +59,36 @@ pub struct RebaseStep {
     /// New message for `Reword`/`Squash` (ignored otherwise).
     #[serde(default)]
     pub message: Option<String>,
+    /// Structure-preserving pick: the explicit parents of the rewritten commit
+    /// (one entry per ORIGINAL parent edge, in the original order). `None` =
+    /// the ordinary linear step, whose single parent is the running head.
+    /// Only meaningful with [`RebaseAction::Pick`]; planned by
+    /// `pick_graph::plan`. `#[serde(default)]` so pause files written before
+    /// this field existed still parse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graft: Option<Vec<GraftParent>>,
+}
+
+impl RebaseStep {
+    /// An ordinary step with no explicit parents.
+    pub fn new(commit: String, action: RebaseAction, message: Option<String>) -> Self {
+        Self {
+            commit,
+            action,
+            message,
+            graft: None,
+        }
+    }
+}
+
+/// Where one parent edge of a grafted (structure-preserving) pick points.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "sha", rename_all = "lowercase")]
+pub enum GraftParent {
+    /// The rewritten copy of this ORIGINAL commit (an earlier step of the plan).
+    Picked(String),
+    /// A fixed commit outside the plan — the target tip the selection lands on.
+    Onto(String),
 }
 
 /// Commits reachable from `tip` but not from `base`, oldest-first.
@@ -84,11 +114,7 @@ pub(crate) fn pick_steps(
 ) -> AdgitterResult<Vec<RebaseStep>> {
     Ok(commits_between(repo, base, tip)?
         .into_iter()
-        .map(|oid| RebaseStep {
-            commit: oid.to_string(),
-            action: action_of(oid),
-            message: None,
-        })
+        .map(|oid| RebaseStep::new(oid.to_string(), action_of(oid), None))
         .collect())
 }
 
@@ -162,6 +188,21 @@ fn apply_step<'r>(
             "squash/fixup needs a preceding pick".into(),
         ));
     }
+    if let Some(graft) = &step.graft {
+        if step.action != RebaseAction::Pick {
+            return Err(AdgitterError::InvalidOperation(
+                "only a pick can carry explicit parents".into(),
+            ));
+        }
+        let parents = graft_parents(repo, &cursor.rewritten, graft)?;
+        let mut index = graft_index(repo, &commit, &parents)?;
+        if index.has_conflicts() {
+            return Ok(StepResult::Conflict);
+        }
+        let tree = repo.find_tree(index.write_tree_to(repo)?)?;
+        finish_graft(repo, cursor, committer, &commit, tree, &parents)?;
+        return Ok(StepResult::Applied);
+    }
     if commit.parent_count() > 1 {
         // libgit2 would reject this itself, but as a raw `GIT_ERROR` reading
         // "mainline branch is not specified but <oid> is a merge commit" —
@@ -180,6 +221,123 @@ fn apply_step<'r>(
     let tree = repo.find_tree(index.write_tree_to(repo)?)?;
     finish_step(repo, cursor, committer, step, &commit, tree)?;
     Ok(StepResult::Applied)
+}
+
+/// The parents a grafted pick really gets, as `(original edge index, new
+/// commit)`. Every edge is resolved (`Picked` through the rewritten map built
+/// by earlier steps), then duplicates and any parent that is an ancestor of
+/// another are dropped — merging an ancestor is a no-op.
+pub(crate) fn graft_parents(
+    repo: &Repository,
+    rewritten: &HashMap<Oid, Oid>,
+    graft: &[GraftParent],
+) -> AdgitterResult<Vec<(usize, Oid)>> {
+    let mut resolved = Vec::with_capacity(graft.len());
+    for (i, p) in graft.iter().enumerate() {
+        let oid = match p {
+            GraftParent::Onto(sha) => Oid::from_str(sha)?,
+            GraftParent::Picked(old) => *rewritten.get(&Oid::from_str(old)?).ok_or_else(|| {
+                AdgitterError::Internal(format!("graft parent {old} has not been replayed"))
+            })?,
+        };
+        resolved.push((i, oid));
+    }
+    let mut kept: Vec<(usize, Oid)> = Vec::new();
+    for &(i, oid) in &resolved {
+        if kept.iter().any(|&(_, k)| k == oid) {
+            continue;
+        }
+        let mut redundant = false;
+        for &(_, other) in &resolved {
+            if other != oid && repo.graph_descendant_of(other, oid)? {
+                redundant = true;
+                break;
+            }
+        }
+        if !redundant {
+            kept.push((i, oid));
+        }
+    }
+    if kept.is_empty() {
+        return Err(AdgitterError::Internal("pick has no parents".into()));
+    }
+    Ok(kept)
+}
+
+/// The (possibly conflicted) index of `pick` replayed onto `parents` (as
+/// returned by [`graft_parents`]):
+/// * two or more parents: the pick is a merge being re-created — the parents
+///   are 3-way merged (each against its merge base with the first), the same
+///   result `git rebase --rebase-merges` records for the new merge commit;
+/// * one parent: the pick's own changes replayed on it — relative to the
+///   original parent that edge came from for a merge (`cherry-pick -m n`), to
+///   the empty tree for a root commit.
+pub(crate) fn graft_index(
+    repo: &Repository,
+    pick: &Commit<'_>,
+    parents: &[(usize, Oid)],
+) -> AdgitterResult<git2::Index> {
+    let commits: Vec<Commit<'_>> = parents
+        .iter()
+        .map(|&(_, oid)| repo.find_commit(oid))
+        .collect::<Result<_, _>>()?;
+    if commits.len() >= 2 {
+        let first = &commits[0];
+        let mut acc_tree = first.tree()?;
+        let mut last = None;
+        for other in &commits[1..] {
+            let base = repo.merge_base(first.id(), other.id())?;
+            let base_tree = repo.find_commit(base)?.tree()?;
+            let mut idx = repo.merge_trees(&base_tree, &acc_tree, &other.tree()?, None)?;
+            if idx.has_conflicts() {
+                return Ok(idx);
+            }
+            acc_tree = repo.find_tree(idx.write_tree_to(repo)?)?;
+            last = Some(idx);
+        }
+        return last.ok_or_else(|| AdgitterError::Internal("merge without parents".into()));
+    }
+    let onto = &commits[0];
+    if pick.parent_count() == 0 {
+        let empty = repo.find_tree(repo.treebuilder(None)?.write()?)?;
+        return Ok(repo.merge_trees(&empty, &onto.tree()?, &pick.tree()?, None)?);
+    }
+    let mainline = if pick.parent_count() > 1 {
+        parents[0].0 as u32 + 1
+    } else {
+        0
+    };
+    Ok(repo.cherrypick_commit(pick, onto, mainline, None)?)
+}
+
+/// Build the grafted pick's commit (same author/message as the original, the
+/// committer re-stamped) on `parents` and make it the running head.
+pub(crate) fn finish_graft<'r>(
+    repo: &'r Repository,
+    cursor: &mut ReplayCursor<'r>,
+    committer: &Signature<'static>,
+    commit: &Commit<'r>,
+    tree: git2::Tree<'r>,
+    parents: &[(usize, Oid)],
+) -> AdgitterResult<()> {
+    let parent_commits: Vec<Commit<'_>> = parents
+        .iter()
+        .map(|&(_, oid)| repo.find_commit(oid))
+        .collect::<Result<_, _>>()?;
+    let refs: Vec<&Commit<'_>> = parent_commits.iter().collect();
+    let oid = repo.commit(
+        None,
+        &commit.author(),
+        committer,
+        commit.message().unwrap_or(""),
+        &tree,
+        &refs,
+    )?;
+    cursor.head = repo.find_commit(oid)?;
+    cursor.picked_any = true;
+    cursor.rewritten.insert(commit.id(), oid);
+    cursor.head_group = vec![commit.id()];
+    Ok(())
 }
 
 /// Fold an already-resolved `tree` for `step`/`commit` into `cursor`, per the
@@ -304,9 +462,20 @@ pub(crate) fn run_replay<'r>(
 /// files stay put) and pops them back on the way out, whichever way it ends
 /// (PRD User Story 19). A PAUSE keeps the stash instead: the paused worktree
 /// carries the conflict the user must resolve, so the pop is deferred onto the
-/// pause record (`PausedOp::Rebase::restore_stashed`) for
-/// `continue_op`/`abort_op` to run — exactly how `rebase_branch`'s own
-/// autostash already behaves while paused.
+/// pause record (`PausedOp::Rebase::restore_stashed` + `stash_oid`, so it is
+/// popped by identity) for `continue_op`/`abort_op` to run — exactly how
+/// `rebase_branch`'s own autostash already behaves while paused.
+///
+/// # Refusals and rollback
+/// Before anything is touched, an untracked file at a path any incoming tree
+/// (onto + each picked commit) would write is refused
+/// (`UNTRACKED_WOULD_BE_OVERWRITTEN`). If materializing a pause or landing the
+/// new tip fails midway, the run rolls back completely (state cleaned, HEAD
+/// re-attached and reset to the pre-op tip, autostash popped, backup dropped)
+/// and returns an error rather than leaving HEAD detached with no pause file.
+///
+/// `op == "cherry-pick"` (used by `history::cherry_pick`) COPIES commits, so
+/// the descendant-branch remap is skipped on both completion paths.
 pub(crate) fn execute(
     repo: &Repository,
     onto_rev: &str,
@@ -316,11 +485,31 @@ pub(crate) fn execute(
     ensure_not_paused(repo)?;
     let branch = current_branch(repo)?;
     let pre_tip = repo.head()?.peel_to_commit()?.id();
-    let stashed = crate::autostash::stash_if_dirty(repo, "adgitter: rewrite autostash", false)?;
-    let backup = create_backup(repo, op, &branch)?;
-
+    // Resolve everything BEFORE touching the repo (stash, backup), so a bad rev
+    // can't strand them.
     let onto = resolve_commit(repo, onto_rev)?;
     let onto_id = onto.id();
+    let mut incoming = vec![onto_id];
+    for step in steps {
+        if step.action != RebaseAction::Drop {
+            incoming.push(resolve_commit(repo, &step.commit)?.id());
+        }
+    }
+    // Refuse up-front if an untracked file sits where any tree this run could
+    // check out writes — the forced checkouts below would silently overwrite it.
+    crate::autostash::ensure_no_untracked_collisions(repo, &incoming)?;
+
+    let stashed = crate::autostash::stash_if_dirty(repo, "adgitter: rewrite autostash", false)?;
+    let backup = match create_backup(repo, op, &branch) {
+        Ok(b) => b,
+        Err(e) => {
+            if stashed.is_some() {
+                let _ = crate::autostash::pop(repo, stashed);
+            }
+            return Err(e);
+        }
+    };
+
     let cursor = ReplayCursor {
         head: onto,
         picked_any: false,
@@ -330,16 +519,39 @@ pub(crate) fn execute(
 
     match run_replay(repo, cursor, steps) {
         Ok(ReplayRun::Completed(new_head, rewritten)) => {
-            let mut reference = repo.find_reference(&branch)?;
-            reference.set_target(new_head, "rebase")?;
-            repo.set_head(&branch)?;
-            let mut co = CheckoutBuilder::new();
-            co.force();
-            repo.checkout_head(Some(&mut co))?;
-            let outcome = remap_descendants(repo, &rewritten, &branch, op, &backup);
+            let landed = (|| -> AdgitterResult<()> {
+                let mut reference = repo.find_reference(&branch)?;
+                reference.set_target(
+                    new_head,
+                    if op == "cherry-pick" {
+                        "cherry-pick"
+                    } else {
+                        "rebase"
+                    },
+                )?;
+                repo.set_head(&branch)?;
+                let mut co = CheckoutBuilder::new();
+                co.force();
+                repo.checkout_head(Some(&mut co))?;
+                Ok(())
+            })();
+            if let Err(e) = landed {
+                return Err(roll_back_start(
+                    repo, &branch, pre_tip, &backup, stashed, op, e,
+                ));
+            }
+            // A cherry-pick COPIES commits: the originals stay where they are,
+            // so branches descending from them must NOT be remapped.
+            let outcome = if op == "cherry-pick" {
+                RemapOutcome::default()
+            } else {
+                remap_descendants(repo, &rewritten, &branch, op, &backup)
+            };
             crate::undo::seal(repo, &backup)?;
-            if stashed {
-                crate::autostash::pop(repo).map_err(|e| crate::autostash::pop_failed(op, e))?;
+            if stashed.is_some() {
+                crate::autostash::pop(repo, stashed).map_err(|e| {
+                    crate::autostash::pop_failed(repo, &format!("the {op} succeeded"), stashed, e)
+                })?;
             }
             Ok(HistoryOpResult::completed(outcome))
         }
@@ -348,7 +560,9 @@ pub(crate) fn execute(
             current_step,
             remaining_steps,
         }) => {
-            let paused_result = materialize_pause(
+            // The autostash is handed to the pause (recorded by oid): popping
+            // it now would blow away the conflict the user has to resolve.
+            match materialize_pause(
                 repo,
                 &branch,
                 pre_tip,
@@ -358,18 +572,17 @@ pub(crate) fn execute(
                 cursor,
                 current_step,
                 remaining_steps,
-            )?;
-            // Hand the autostash over to the pause: popping it now would blow
-            // away the conflict the user has to resolve. `materialize_pause`
-            // writes `restore_stashed: false` (it knows nothing about this
-            // layer), so patch the flag on — `continue_op`/`abort_op` pop it.
-            if stashed {
-                if let Some(mut paused) = read_paused(repo) {
-                    paused.set_rebase_restore(None, true);
-                    write_paused(repo, &paused)?;
-                }
+                None,
+                stashed.map(Some),
+            ) {
+                Ok(result) => Ok(result),
+                // Materializing failed midway (e.g. the real cherry-pick's
+                // checkout was refused): HEAD may be detached on a partial
+                // chain with no pause file. Undo all of it.
+                Err(e) => Err(roll_back_start(
+                    repo, &branch, pre_tip, &backup, stashed, op, e,
+                )),
             }
-            Ok(paused_result)
         }
         Err(e) => {
             // Replay only wrote loose objects; refs/worktree are unchanged.
@@ -381,12 +594,49 @@ pub(crate) fn execute(
             let _ = abort_to(repo, pre_tip);
             // `abort_to` is a hard reset: without this the failure path would
             // destroy the very uncommitted work the success path preserves.
-            if stashed {
-                let _ = crate::autostash::pop(repo);
+            if stashed.is_some() {
+                let _ = crate::autostash::pop(repo, stashed);
             }
             Err(e)
         }
     }
+}
+
+/// Undo a run that failed AFTER it started touching the repo (materializing a
+/// pause, or landing the new tip): clear any pause file and partial-op state,
+/// re-attach HEAD to `branch`, hard-reset it to `pre_tip`, drop the backup and
+/// pop the autostash — then return an error that explains what blocked it.
+fn roll_back_start(
+    repo: &Repository,
+    branch: &str,
+    pre_tip: Oid,
+    backup: &crate::mutate::Backup,
+    stashed: Option<Oid>,
+    op: &str,
+    cause: AdgitterError,
+) -> AdgitterError {
+    crate::resolve::clear_paused(repo);
+    let _ = repo.cleanup_state();
+    if let Ok(mut r) = repo.find_reference(branch) {
+        let _ = r.set_target(pre_tip, "adgitter: roll back failed start");
+    }
+    let _ = repo.set_head(branch);
+    let _ = abort_to(repo, pre_tip);
+    crate::history::drop_backup(repo, backup);
+    if stashed.is_some() {
+        if let Err(e) = crate::autostash::pop(repo, stashed) {
+            return crate::autostash::pop_failed(
+                repo,
+                &format!("the {op} failed ({cause}) and was rolled back"),
+                stashed,
+                e,
+            );
+        }
+    }
+    AdgitterError::Internal(format!(
+        "the {op} could not run ({cause}) — nothing was changed and your uncommitted changes were \
+         restored. If an untracked file is in the way, move it and retry"
+    ))
 }
 
 /// Run an explicit interactive-rebase `plan` onto `onto` (a rev). The plan's
@@ -562,18 +812,17 @@ pub fn squash_range(
 /// it takes and releases the lock on its own rather than being folded into one
 /// big locked section. The stashing itself is `autostash.rs`'s, shared with the
 /// same-branch rewrite paths.
-fn stash_if_dirty(repo_path: &Path) -> AdgitterResult<bool> {
+fn stash_if_dirty(repo_path: &Path) -> AdgitterResult<Option<Oid>> {
     let _lock = lock_mutations();
     let repo = open_repo(repo_path)?;
     crate::autostash::stash_if_dirty(&repo, "adgitter: rebase_branch autostash", true)
 }
 
-/// Pop the stash [`stash_if_dirty`] created. Always index 0 — nothing else
-/// touches the stash stack between the save and this call.
-fn pop_stash(repo_path: &Path) -> AdgitterResult<()> {
+/// Pop the stash [`stash_if_dirty`] created, located by its oid.
+fn pop_stash(repo_path: &Path, oid: Option<Oid>) -> AdgitterResult<()> {
     let _lock = lock_mutations();
     let repo = open_repo(repo_path)?;
-    crate::autostash::pop(&repo)
+    crate::autostash::pop(&repo, oid)
 }
 
 /// Rebase `branch` onto `onto`, whether or not `branch` is the branch
@@ -683,13 +932,13 @@ pub fn rebase_branch(
 
     // Best-effort restoration, regardless of whether the rebase succeeded.
     let checkout_back = checkout(repo_path.clone(), original_short);
-    let pop_result = if stashed {
+    let pop_result = if stashed.is_some() {
         match &checkout_back {
             // Only pop once we're actually back on the branch the stash was
             // taken against — popping it onto the wrong branch risks a bogus
             // conflict on top of an already-bad situation. Leave the stash in
             // place (never drop it) so nothing is lost either way.
-            Ok(()) => pop_stash(&repo_path),
+            Ok(()) => pop_stash(&repo_path, stashed),
             Err(_) => Ok(()),
         }
     } else {
@@ -703,7 +952,7 @@ pub fn rebase_branch(
         return Err(AdgitterError::Internal(format!(
             "rebase of '{branch}' onto '{onto_for_msg}' succeeded, but checking the original \
              branch back out failed: {e}{}",
-            if stashed {
+            if stashed.is_some() {
                 " — your stashed changes are still saved; run `git stash pop` manually"
             } else {
                 ""
@@ -728,7 +977,7 @@ mod tests {
     use std::path::Path;
 
     fn init_repo(dir: &Path) -> Repository {
-        let repo = Repository::init(dir).unwrap();
+        let repo = crate::test_support::init(dir);
         let mut cfg = repo.config().unwrap();
         cfg.set_str("user.name", "Tester").unwrap();
         cfg.set_str("user.email", "t@example.com").unwrap();
@@ -828,11 +1077,13 @@ mod tests {
                 commit: c1,
                 action: RebaseAction::Pick,
                 message: None,
+                graft: None,
             },
             RebaseStep {
                 commit: c2,
                 action: RebaseAction::Squash,
                 message: Some("b+c".into()),
+                graft: None,
             },
         ];
         rebase(p.into(), c0, steps).unwrap();

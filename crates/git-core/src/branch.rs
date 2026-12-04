@@ -32,6 +32,8 @@ pub fn create_branch(repo_path: PathBuf, name: String, from: String) -> Adgitter
 pub fn rename_branch(repo_path: PathBuf, old: String, new: String) -> AdgitterResult<()> {
     let _lock = lock_mutations();
     let repo = open_repo(&repo_path)?;
+    // A paused op records its branch by name — renaming it would orphan the pause.
+    crate::resolve::ensure_not_paused(&repo)?;
     let mut branch = repo.find_branch(&old, BranchType::Local)?;
     branch.rename(&new, false)?;
     Ok(())
@@ -70,6 +72,8 @@ pub fn branch_upstream(repo_path: PathBuf, branch: String) -> AdgitterResult<Opt
 pub fn delete_branch(repo_path: PathBuf, name: String) -> AdgitterResult<()> {
     let _lock = lock_mutations();
     let repo = open_repo(&repo_path)?;
+    // Deleting the paused branch would strand the pause's abort path.
+    crate::resolve::ensure_not_paused(&repo)?;
     let mut branch = repo.find_branch(&name, BranchType::Local)?;
     if branch.is_head() {
         return Err(AdgitterError::InvalidOperation(
@@ -311,6 +315,8 @@ pub fn checkout_remote_branch(
     {
         let _lock = lock_mutations();
         let repo = open_repo(&repo_path)?;
+        // Refuse before creating the branch: the checkout below would be refused anyway.
+        crate::resolve::ensure_not_paused(&repo)?;
         let remote_branch = repo
             .find_branch(&remote_name, BranchType::Remote)
             .map_err(|_| {
@@ -334,6 +340,9 @@ pub fn checkout_remote_branch(
 pub fn checkout(repo_path: PathBuf, target: String) -> AdgitterResult<()> {
     let _lock = lock_mutations();
     let repo = open_repo(&repo_path)?;
+    // A checkout during a paused rebase would re-attach HEAD and silently
+    // orphan the pause (stash, backup, CHERRY_PICK_HEAD) — refuse.
+    crate::resolve::ensure_not_paused(&repo)?;
     let commit = resolve_commit(&repo, &target)?;
 
     let mut co = CheckoutBuilder::new();
@@ -395,7 +404,7 @@ mod tests {
     use std::path::Path;
 
     fn init_repo(dir: &Path) -> Repository {
-        let repo = Repository::init(dir).unwrap();
+        let repo = crate::test_support::init(dir);
         let mut cfg = repo.config().unwrap();
         cfg.set_str("user.name", "Tester").unwrap();
         cfg.set_str("user.email", "t@example.com").unwrap();

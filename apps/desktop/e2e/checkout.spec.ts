@@ -83,7 +83,7 @@ test.describe("checkout", () => {
     // would immediately TOGGLE the just-hover-opened submenu closed again
     // (clickItem's `openSubmenu === i ? null : i`).
     const menu = page.locator('ul.menu[role="menu"]').first();
-    await menu.getByRole("menuitem", { name: "Checkout" }).hover();
+    await menu.getByRole("menuitem", { name: "Check out" }).hover();
 
     const submenu = page.locator("ul.menu.submenu");
     await submenu

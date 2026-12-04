@@ -94,6 +94,7 @@ const ALLOWED_ATTRIBUTES: &[&str] = &[
 ];
 
 /// Substrings that are never acceptable inside a value, whatever the attribute.
+/// (`url(` has one narrow exception: see `check_attr_value`.)
 /// `data:` catches a *nested* data URI (one asset smuggling another), `url(`
 /// catches a CSS-function fetch, and `<!entity` catches an entity declaration
 /// that slipped through as a value. Compared case-insensitively against a
@@ -112,7 +113,10 @@ const FORBIDDEN_VALUE_TOKENS: &[&str] = &[
 /// Upper bounds. A theme asset is a few hundred bytes of geometry; these are
 /// three orders of magnitude of headroom, and exist only so a hostile payload
 /// cannot turn the parser into a denial of service.
-const MAX_SVG_BYTES: usize = 64 * 1024;
+pub const MAX_SVG_BYTES: usize = 64 * 1024;
+/// Decoded-size ceiling for one raster (`data:image/png|jpeg|webp;base64,`)
+/// asset. Larger payloads are refused before decoding is even attempted.
+pub const MAX_RASTER_BYTES: usize = 1024 * 1024;
 const MAX_ELEMENTS: usize = 4_000;
 const MAX_DEPTH: usize = 32;
 
@@ -221,9 +225,9 @@ pub fn validate_svg(markup: &str) -> Result<(), SvgRejection> {
                     // Check the raw bytes *and* the unescaped form: `&#106;…`
                     // spells `javascript:` only after unescaping, while a
                     // deliberately broken escape only shows up raw.
-                    check_value(&name, &String::from_utf8_lossy(attr.value.as_ref()))?;
+                    check_attr_value(&name, &String::from_utf8_lossy(attr.value.as_ref()))?;
                     match attr.unescape_value() {
-                        Ok(v) => check_value(&name, &v)?,
+                        Ok(v) => check_attr_value(&name, &v)?,
                         Err(err) => return Err(SvgRejection::Malformed(err.to_string())),
                     }
                 }
@@ -235,7 +239,10 @@ pub fn validate_svg(markup: &str) -> Result<(), SvgRejection> {
             // injected as markup. Entity references inside it arrive as their
             // own `GeneralRef` events (below) rather than being expanded here,
             // so an unknown entity cannot pass unexamined.
-            Ok(Event::Text(_)) => {}
+            // Text is inert once rendered, but a `data:`/`javascript:` string
+            // in an `svg` field is never legitimate: fail closed (this is what
+            // keeps a raster data URI out of an `svg` field).
+            Ok(Event::Text(t)) => check_value("#text", &String::from_utf8_lossy(&t))?,
 
             Ok(Event::GeneralRef(e)) => {
                 let name = String::from_utf8_lossy(e.as_ref()).into_owned();
@@ -283,7 +290,37 @@ fn check_attribute_name(name: &str) -> Result<(), SvgRejection> {
     }
 }
 
-/// Reject a value carrying any forbidden token. Whitespace (including the
+/// Attributes that may reference a gradient/clip/mask defined in the same
+/// document.
+const LOCAL_REF_ATTRIBUTES: &[&str] = &["fill", "stroke", "clip-path", "mask"];
+
+/// True for exactly `url(#<id>)` (after trimming ASCII whitespace at both
+/// ends): lowercase `url(`, id `[A-Za-z_][A-Za-z0-9_.-]{0,63}`, no inner
+/// whitespace, no quotes, nothing after the closing paren.
+fn is_local_ref(value: &str) -> bool {
+    let v = value.trim_matches(|c: char| c.is_ascii_whitespace());
+    let Some(id) = v.strip_prefix("url(#").and_then(|r| r.strip_suffix(')')) else {
+        return false;
+    };
+    let mut chars = id.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
+        && id.len() <= 64
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+}
+
+/// `check_value`, except the single local-reference exception: a
+/// [`LOCAL_REF_ATTRIBUTES`] attribute whose whole value is `url(#id)`.
+fn check_attr_value(attr: &str, value: &str) -> Result<(), SvgRejection> {
+    if LOCAL_REF_ATTRIBUTES.contains(&attr) && is_local_ref(value) {
+        return Ok(());
+    }
+    check_value(attr, value)
+}
+
+/// Reject a value carrying any forbidden token. (The one exception, applied
+/// only to SVG attribute values by `validate_svg`, is a strictly local
+/// `url(#id)` on `fill`/`stroke`/`clip-path`/`mask`; this function itself,
+/// used for text nodes and every pack-level string, has none.) Whitespace (including the
 /// newlines and tabs browsers tolerate inside a URL scheme) is stripped before
 /// comparison, so `java\nscript:` cannot evade the check.
 pub fn check_value(attr: &str, value: &str) -> Result<(), SvgRejection> {
@@ -303,12 +340,19 @@ pub fn check_value(attr: &str, value: &str) -> Result<(), SvgRejection> {
     Ok(())
 }
 
-/// Decode a `data:image/svg+xml` URI and validate the SVG inside it.
+/// Validate the value of a `url` field: a `data:image/svg+xml` URI (decoded and
+/// run through the SVG allowlist) or a base64 raster `data:image/png|jpeg|webp`
+/// URI (see [`validate_raster_data_uri`]).
 ///
-/// Only that one media type is accepted: a theme asset is vector markup, and
-/// admitting arbitrary media types (or an `http(s)://` URL) would reintroduce
-/// exactly the remote-content problem this module exists to prevent.
+/// Any other media type (or an `http(s)://` URL) is refused: it would
+/// reintroduce exactly the remote-content problem this module exists to
+/// prevent. This is the ONLY entry point that admits raster data; `svg` fields
+/// and every other string go through [`validate_svg`] / [`check_value`], both
+/// of which reject `data:`.
 pub fn validate_data_uri(uri: &str) -> Result<(), SvgRejection> {
+    if let Some(format) = raster_format(uri) {
+        return validate_raster_data_uri(uri, format);
+    }
     if uri.len() > MAX_SVG_BYTES {
         return Err(SvgRejection::TooLarge("asset size"));
     }
@@ -346,6 +390,93 @@ pub fn validate_data_uri(uri: &str) -> Result<(), SvgRejection> {
     };
 
     validate_svg(&decoded)
+}
+
+/// Validate a CSS `background` string.
+///
+/// Ordinary values (colours, gradients) go through [`check_value`]. The single
+/// exception is the shape a bitmap backdrop is shipped in, e.g.
+/// `#529432 url(data:image/jpeg;base64,…) top no-repeat`: exactly ONE
+/// unquoted `url(data:image/png|jpeg|webp;base64,…)` whose payload passes the
+/// raster rules (magic bytes, size cap), with everything around it passing
+/// [`check_value`] (so no second `url(`, `data:`, `javascript:` …). A bare
+/// data URI that is not wrapped in `url(…)`, an SVG/other media type, or a
+/// remote URL is still rejected.
+pub fn validate_background(attr: &str, value: &str) -> Result<(), SvgRejection> {
+    let lower = value.to_ascii_lowercase();
+    let Some(start) = lower.find("url(") else {
+        return check_value(attr, value);
+    };
+    let inner_start = start + "url(".len();
+    let close = value[inner_start..]
+        .find(')')
+        .ok_or_else(|| SvgRejection::DataUri("unterminated url(".into()))?
+        + inner_start;
+    let inner = &value[inner_start..close];
+    if raster_format(inner).is_none() {
+        // Not the one permitted shape: `check_value` names the forbidden token.
+        check_value(attr, value)?;
+        return Err(SvgRejection::DataUri(
+            "background url() must be a base64 png/jpeg/webp data URI".into(),
+        ));
+    }
+    validate_data_uri(inner)?;
+    // Everything outside the one url(...) must be free of fetches and data:.
+    check_value(attr, &value[..start])?;
+    check_value(attr, &value[close + 1..])
+}
+
+/// The raster formats a `url` may carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RasterFormat {
+    Png,
+    Jpeg,
+    Webp,
+}
+
+impl RasterFormat {
+    fn matches_magic(self, bytes: &[u8]) -> bool {
+        match self {
+            Self::Png => bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
+            Self::Jpeg => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+            Self::Webp => bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+        }
+    }
+}
+
+/// Which raster format a URI *claims*, judged by an exact, case-insensitive
+/// `data:image/<fmt>;base64,` prefix. Anything else (extra parameters,
+/// percent-encoding variant, other types) returns `None` and falls through to
+/// the SVG path, which rejects it.
+fn raster_format(uri: &str) -> Option<RasterFormat> {
+    let head = uri.get(..uri.find(',')?)?.to_ascii_lowercase();
+    match head.as_str() {
+        "data:image/png;base64" => Some(RasterFormat::Png),
+        "data:image/jpeg;base64" => Some(RasterFormat::Jpeg),
+        "data:image/webp;base64" => Some(RasterFormat::Webp),
+        _ => None,
+    }
+}
+
+fn validate_raster_data_uri(uri: &str, format: RasterFormat) -> Result<(), SvgRejection> {
+    // Reject on encoded length first so a huge payload is never decoded.
+    if uri.len() > MAX_RASTER_BYTES / 3 * 4 + 64 {
+        return Err(SvgRejection::TooLarge("raster size"));
+    }
+    let payload = uri.split_once(',').map(|(_, p)| p).unwrap_or("");
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(payload)
+        .map_err(|e| SvgRejection::DataUri(format!("base64 decode failed: {e}")))?;
+    if bytes.len() > MAX_RASTER_BYTES {
+        return Err(SvgRejection::TooLarge("raster size"));
+    }
+    if !format.matches_magic(&bytes) {
+        return Err(SvgRejection::DataUri(format!(
+            "payload does not start with the {format:?} signature"
+        )));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -624,4 +755,45 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn accepts_the_synthwave_sun_with_local_references() {
+        let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='44' height='26'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#ffcf3f'/><stop offset='1' stop-color='#ff2d95'/></linearGradient><clipPath id='c'><circle cx='22' cy='22' r='20'/></clipPath></defs><g clip-path='url(#c)'><rect width='44' height='44' fill='url(#s)'/><rect y='15' width='44' height='2' fill='#1b0033'/><rect y='19' width='44' height='3' fill='#1b0033'/><rect y='24' width='44' height='4' fill='#1b0033'/></g></svg>";
+        assert_eq!(validate_svg(svg), Ok(()));
+    }
+
+    #[test]
+    fn rejects_everything_but_a_strict_local_reference() {
+        let long = format!("url(#{})", "a".repeat(65));
+        let ok64 = format!("url(#{})", "a".repeat(64));
+        assert_eq!(validate_svg(&format!("<rect fill=\"{ok64}\"/>")), Ok(()));
+        for v in [
+            "url(http://x/a.svg#g)",
+            "url(#a) red",
+            "url( #a )",
+            "URL(#a)",
+            "url('#a')",
+            "url(#a);x",
+            "url(#)",
+            "url(#a b)",
+            "url(#1a)",
+            "url(data:image/png;base64,AAAA)",
+            long.as_str(),
+        ] {
+            let svg = format!("<rect fill=\"{v}\"/>");
+            assert!(validate_svg(&svg).is_err(), "{v}");
+        }
+        assert_eq!(validate_svg("<rect fill=\" url(#a) \"/>"), Ok(()));
+        assert_eq!(
+            validate_svg("<rect clip-path=\"url(#a)\" mask=\"url(#b)\" stroke=\"url(#c)\"/>"),
+            Ok(())
+        );
+        // Not a listed attribute.
+        assert!(validate_svg("<rect stroke-dasharray=\"url(#a)\"/>").is_err());
+        assert!(validate_svg("<rect x=\"url(#a)\"/>").is_err());
+        // Text nodes and pack-level strings keep url( forbidden.
+        assert!(validate_svg("<title>url(#a)</title>").is_err());
+        assert!(
+            crate::sanitize_pack(&serde_json::json!({ "text": { "color": "url(#a)" } })).is_err()
+        );
+    }
 }

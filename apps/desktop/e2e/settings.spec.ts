@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "./helpers";
 
 test.describe("settings", () => {
@@ -52,6 +53,107 @@ test.describe("settings", () => {
     await expect(modal).toBeHidden();
 
     await expect(scroller).toHaveCSS("background-color", "rgb(17, 24, 39)");
+  });
+
+  // Paid themes are not bundled: the bridge's fake theme server
+  // (`e2e/fixtures/themeServer.ts`) serves a SYNTHETIC one, `fx-graph`. The mock
+  // store owns nothing until it is bought, and the pack is downloaded on the
+  // first Apply — the same path a real purchase takes.
+  const openPersonalize = async (page: Page) => {
+    await page.getByTitle("Settings").click();
+    const modal = page.locator('.modal[role="dialog"]');
+    await modal.locator(".tabs button", { hasText: "Personalize" }).click();
+    return modal;
+  };
+  const server = (page: Page, cmd: { publish?: string; offline?: boolean }) =>
+    page.evaluate(
+      (c) =>
+        (
+          window as unknown as {
+            __E2E_INVOKE__: (k: string, a: object) => Promise<unknown>;
+          }
+        ).__E2E_INVOKE__("e2e_theme_server", c),
+      cmd,
+    );
+  /** Buy (mock grant) + Apply + OK the synthetic paid theme. */
+  const buyAndApply = async (page: Page) => {
+    const modal = await openPersonalize(page);
+    const row = modal.locator(".gt-row", { hasText: "Fixture Graph" });
+    await row.getByRole("button", { name: "Buy" }).click();
+    await row.getByRole("button", { name: "Apply" }).click();
+    await modal.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(modal).toBeHidden();
+  };
+
+  test("Personalize → buying then applying a store theme downloads and themes the graph", async ({
+    page,
+  }) => {
+    // Default theme draws plain <circle> nodes; a themed pack draws each node
+    // as a currentColor-tinted <g> inside .nodes.
+    const themedNodes = () => page.locator("svg.rails .nodes g");
+    await expect(themedNodes()).toHaveCount(0);
+
+    await buyAndApply(page);
+
+    expect(await themedNodes().count()).toBeGreaterThan(0);
+    await expect(page.locator(".scroller")).toHaveCSS(
+      "background-color",
+      "rgb(10, 20, 30)",
+    );
+  });
+
+  test("Personalize → a theme changed server-side offers Update, which re-applies it live", async ({
+    page,
+  }) => {
+    const scroller = page.locator(".scroller");
+    await buyAndApply(page);
+    await expect(scroller).toHaveCSS("background-color", "rgb(10, 20, 30)");
+
+    // Nothing to update yet.
+    let modal = await openPersonalize(page);
+    const row = () => modal.locator(".gt-row", { hasText: "Fixture Graph" });
+    await expect(row().locator("[data-gt-update]")).toHaveCount(0);
+    await modal.getByRole("button", { name: "Cancel" }).click();
+
+    // The server ships a new version; the catalogue is re-read on open.
+    await server(page, { publish: "fx-graph" });
+    modal = await openPersonalize(page);
+    await expect(row().locator("[data-gt-update-badge]")).toHaveText(
+      "Update available",
+    );
+    // No auto-update: the applied pack is still the old one.
+    await expect(scroller).toHaveCSS("background-color", "rgb(10, 20, 30)");
+
+    await row().getByRole("button", { name: "Update" }).click();
+    // Live re-apply (the modal is still open) and the action is gone.
+    await expect(scroller).toHaveCSS("background-color", "rgb(40, 50, 60)");
+    await expect(row().locator("[data-gt-update]")).toHaveCount(0);
+    await expect(row().locator("[data-gt-update-badge]")).toHaveCount(0);
+  });
+
+  test("Personalize → a failed Update says why and keeps the current theme", async ({
+    page,
+  }) => {
+    const scroller = page.locator(".scroller");
+    await buyAndApply(page);
+    await server(page, { publish: "fx-graph" });
+    await server(page, { offline: true });
+
+    const modal = await openPersonalize(page);
+    const row = modal.locator(".gt-row", { hasText: "Fixture Graph" });
+    await row.getByRole("button", { name: "Update" }).click();
+
+    await expect(row.locator("[data-gt-notice]")).toContainText(
+      "Couldn't download this theme",
+    );
+    await expect(scroller).toHaveCSS("background-color", "rgb(10, 20, 30)");
+    // Still offered: the cached pack is untouched, so a retry is possible.
+    await expect(row.getByRole("button", { name: "Update" })).toBeVisible();
+
+    // Back online: the retry succeeds.
+    await server(page, { offline: false });
+    await row.getByRole("button", { name: "Update" }).click();
+    await expect(scroller).toHaveCSS("background-color", "rgb(40, 50, 60)");
   });
 
   test("main-screen Log Anytime toggle flips the Enable setting", async ({

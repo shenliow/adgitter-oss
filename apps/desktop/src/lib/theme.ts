@@ -7,7 +7,7 @@
  * reversible. Unknown ids fall back to default.
  */
 import type { PersonalizeSettings, TextSize, FontChoice } from "./settings";
-import { catalog } from "./themes/catalog";
+import { SvelteMap } from "svelte/reactivity";
 
 export interface ThemePack {
   id: string;
@@ -76,35 +76,43 @@ const byId = (packs: ThemePack[], id: string): ThemePack =>
  * Every pack in here has already passed the Rust-side SVG allowlist; nothing
  * unvetted reaches the renderer.
  */
-const remotePacks = new Map<string, ThemePack>();
+const remotePacks = new SvelteMap<string, ThemePack>();
+
+/**
+ * CSS vars that a since-replaced pack set. An update can drop a var; without
+ * this the old key would no longer be in {@link managedKeys} and would stay
+ * stuck on `:root` after a live re-apply. Only ever grows (a few dozen names).
+ */
+const retiredKeys = new Set<string>();
 
 /** Make a downloaded/cached pack resolvable by {@link resolveThemePack}. */
 export function registerRemoteThemePack(pack: ThemePack): void {
+  // `remotePacks` is a reactive map: registering (or replacing, on an update)
+  // re-runs every effect that resolved a theme, which is what re-applies an
+  // updated theme live.
+  const old = remotePacks.get(pack.id);
+  if (old) for (const k of Object.keys(old.vars)) retiredKeys.add(k);
   remotePacks.set(pack.id, pack);
 }
 
 /** Whether `id` resolves without a network round trip (built-in or already fetched). */
 export function themePackAvailable(id: string): boolean {
-  return (
-    THEMES.some((p) => p.id === id) ||
-    catalog().some((c) => c.id === id) ||
-    remotePacks.has(id)
-  );
+  return THEMES.some((p) => p.id === id) || remotePacks.has(id);
 }
 
 /** TEST-ONLY: forget every registered remote pack. */
 export function __resetRemoteThemePacks(): void {
   remotePacks.clear();
+  retiredKeys.clear();
 }
 
 /**
  * Resolve a theme id to its {@link ThemePack}, in the delivery order the
  * design fixes: **built-in → cache → download**.
  *
- * Built-in {@link THEMES} win, then the bundled purchasable {@link catalog}
- * (owned themes persist their catalog id in `PersonalizeSettings.theme`), then
- * anything delivered remotely and registered via
- * {@link registerRemoteThemePack}. A built-in therefore never depends on the
+ * Built-in {@link THEMES} win, then anything delivered remotely and registered
+ * via {@link registerRemoteThemePack} (owned store themes persist their id in
+ * `PersonalizeSettings.theme`; no paid theme is bundled). A built-in therefore never depends on the
  * network, and a remote pack can never shadow one.
  *
  * Unknown ids fall back to default, so a stale/unowned id — or an owned theme
@@ -113,12 +121,7 @@ export function __resetRemoteThemePacks(): void {
  * identical vars.
  */
 export function resolveThemePack(id: string): ThemePack {
-  return (
-    THEMES.find((p) => p.id === id) ??
-    catalog().find((c) => c.id === id)?.pack ??
-    remotePacks.get(id) ??
-    THEMES[0]
-  );
+  return THEMES.find((p) => p.id === id) ?? remotePacks.get(id) ?? THEMES[0];
 }
 
 /** Every CSS var any theme/color/catalog pack can touch — cleared before re-applying. */
@@ -127,13 +130,13 @@ function managedKeys(): string[] {
   for (const p of [
     ...THEMES,
     ...COLOR_SCHEMES,
-    ...catalog().map((c) => c.pack),
     // Remote packs set vars the built-ins never mention, so they have to be
     // cleared too — otherwise switching away from a downloaded theme would
     // leave its overrides stuck on `:root`.
     ...remotePacks.values(),
   ])
     for (const k of Object.keys(p.vars)) keys.add(k);
+  for (const k of retiredKeys) keys.add(k);
   return [...keys];
 }
 

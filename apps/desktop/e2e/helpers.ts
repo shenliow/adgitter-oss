@@ -53,9 +53,16 @@ export const test = base.extend<Fixtures>({
         // default; seeding explicitly documents that the settings load path
         // is exercised (not skipped) for every e2e run. The guided tutorial
         // is marked done — a returning user — so its first-launch
-        // welcome never covers the app in specs that aren't about it.
+        // welcome never covers the app in specs that aren't about it. The
+        // crash-report question is answered for the same reason: its
+        // fixed bottom-right notice is wider than a small window's avatar
+        // row and would intercept clicks (font metrics decide how far it
+        // reaches, so it only bites on some OSes).
         "settings.json": {
-          settings: { tutorial: { completed: true, firstUseShown: true } },
+          settings: {
+            tutorial: { completed: true, firstUseShown: true },
+            crashReports: "declined",
+          },
         },
       },
     );

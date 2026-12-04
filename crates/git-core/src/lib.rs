@@ -64,6 +64,36 @@ pub use repo::{
     clone_repository, clone_repository_with, init_repository, probe_path, CloneAuth, ProbeKind,
     ProbeResult,
 };
-pub use resolve::{abort_op, conflict_state, continue_op, HistoryOpResult, ResolveState};
+pub use resolve::{
+    abort_op, conflict_state, continue_op, discard_pause, DiscardOutcome, HistoryOpResult,
+    ResolveState,
+};
 pub use undo::{seal_backup, undo_state, UndoBlockedReason, UndoState};
 pub use workdir::{commit, discard, stage, status, unstage, RepoStatus, StatusEntry};
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    //! Test-only repo constructors pinning `core.autocrlf=false` so byte
+    //! comparisons don't depend on the machine's Git config (Windows default
+    //! is `true`).
+    use git2::Repository;
+    use std::path::Path;
+
+    pub(crate) fn init(dir: impl AsRef<Path>) -> Repository {
+        let repo = Repository::init(dir).unwrap();
+        repo.config()
+            .unwrap()
+            .set_bool("core.autocrlf", false)
+            .unwrap();
+        repo
+    }
+
+    pub(crate) fn init_bare(dir: impl AsRef<Path>) -> Repository {
+        let repo = Repository::init_bare(dir).unwrap();
+        repo.config()
+            .unwrap()
+            .set_bool("core.autocrlf", false)
+            .unwrap();
+        repo
+    }
+}

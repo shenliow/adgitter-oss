@@ -421,7 +421,7 @@ mod tests {
     use std::path::Path;
 
     fn init_repo(dir: &Path) -> Repository {
-        let repo = Repository::init(dir).unwrap();
+        let repo = crate::test_support::init(dir);
         let mut cfg = repo.config().unwrap();
         cfg.set_str("user.name", "Tester").unwrap();
         cfg.set_str("user.email", "t@example.com").unwrap();
@@ -560,7 +560,14 @@ mod tests {
 
         let dest_dir = tempfile::TempDir::new().unwrap();
         let dest = dest_dir.path().join("cloned"); // must not exist yet
-        let url = format!("file://{}", src.path().display());
+
+        // `file:///C:/...` on Windows (`file://C:\...` does not resolve there).
+        let path = src.path().display().to_string().replace('\\', "/");
+        let url = if path.starts_with('/') {
+            format!("file://{path}")
+        } else {
+            format!("file:///{path}")
+        };
 
         let mut last = (0usize, 0usize);
         clone_repository(url, dest.clone(), CloneAuth::None, |r, t| last = (r, t)).unwrap();
@@ -768,7 +775,12 @@ mod pat_priority_tests {
             CredentialType::SSH_KEY | CredentialType::USER_PASS_PLAINTEXT,
         )
         .unwrap();
-        assert_eq!(cred.credtype(), CredentialType::USER_PASS_PLAINTEXT.bits());
+        // libgit2-sys types `credtype()` as i32 on MSVC and u32 elsewhere, while
+        // `bits()` is always u32: widen both so the test compiles on Windows too.
+        assert_eq!(
+            i64::from(cred.credtype()),
+            i64::from(CredentialType::USER_PASS_PLAINTEXT.bits())
+        );
         for _ in 0..2 {
             assert!(callback(
                 "https://gitlab.com/u/r.git",

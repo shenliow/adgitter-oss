@@ -32,6 +32,7 @@ tauri-plugin-deep-link = "2"
 # callback runs — this is the standard single-instance/deep-link integration.
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 git-core = { path = "../../../crates/git-core" }
+theme-pack = { path = "../../../crates/theme-pack" }
 telemetry = { path = "../../../crates/telemetry", features = ["sentry"] }
 # `mint` is enabled so the debug-only `mint_test_license` command can sign dev
 # tokens with the committed TEST key. Cargo features are not profile-specific, so
@@ -63,11 +64,7 @@ reqwest = { version = "0.12", default-features = false, features = [
     "rustls-tls",
     "json",
 ] }
-# Allowlist SVG sanitisation of remotely-delivered theme packs. A real XML tokeniser, not a regex: the markup is injected with
-# `{@html}` in MetroGraph, so a hand-rolled scanner here would be a security
-# bug waiting to happen. Already in the tree as a transitive dependency.
-quick-xml = "0.39"
-# Integrity hash over a cached theme pack (corruption detection on cache read).
+# Machine-id hashing (commands.rs).
 sha2 = "0.10"
 
 [dev-dependencies]

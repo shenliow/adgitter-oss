@@ -133,7 +133,7 @@ describe("CloneDialog", () => {
       expect(toggle(h).getAttribute("aria-expanded")).toBe("true");
       const pat = h.querySelector("#cl-pat") as HTMLInputElement;
       expect(pat.type).toBe("password");
-      expect(h.querySelector(".hint")?.textContent).toContain("Optional");
+      expect(h.querySelector(".hint")?.textContent).toContain("private HTTPS");
 
       expand(h); // click again → collapses
       expect(h.querySelector("#cl-pat")).toBeNull();

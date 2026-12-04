@@ -3,6 +3,7 @@ members = [
     "apps/desktop/src-tauri",
     "crates/git-core",
     "crates/telemetry",
+    "crates/theme-pack",
     "crates/license",
 ]
 # Free open-core Git logic lives in `crates/git-core`.

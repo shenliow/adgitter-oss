@@ -14,7 +14,7 @@
 import { verifyLicense } from "./ipc";
 import { effectiveDevPlan, syncDevPlanToBackend } from "./devPlan.svelte";
 
-export type Plan = "free" | "basic" | "advance" | "enterprise";
+export type Plan = "free" | "basic" | "advance" | "team" | "enterprise";
 
 let plan = $state<Plan>("free");
 let features = $state<string[]>([]);
@@ -133,7 +133,7 @@ export function ownsTheme(id: string): boolean {
 
 /**
  * Concurrent signed-in device (seat) cap per plan: **free 1, basic 2, advance 3,
- * enterprise 3.**
+ * team 3, enterprise 3** (per member).
  *
  * **Display only. The server is the authority** and the only enforcer: it
  * rejects an over-cap registration with `SEAT_LIMIT` whatever this table says,
@@ -157,12 +157,19 @@ export function deviceLimit(p: Plan = plan): number {
     case "basic":
       return 2;
     case "advance":
+    case "team":
     case "enterprise":
       return 3;
   }
 }
 
-const PLANS: readonly Plan[] = ["free", "basic", "advance", "enterprise"];
+const PLANS: readonly Plan[] = [
+  "free",
+  "basic",
+  "advance",
+  "team",
+  "enterprise",
+];
 
 /**
  * Feature strings granted by a plan tier — mirrors the server's
@@ -173,15 +180,16 @@ export function featuresForPlan(p: Plan): string[] {
   const f: string[] = [];
   if (p !== "free") f.push("NoAd");
   f.push("ApplyTheme"); // applying custom themes is free on every tier
-  if (p !== "free") f.push("TicketsPriority");
-  if (p !== "free") f.push("MultiWindow");
-  if (p === "advance" || p === "enterprise")
+  const teamPlan = p === "team" || p === "enterprise";
+  if (p === "advance" || teamPlan)
     f.push(
+      "TicketsPriority",
+      "MultiWindow",
       "LogAnytimeBackground",
       "LogAnytimeSquash",
-      "TeamSeats",
-      "IssueTracker",
     );
+  if (teamPlan) f.push("TeamSeats");
+  if (p === "advance" || teamPlan) f.push("IssueTracker");
   return f;
 }
 

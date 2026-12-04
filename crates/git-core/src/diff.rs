@@ -336,7 +336,7 @@ mod tests {
     use std::path::Path;
 
     fn init_repo(dir: &Path) -> git2::Repository {
-        let repo = git2::Repository::init(dir).unwrap();
+        let repo = crate::test_support::init(dir);
         let mut cfg = repo.config().unwrap();
         cfg.set_str("user.name", "Tester").unwrap();
         cfg.set_str("user.email", "t@example.com").unwrap();

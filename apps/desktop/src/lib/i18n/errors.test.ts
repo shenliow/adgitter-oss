@@ -32,12 +32,12 @@ describe("localizedError", () => {
     expect(
       localizedError({ code: "CONFLICT", message: "conflict applying …", sha }),
     ).toBe(
-      "abcdef1 conflicts with the target — resolve it manually or undo the operation.",
+      "abcdef1 conflicts with the target. Resolve the conflict or undo the operation.",
     );
     setLocale("zh-Hant");
     expect(
       localizedError({ code: "CONFLICT", message: "conflict applying …", sha }),
-    ).toBe("abcdef1 與目標衝突，請手動解決或復原此操作。");
+    ).toBe("abcdef1 與目標衝突，請解決衝突或復原此操作。");
   });
 
   it("localizes a merge-commit-in-range refusal instead of leaking libgit2's wording", () => {
@@ -75,7 +75,7 @@ describe("localizedError", () => {
     };
     const en = localizedError(e);
     expect(en).toBe(
-      "This licence is registered to another device — sign in again to use it on this one",
+      "This license is registered to another device. Sign in again to use it here.",
     );
     expect(en).not.toContain("paid plan");
     // The instruction is complete on its own — the backend's untranslated
@@ -84,7 +84,7 @@ describe("localizedError", () => {
 
     setLocale("zh-Hant");
     expect(localizedError(e)).toBe(
-      "這張授權屬於另一台裝置——重新登入即可綁定這一台",
+      "此授權登記在另一台裝置。重新登入即可在此裝置使用。",
     );
   });
 
@@ -95,7 +95,7 @@ describe("localizedError", () => {
     };
     const en = localizedError(e);
     expect(en).toBe(
-      "Your licence has expired — renew it to keep using paid features",
+      "Your license has expired. Renew it to keep using paid features.",
     );
     expect(en).not.toContain(e.message);
 

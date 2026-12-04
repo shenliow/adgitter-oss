@@ -14,6 +14,7 @@ import {
   resolveGraphGeometry,
 } from "./graphDraw";
 import { resolveGraphThemePack, type GraphThemePack } from "./graphTheme";
+import { FX_DRAFT, FX_NEON, FX_TILED } from "../test/fixturePacks";
 import type { LaneEdge } from "./lanes";
 
 function edge(overrides: Partial<LaneEdge> = {}): LaneEdge {
@@ -268,7 +269,7 @@ describe("laneJunctions", () => {
  *
  * The regression bar is the first test: a pack that declares no `geometry` has
  * to resolve to exactly the numbers the graph was hardcoded to, because
- * `default`/`blueprint`/`synthwave` all go through here.
+ * `default` and every pack authored before the block existed go through here.
  */
 describe("resolveGraphGeometry", () => {
   function pack(geometry?: GraphThemePack["geometry"]): GraphThemePack {
@@ -286,13 +287,11 @@ describe("resolveGraphGeometry", () => {
     });
   });
 
-  it.each(["default", "blueprint", "synthwave"])(
-    "%s declares no geometry and so is unaffected",
-    (id) => {
-      expect(resolveGraphThemePack(id).geometry).toBeUndefined();
-      expect(resolveGraphGeometry(resolveGraphThemePack(id))).toEqual(
-        resolveGraphGeometry(pack()),
-      );
+  it.each([resolveGraphThemePack("default"), FX_DRAFT, FX_NEON])(
+    "$id declares no geometry and so is unaffected",
+    (theme) => {
+      expect(theme.geometry).toBeUndefined();
+      expect(resolveGraphGeometry(theme)).toEqual(resolveGraphGeometry(pack()));
     },
   );
 
@@ -315,6 +314,13 @@ describe("resolveGraphGeometry", () => {
     expect(g.nodeR).toBe(NODE_R);
   });
 
+  it("a pack declaring the 2x pixel-art geometry passes unclamped", () => {
+    expect(FX_TILED.geometry).toEqual({ spriteScale: 2, rowH: 84, laneW: 60 });
+    // The ceiling at that pitch is min(84, 60) / 24 = 2.5.
+    expect(maxSpriteScale(84, 60)).toBe(2.5);
+    expect(resolveGraphGeometry(FX_TILED).spriteScale).toBe(2);
+  });
+
   it("clamps spriteScale to the pitch that has to hold the node", () => {
     // 2x on the DEFAULT pitch would make a 56px node in a 30px lane. The
     // ceiling is the smaller pitch over the node diameter: 30 / 24 = 1.25.
@@ -323,7 +329,7 @@ describe("resolveGraphGeometry", () => {
       1.25,
     );
     // Raising only the ROW pitch does not help: the lane is still the binding
-    // constraint, which is why hero raises both.
+    // constraint, which is why a 2x pack raises both.
     expect(
       resolveGraphGeometry(pack({ spriteScale: 2, rowH: 84 })).spriteScale,
     ).toBe(1.25);

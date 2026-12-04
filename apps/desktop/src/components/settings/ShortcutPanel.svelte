@@ -10,6 +10,7 @@
     effectiveKeymap,
     comboFromEvent,
     conflicts,
+    formatCombo,
   } from '../../lib/keymap';
   import { t } from '../../lib/i18n/index.svelte';
 
@@ -103,7 +104,9 @@
           class:conflict={conflicting.has(effective[a.id])}
           onclick={() => startCapture(a.id)}
         >
-          {capturing === a.id ? t('shortcut.pressKeys') : effective[a.id]}
+          {capturing === a.id
+            ? t('shortcut.pressKeys')
+            : formatCombo(effective[a.id])}
         </button>
       </div>
     {/each}

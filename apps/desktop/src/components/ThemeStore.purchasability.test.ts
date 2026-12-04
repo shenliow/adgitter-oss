@@ -116,7 +116,7 @@ function render(): HTMLDivElement {
   return host;
 }
 
-/** A catalog row for a bundled theme, with the given purchasability. */
+/** A catalog row for a theme, with the given purchasability. */
 function row(id: string, name: string, purchasable: boolean) {
   return {
     id,
@@ -133,13 +133,13 @@ describe("ThemeStore purchasability (real deployment)", () => {
   it("disables Buy and says why for a theme the deployment can't sell", async () => {
     ipc.themeCatalog.mockResolvedValueOnce({
       version: "v1",
-      themes: [row("aurora", "Aurora", false), row("sunset", "Sunset", true)],
+      themes: [row("nebula", "Nebula", false), row("orbit", "Orbit", true)],
     });
     const h = render();
     await settled();
 
     const blocked = h.querySelector<HTMLButtonElement>(
-      '.btn.buy[data-unavailable="aurora"]',
+      '.btn.buy[data-unavailable="nebula"]',
     );
     expect(blocked).not.toBeNull();
     expect(blocked!.disabled).toBe(true);
@@ -158,52 +158,58 @@ describe("ThemeStore purchasability (real deployment)", () => {
   it("leaves Buy live for a theme the deployment does sell", async () => {
     ipc.themeCatalog.mockResolvedValueOnce({
       version: "v1",
-      themes: [row("aurora", "Aurora", false), row("sunset", "Sunset", true)],
+      themes: [row("nebula", "Nebula", false), row("orbit", "Orbit", true)],
     });
     const h = render();
     await settled();
 
-    // Sunset keeps a normal, enabled Buy button with its price.
+    // Orbit keeps a normal, enabled Buy button with its price.
     const buttons = [...h.querySelectorAll<HTMLButtonElement>(".btn.buy")];
     const live = buttons.filter((b) => !b.disabled);
     expect(live.length).toBeGreaterThan(0);
     expect(live.some((b) => b.textContent?.includes("$"))).toBe(true);
 
-    const sunsetRow = [...h.querySelectorAll("li.item")].find((li) =>
-      li.querySelector('.preview[data-theme="sunset"]'),
+    const orbitRow = [...h.querySelectorAll("li.item")].find((li) =>
+      li.querySelector('.preview[data-theme="orbit"]'),
     )!;
-    const sunsetBuy = sunsetRow.querySelector<HTMLButtonElement>(".btn.buy")!;
-    expect(sunsetBuy.disabled).toBe(false);
-    sunsetBuy.click();
+    const orbitBuy = orbitRow.querySelector<HTMLButtonElement>(".btn.buy")!;
+    expect(orbitBuy.disabled).toBe(false);
+    orbitBuy.click();
     await settled();
-    expect(ipc.createCheckout).toHaveBeenCalledWith("theme", "sunset");
+    expect(ipc.createCheckout).toHaveBeenCalledWith("theme", "orbit");
   });
 
   // An EMPTY catalog is the no-information case — unreachable server, or the
-  // load simply hasn't happened — and is not evidence that anything is
-  // unsellable. Greying out the whole shop the moment the network blinks is
-  // worse than a checkout that fails safely and says so. A server that DOES
-  // answer is a different case entirely; see the next test.
-  it("keeps Buy live when the catalog is empty", async () => {
+  // load simply hasn't happened. There is nothing bundled to fall back to, so
+  // the store lists nothing; what matters is that it stays a working dialog.
+  it("lists nothing, and offers no dead Buy, when the catalog is empty", async () => {
     ipc.themeCatalog.mockResolvedValueOnce({ version: "", themes: [] });
     const h = render();
     await settled();
 
+    expect(h.querySelectorAll("li.item").length).toBe(0);
     expect(h.querySelector("[data-unavailable]")).toBeNull();
-    expect(
-      [...h.querySelectorAll<HTMLButtonElement>(".btn.buy")].every(
-        (b) => !b.disabled,
-      ),
-    ).toBe(true);
+    expect(h.querySelector(".btn.buy")).toBeNull();
   });
 
-  // The Hero regression. A bundled theme shipped ahead of the deployed server:
-  // the catalog arrives and lists what that deployment sells, with no row for
-  // `hero` at all. That absence is evidence — `GET /themes/catalog` reports
-  // every theme it serves, `purchasable` true or false, rather than hiding the
-  // ones it can't charge for — so an id it never mentions is one this
-  // deployment cannot sell. Buy used to stay lit and spend the user's click on
-  // a generic "checkout isn't available right now".
+  // The old Hero regression (a bundled theme shipped ahead of the deployed
+  // server, Buy lit for something the deployment cannot sell) is now
+  // structurally impossible: no paid theme is bundled, so the store lists
+  // exactly the rows the answering catalogue contains.
+  it("lists only what the answering catalog contains", async () => {
+    ipc.themeCatalog.mockResolvedValueOnce({
+      version: "v1",
+      themes: [row("nebula", "Nebula", true)],
+    });
+    const h = render();
+    await settled();
+
+    expect(
+      [...h.querySelectorAll<HTMLElement>(".preview")].map(
+        (p) => p.dataset.theme,
+      ),
+    ).toEqual(["nebula"]);
+  });
 });
 
 describe("ThemeStore purchasability (mock store)", () => {
@@ -216,7 +222,7 @@ describe("ThemeStore purchasability (mock store)", () => {
     store.mock = true;
     ipc.themeCatalog.mockResolvedValueOnce({
       version: "v1",
-      themes: [row("aurora", "Aurora", false)],
+      themes: [row("nebula", "Nebula", false)],
     });
     const h = render();
     await settled();
@@ -248,18 +254,18 @@ describe("ThemeStore purchasability (mock store)", () => {
   // `storeOwnership.svelte.test.ts`.
   it("a theme the module reports owned shows Apply, not Buy", async () => {
     store.mock = true;
-    mockBought.add("aurora");
+    mockBought.add("nebula");
     ipc.themeCatalog.mockResolvedValueOnce({
       version: "v1",
-      themes: [row("aurora", "Aurora", true)],
+      themes: [row("nebula", "Nebula", true)],
     });
     const h = render();
     await settled();
 
-    const auroraRow = [...h.querySelectorAll("li.item")].find((li) =>
-      li.querySelector('.preview[data-theme="aurora"]'),
+    const nebulaRow = [...h.querySelectorAll("li.item")].find((li) =>
+      li.querySelector('.preview[data-theme="nebula"]'),
     )!;
-    expect(auroraRow.querySelector(".btn.apply")).not.toBeNull();
-    expect(auroraRow.querySelector(".btn.buy")).toBeNull();
+    expect(nebulaRow.querySelector(".btn.apply")).not.toBeNull();
+    expect(nebulaRow.querySelector(".btn.buy")).toBeNull();
   });
 });

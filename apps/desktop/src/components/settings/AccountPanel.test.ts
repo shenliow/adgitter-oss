@@ -240,10 +240,10 @@ describe("AccountPanel — sign-out confirmation", () => {
     const text = dialog()!.textContent ?? "";
     // The concrete consequences, so "what did I just lose?" is answered
     // before the click rather than discovered afterwards.
-    expect(text).toContain("removes the licence stored on this device");
-    expect(text).toContain("paid features and purchased themes");
-    expect(text).toContain("become unavailable");
-    expect(text).toContain("Signing in again restores everything");
+    expect(text).toContain(
+      "unavailable on this device until you sign in again",
+    );
+    expect(text).toContain("Paid features and purchased themes");
   });
 
   it("offline: leads with the fact that there is no way back in right now", () => {
@@ -253,10 +253,8 @@ describe("AccountPanel — sign-out confirmation", () => {
     flushSync();
 
     const text = dialog()!.textContent ?? "";
-    expect(text).toContain("You appear to be offline");
-    expect(text).toContain(
-      "you will not be able to get back into this account",
-    );
+    expect(text).toContain("You're offline");
+    expect(text).toContain("can't sign in again until you're back online");
   });
 
   it("confirming performs the sign-out; cancelling leaves the session alone", async () => {
@@ -299,15 +297,15 @@ describe("AccountPanel — sign-out confirmation", () => {
     auth.state = { status: "signed-out" };
     const h = render();
 
-    expect(h.textContent).toContain("could not be removed");
-    expect(h.textContent).toContain("may stay unlocked");
+    expect(h.textContent).toContain("couldn't be removed");
+    expect(h.textContent).toContain("Restart ADGitter");
     expect(h.querySelector("[role=alert]")).toBeTruthy();
   });
 
   it("says nothing extra after a clean sign-out", () => {
     auth.state = { status: "signed-out" };
     const h = render();
-    expect(h.textContent).not.toContain("could not be removed");
+    expect(h.textContent).not.toContain("couldn't be removed");
   });
 });
 
@@ -331,8 +329,8 @@ describe("AccountPanel — account email", () => {
     const h = render();
     // The precedence has to be stated, not implied: a user who thinks ADGitter
     // re-authors their commits would (rightly) stop trusting it to write.
-    expect(h.textContent).toContain("only when git has no user.email");
-    expect(h.textContent).toContain("always wins");
+    expect(h.textContent).toContain("only when Git user.email isn't set");
+    expect(h.textContent).toContain("isn't set");
   });
 
   it("falls back to a dash for a licence minted before the email claim", () => {
@@ -343,7 +341,7 @@ describe("AccountPanel — account email", () => {
     );
     expect(email?.textContent).toContain("—");
     // …and with no address there is nothing to explain about commit defaults.
-    expect(h.textContent).not.toContain("always wins");
+    expect(h.textContent).not.toContain("isn't set");
   });
 });
 

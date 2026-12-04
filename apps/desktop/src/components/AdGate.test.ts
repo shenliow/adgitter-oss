@@ -56,7 +56,7 @@ describe("AdGate", () => {
     expect(buttons(h)).toEqual([
       "Already paid? Sign in",
       "Switch to a paid plan",
-      "Accept ads and keep using it free",
+      "Accept ads and continue for free",
     ]);
   });
 
@@ -73,7 +73,7 @@ describe("AdGate", () => {
   it("accept records the consent", () => {
     const onAccept = vi.fn();
     const h = render({ onAccept });
-    click(h, "Accept ads and keep using it free");
+    click(h, "Accept ads and continue for free");
     expect(onAccept).toHaveBeenCalledTimes(1);
   });
 

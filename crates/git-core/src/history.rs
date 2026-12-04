@@ -1,12 +1,24 @@
 //! Discrete history-rewriting operations: merge, reset,
-//! cherry-pick, revert, reword. Each holds the mutation lock and writes a
+//! cherry-pick (structure-preserving, planned by `pick_graph`), revert, reword. Each holds the mutation lock and writes a
 //! backup ref first, so it is reversible via `reflog_undo`. The replay-based ops (interactive rebase, drop, reword of an
 //! older commit) live in `rebase.rs` and build on the same safety net.
 //!
-//! Cherry-pick/revert conflicts are surfaced as a recoverable error after
-//! aborting back to the pre-op tip (extending them to the pausable resolver
-//! is a v2 follow-up). A `merge` conflict instead PAUSES the operation for
-//! in-app resolution — see `resolve.rs`.
+//! A `revert` conflict is surfaced as a recoverable error after aborting back
+//! to the pre-op tip (pausing it is out of scope). A `merge` conflict instead
+//! PAUSES the operation for in-app resolution — see `resolve.rs` — and so does
+//! `cherry_pick`, which now runs on the rebase engine (`rebase::execute`) and
+//! therefore autostashes, pauses with continue/abort, and is atomic (a
+//! multi-commit pick that conflicts on commit N leaves nothing applied if
+//! aborted).
+//!
+//! # Uncommitted work
+//! `merge` and `revert` park the user's tracked uncommitted edits in an
+//! autostash (`autostash.rs`) before touching the tree and restore them on
+//! every ending — success, error, revert's abort-on-conflict, and a merge
+//! pause's continue/abort (the stash is recorded on the pause by oid). Their
+//! hard resets would otherwise destroy those edits. Untracked files that an
+//! incoming tree would overwrite are refused up-front
+//! (`UNTRACKED_WOULD_BE_OVERWRITTEN`).
 
 use std::path::PathBuf;
 
@@ -60,11 +72,24 @@ pub(crate) fn drop_backup(repo: &Repository, backup: &crate::mutate::Backup) {
     }
 }
 
+/// How a `merge` ended, before the autostash is dealt with.
+enum MergeEnd {
+    /// Nothing to do / fast-forward / clean merge commit — the op is over.
+    Done,
+    /// Conflict: the pause (already written, stash recorded) is returned.
+    Paused(Box<crate::resolve::PausedOp>),
+}
+
 /// Merge `source` into the current branch. Fast-forwards when possible, else
 /// creates a merge commit. A content conflict does NOT abort: the merge state
 /// (MERGE_HEAD, conflicted index, worktree markers) is left in place and the
 /// op pauses (`resolve.rs`) — the frontend probes it via `conflict_state`,
 /// then resolves via `continue_op`/`abort_op`.
+///
+/// Tracked uncommitted edits are autostashed first (a fast-forward's forced
+/// checkout and an abort's hard reset would otherwise clobber them) and popped
+/// when the merge completes; on a conflict the stash stays parked on the pause
+/// record for `continue_op`/`abort_op` to restore.
 pub fn merge(
     repo_path: PathBuf,
     source: String,
@@ -73,52 +98,103 @@ pub fn merge(
     let repo = open_repo(&repo_path)?;
     crate::resolve::ensure_not_paused(&repo)?;
     let branch = current_branch(&repo)?;
-    let backup = create_backup(&repo, "merge", &branch)?;
-
     let theirs = resolve_commit(&repo, &source)?;
     let ours = repo.head()?.peel_to_commit()?;
+    crate::autostash::ensure_no_untracked_collisions(&repo, &[theirs.id()])?;
+
+    let stashed = crate::autostash::stash_if_dirty(&repo, "adgitter: merge autostash", false)?;
+    let backup = match create_backup(&repo, "merge", &branch) {
+        Ok(b) => b,
+        Err(e) => {
+            if stashed.is_some() {
+                let _ = crate::autostash::pop(&repo, stashed);
+            }
+            return Err(e);
+        }
+    };
+
+    match merge_run(&repo, &branch, &backup, &source, &ours, &theirs, stashed) {
+        Ok(MergeEnd::Paused(paused)) => Ok(crate::resolve::HistoryOpResult::conflict(&paused)),
+        Ok(MergeEnd::Done) => {
+            // Bookkeeping (backup sealed/dropped) is finished; restore edits last.
+            if stashed.is_some() {
+                crate::autostash::pop(&repo, stashed).map_err(|e| {
+                    crate::autostash::pop_failed(&repo, "the merge succeeded", stashed, e)
+                })?;
+            }
+            Ok(crate::resolve::HistoryOpResult::completed(
+                crate::remap::RemapOutcome::default(),
+            ))
+        }
+        Err(e) => {
+            // Restore the pre-op state completely, then give the edits back.
+            let _ = abort_to(&repo, ours.id());
+            drop_backup(&repo, &backup);
+            if stashed.is_some() {
+                if let Err(pe) = crate::autostash::pop(&repo, stashed) {
+                    return Err(crate::autostash::pop_failed(
+                        &repo,
+                        &format!("the merge failed ({e}) and was rolled back"),
+                        stashed,
+                        pe,
+                    ));
+                }
+            }
+            Err(e)
+        }
+    }
+}
+
+fn merge_run(
+    repo: &Repository,
+    branch: &str,
+    backup: &crate::mutate::Backup,
+    source: &str,
+    ours: &Commit<'_>,
+    theirs: &Commit<'_>,
+    stashed: Option<Oid>,
+) -> AdgitterResult<MergeEnd> {
     let annotated = repo.find_annotated_commit(theirs.id())?;
     let (analysis, _) = repo.merge_analysis(&[&annotated])?;
 
     if analysis.is_up_to_date() {
         // Nothing to merge — don't leave a no-op undo entry behind.
-        drop_backup(&repo, &backup);
-        return Ok(crate::resolve::HistoryOpResult::completed(
-            crate::remap::RemapOutcome::default(),
-        ));
+        drop_backup(repo, backup);
+        return Ok(MergeEnd::Done);
     }
     if analysis.is_fast_forward() {
-        let mut reference = repo.find_reference(&branch)?;
+        let mut reference = repo.find_reference(branch)?;
         reference.set_target(theirs.id(), "merge: fast-forward")?;
-        repo.set_head(&branch)?;
+        repo.set_head(branch)?;
         let mut co = CheckoutBuilder::new();
         co.force();
         repo.checkout_head(Some(&mut co))?;
-        crate::undo::seal(&repo, &backup)?;
-        return Ok(crate::resolve::HistoryOpResult::completed(
-            crate::remap::RemapOutcome::default(),
-        ));
+        crate::undo::seal(repo, backup)?;
+        return Ok(MergeEnd::Done);
     }
 
     let mut co = CheckoutBuilder::new();
     repo.merge(&[&annotated], Some(&mut MergeOptions::new()), Some(&mut co))?;
     if repo.index()?.has_conflicts() {
         // Leave MERGE_HEAD/index/worktree exactly as libgit2 wrote them and
-        // persist enough to resume later — no abort, no dropped backup.
+        // persist enough to resume later — no abort, no dropped backup. The
+        // autostash rides on the pause (by oid).
         let paused = crate::resolve::PausedOp::Merge {
             op: "merge".to_string(),
-            branch: branch.clone(),
+            branch: branch.to_string(),
             pre_tip: ours.id().to_string(),
-            backup,
+            backup: backup.clone(),
             conflict_sha: theirs.id().to_string(),
             theirs: theirs.id().to_string(),
-            theirs_label: source,
+            theirs_label: source.to_string(),
+            restore_stashed: stashed.is_some(),
+            stash_oid: stashed.map(|o| o.to_string()),
         };
-        crate::resolve::write_paused(&repo, &paused)?;
-        return Ok(crate::resolve::HistoryOpResult::conflict(&paused));
+        crate::resolve::write_paused(repo, &paused)?;
+        return Ok(MergeEnd::Paused(Box::new(paused)));
     }
 
-    let sig = signature(&repo)?;
+    let sig = signature(repo)?;
     let tree = repo.find_tree(repo.index()?.write_tree()?)?;
     repo.commit(
         Some("HEAD"),
@@ -126,19 +202,18 @@ pub fn merge(
         &sig,
         &format!("Merge {source}"),
         &tree,
-        &[&ours, &theirs],
+        &[ours, theirs],
     )?;
     repo.cleanup_state()?;
-    crate::undo::seal(&repo, &backup)?;
-    Ok(crate::resolve::HistoryOpResult::completed(
-        crate::remap::RemapOutcome::default(),
-    ))
+    crate::undo::seal(repo, backup)?;
+    Ok(MergeEnd::Done)
 }
 
 /// Reset the current branch to `target` with `mode` = "soft" | "mixed" | "hard".
 pub fn reset(repo_path: PathBuf, target: String, mode: String) -> AdgitterResult<()> {
     let _lock = lock_mutations();
     let repo = open_repo(&repo_path)?;
+    crate::resolve::ensure_not_paused(&repo)?;
     let branch = current_branch(&repo)?;
     let backup = create_backup(&repo, "reset", &branch)?;
 
@@ -166,63 +241,116 @@ pub fn reset(repo_path: PathBuf, target: String, mode: String) -> AdgitterResult
 
 /// Cherry-pick a selection of `commits` onto the current branch.
 ///
-/// The input order is irrelevant: the selection is replayed in history order
-/// (topological, oldest author time first) and its own merge/branch shape is
-/// rebuilt on the branch — see [`crate::pick_graph`]. Everything is built
-/// off-HEAD first, so a conflict leaves the branch, index and working tree
-/// untouched and no undo entry behind.
-pub fn cherry_pick(repo_path: PathBuf, commits: Vec<String>) -> AdgitterResult<()> {
+/// The input order is irrelevant: the selection is a set. [`crate::pick_graph`]
+/// plans it — topological order, oldest author time first, with each commit's
+/// parents mapped to the nearest selected ancestor's copy (or the branch tip),
+/// so a merge whose both sides are selected is re-created as a merge and one
+/// with a single selected side becomes an ordinary commit.
+///
+/// The plan then runs on the rebase engine (`rebase::execute`, op label
+/// `"cherry-pick"`), so it inherits everything that engine guarantees: tracked
+/// uncommitted edits are autostashed and restored, an untracked file in the
+/// way is refused up-front, a conflict (in any step, a re-created merge
+/// included) PAUSES for in-app continue/abort (`resolve.rs`) rather than
+/// hard-resetting, and the whole pick is atomic — the branch only moves once
+/// every commit applied, with a backup ref for undo. Author is preserved and
+/// the committer re-stamped. Unlike a rebase it COPIES commits, so no
+/// descendant branch is ever remapped.
+pub fn cherry_pick(
+    repo_path: PathBuf,
+    commits: Vec<String>,
+) -> AdgitterResult<crate::resolve::HistoryOpResult> {
     let _lock = lock_mutations();
     let repo = open_repo(&repo_path)?;
-    let branch = current_branch(&repo)?;
+    crate::resolve::ensure_not_paused(&repo)?;
+    current_branch(&repo)?;
+    let head = repo.head()?.peel_to_commit()?.id();
     let picks = commits
         .iter()
         .map(|rev| resolve_commit(&repo, rev).map(|c| c.id()))
         .collect::<AdgitterResult<Vec<_>>>()?;
-    let backup = create_backup(&repo, "cherry-pick", &branch)?;
-    let committer = signature(&repo)?;
-    let head = repo.head()?.peel_to_commit()?.id();
-
-    let result = crate::pick_graph::plan(&repo, &picks)
-        .and_then(|steps| crate::pick_graph::replay(&repo, &steps, head, &committer))
-        .and_then(|tip| crate::pick_graph::advance_checked_out(&repo, &branch, head, tip));
-    if let Err(e) = result {
-        drop_backup(&repo, &backup);
-        return Err(e);
+    if picks.is_empty() {
+        return Ok(crate::resolve::HistoryOpResult::completed(
+            crate::remap::RemapOutcome::default(),
+        ));
     }
-    crate::undo::seal(&repo, &backup)?;
-    Ok(())
+    let steps = crate::pick_graph::plan(&repo, &picks, head)?;
+    crate::rebase::execute(&repo, &head.to_string(), &steps, "cherry-pick")
 }
 
 /// Revert `commit` — create a new commit that undoes its changes.
+///
+/// Autostashes tracked uncommitted edits first and restores them on every
+/// ending, including the abort-on-conflict one (a hard reset would otherwise
+/// destroy them). A conflict still aborts with [`AdgitterError::Conflict`] —
+/// pausing a revert is out of scope.
 pub fn revert(repo_path: PathBuf, commit: String) -> AdgitterResult<()> {
     let _lock = lock_mutations();
     let repo = open_repo(&repo_path)?;
+    crate::resolve::ensure_not_paused(&repo)?;
     let branch = current_branch(&repo)?;
-    let backup = create_backup(&repo, "revert", &branch)?;
-
     let target = resolve_commit(&repo, &commit)?;
     let head = repo.head()?.peel_to_commit()?;
-    repo.revert(&target, None)?;
-    if repo.index()?.has_conflicts() {
-        abort_to(&repo, head.id())?;
-        return Err(AdgitterError::Conflict {
-            sha: target.id().to_string(),
-        });
+
+    let stashed = crate::autostash::stash_if_dirty(&repo, "adgitter: revert autostash", false)?;
+    let backup = match create_backup(&repo, "revert", &branch) {
+        Ok(b) => b,
+        Err(e) => {
+            if stashed.is_some() {
+                let _ = crate::autostash::pop(&repo, stashed);
+            }
+            return Err(e);
+        }
+    };
+
+    let result = (|| -> AdgitterResult<()> {
+        repo.revert(&target, None)?;
+        if repo.index()?.has_conflicts() {
+            return Err(AdgitterError::Conflict {
+                sha: target.id().to_string(),
+            });
+        }
+        let sig = signature(&repo)?;
+        let tree = repo.find_tree(repo.index()?.write_tree()?)?;
+        repo.commit(
+            Some("HEAD"),
+            &sig,
+            &sig,
+            &format!("Revert \"{}\"", target.summary().unwrap_or("")),
+            &tree,
+            &[&head],
+        )?;
+        repo.cleanup_state()?;
+        crate::undo::seal(&repo, &backup)?;
+        Ok(())
+    })();
+
+    match result {
+        Ok(()) => {
+            if stashed.is_some() {
+                crate::autostash::pop(&repo, stashed).map_err(|e| {
+                    crate::autostash::pop_failed(&repo, "the revert succeeded", stashed, e)
+                })?;
+            }
+            Ok(())
+        }
+        Err(e) => {
+            // Abort back to the pre-op tip, drop the backup, give the edits back.
+            let _ = abort_to(&repo, head.id());
+            drop_backup(&repo, &backup);
+            if stashed.is_some() {
+                if let Err(pe) = crate::autostash::pop(&repo, stashed) {
+                    return Err(crate::autostash::pop_failed(
+                        &repo,
+                        "the revert was aborted",
+                        stashed,
+                        pe,
+                    ));
+                }
+            }
+            Err(e)
+        }
     }
-    let sig = signature(&repo)?;
-    let tree = repo.find_tree(repo.index()?.write_tree()?)?;
-    repo.commit(
-        Some("HEAD"),
-        &sig,
-        &sig,
-        &format!("Revert \"{}\"", target.summary().unwrap_or("")),
-        &tree,
-        &[&head],
-    )?;
-    repo.cleanup_state()?;
-    crate::undo::seal(&repo, &backup)?;
-    Ok(())
 }
 
 /// Change a commit's message. The HEAD commit is a cheap amend; an older commit
@@ -312,7 +440,7 @@ mod tests {
     use std::path::Path;
 
     fn init_repo(dir: &Path) -> Repository {
-        let repo = Repository::init(dir).unwrap();
+        let repo = crate::test_support::init(dir);
         let mut cfg = repo.config().unwrap();
         cfg.set_str("user.name", "Tester").unwrap();
         cfg.set_str("user.email", "t@example.com").unwrap();

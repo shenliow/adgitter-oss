@@ -630,7 +630,7 @@ mod tests {
     #[test]
     fn backup_then_undo_restores_ref_state() {
         let dir = tempfile::TempDir::new().unwrap();
-        let repo = Repository::init(dir.path()).unwrap();
+        let repo = crate::test_support::init(dir.path());
 
         let c1 = commit_file(&repo, "a.txt", "1", &[]);
         // Resolve the actual default branch (main or master per git config).
@@ -663,7 +663,7 @@ mod tests {
     #[test]
     fn list_backups_is_newest_first_and_roundtrips_metadata() {
         let dir = tempfile::TempDir::new().unwrap();
-        let repo = Repository::init(dir.path()).unwrap();
+        let repo = crate::test_support::init(dir.path());
         let c1 = commit_file(&repo, "a.txt", "1", &[]);
         let branch = repo.head().unwrap().name().unwrap().to_string();
         let _c2 = commit_file(&repo, "a.txt", "2", &[c1]);
@@ -681,7 +681,7 @@ mod tests {
     #[test]
     fn undo_with_no_backups_is_noop() {
         let dir = tempfile::TempDir::new().unwrap();
-        let repo = Repository::init(dir.path()).unwrap();
+        let repo = crate::test_support::init(dir.path());
         let _c1 = commit_file(&repo, "a.txt", "1", &[]);
         assert!(reflog_undo(&repo).unwrap().is_none());
     }
@@ -689,7 +689,7 @@ mod tests {
     #[test]
     fn create_backup_rejects_op_with_slash() {
         let dir = tempfile::TempDir::new().unwrap();
-        let repo = Repository::init(dir.path()).unwrap();
+        let repo = crate::test_support::init(dir.path());
         let _c1 = commit_file(&repo, "a.txt", "1", &[]);
         let branch = repo.head().unwrap().name().unwrap().to_string();
         assert!(matches!(
@@ -711,7 +711,7 @@ mod tests {
     fn undo_last_restores_ref_and_worktree() {
         let dir = tempfile::TempDir::new().unwrap();
         let p = dir.path();
-        let repo = Repository::init(p).unwrap();
+        let repo = crate::test_support::init(p);
         {
             let mut c = repo.config().unwrap();
             c.set_str("user.name", "T").unwrap();
@@ -742,7 +742,7 @@ mod tests {
     fn add_to_batch_undoes_every_ref_in_one_call() {
         let dir = tempfile::TempDir::new().unwrap();
         let p = dir.path();
-        let repo = Repository::init(p).unwrap();
+        let repo = crate::test_support::init(p);
         let c1 = commit_file(&repo, "a.txt", "1", &[]);
         let branch = repo.head().unwrap().name().unwrap().to_string();
         let c2 = commit_file(&repo, "a.txt", "2", &[c1]);
@@ -790,7 +790,7 @@ mod tests {
     }
 
     fn init_repo_with_identity(p: &Path) -> Repository {
-        let repo = Repository::init(p).unwrap();
+        let repo = crate::test_support::init(p);
         let mut c = repo.config().unwrap();
         c.set_str("user.name", "T").unwrap();
         c.set_str("user.email", "t@e.com").unwrap();
@@ -1000,7 +1000,7 @@ mod tests {
     fn expire_backups_removes_old_but_keeps_fresh() {
         let dir = tempfile::TempDir::new().unwrap();
         let p = dir.path().to_path_buf();
-        let repo = Repository::init(&p).unwrap();
+        let repo = crate::test_support::init(&p);
         let c1 = commit_file(&repo, "a.txt", "1", &[]);
         let branch = repo.head().unwrap().name().unwrap().to_string();
 
@@ -1025,7 +1025,7 @@ mod tests {
     fn expire_backups_on_repo_with_none_is_zero() {
         let dir = tempfile::TempDir::new().unwrap();
         let p = dir.path().to_path_buf();
-        let repo = Repository::init(&p).unwrap();
+        let repo = crate::test_support::init(&p);
         let _c1 = commit_file(&repo, "a.txt", "1", &[]);
 
         let removed = expire_backups(p, 48 * 3600 * 1000).unwrap();

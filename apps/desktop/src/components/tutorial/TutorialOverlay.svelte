@@ -41,6 +41,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { modLabel } from '../../lib/keymap';
   import type { MessageKey } from '../../lib/i18n/messages';
   import type { TutorialPresentation } from '../../lib/tutorial/types';
   import {
@@ -713,7 +714,9 @@
 
     <h2 class="title">{t(presentation.titleKey as MessageKey)}</h2>
     <div class="body" aria-live="polite">
-      <p class="text">{t(presentation.bodyKey as MessageKey)}</p>
+      <p class="text">
+        {t(presentation.bodyKey as MessageKey, { mod: modLabel() })}
+      </p>
       {#if presentation.blocked}
         <p class="hint">{t(hintKey)}</p>
       {/if}

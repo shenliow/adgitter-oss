@@ -24,6 +24,8 @@
     conflictState,
     continueOp,
     abortOp,
+    discardPause,
+    isAdgitterError,
     repoStatus,
     undo,
     undoState,
@@ -60,7 +62,6 @@
     tutorialDemoRemove,
     initCrashReporting,
     reportEvent,
-    isAdgitterError,
     type Commit,
     type RefList,
     type FileChange,
@@ -120,6 +121,10 @@
   } from './lib/projectConfig.svelte';
   import { loadRepoAccessToken, setRepoAccessToken } from './lib/repoSecrets';
   import { applyTheme } from './lib/theme';
+  import {
+    restorePersistedTheme,
+    retryUnresolvedThemes,
+  } from './lib/themes/remote.svelte';
   import {
     autoPullBeforeLabelKey,
     autoPullPlan,
@@ -389,6 +394,22 @@
   // changes (incl. on load, repo switch, or repo close).
   $effect(() => {
     applyTheme(effectivePersonalize);
+  });
+
+  // A saved theme that is not bundled (the user upgraded from a build that
+  // shipped it, or the cache was cleared) is fetched in the background. Until
+  // it arrives — or if it never can (offline, signed out) — the default renders
+  // and the SAVED choice is left alone: `applyTheme` / the graph merely fall
+  // back, nothing here writes settings. The engines' registries are reactive,
+  // so the theme appears by itself once the pack is registered.
+  $effect(() => {
+    const { theme, graphTheme } = effectivePersonalize;
+    void restorePersistedTheme(theme, 'app');
+    void restorePersistedTheme(graphTheme, 'graph');
+  });
+  // …and a failed attempt is retried the moment the user signs in.
+  $effect(() => {
+    if (authState().status === 'signed-in') void retryUnresolvedThemes();
   });
 
   // --- Auth: close the login→unlock loop ----------------------------
@@ -692,6 +713,10 @@
   function setError(e: unknown) {
     error = localizedError(e);
     reportFailure(e);
+    // A mutation refused because an op is paused: make sure the banner shows.
+    if (isAdgitterError(e) && e.code === 'OPERATION_IN_PROGRESS') {
+      void probeResolve();
+    }
   }
 
   // --- Onboarding / Welcome flow ---------------------------------------
@@ -804,6 +829,39 @@
     conflictedCount = Math.max(conflictedCount, 1);
     activePanel = 'files';
     filesReload += 1;
+  }
+
+  /** Inline error from the last failed continue/abort/discard. */
+  let resolveError = $state<string | null>(null);
+  /** Abort failed — offer the force-discard escape hatch. */
+  let abortFailed = $state(false);
+  let discardPending = $state(false);
+
+  /**
+   * Re-read the paused state from disk: enters/refreshes the banner when an op
+   * is paused (e.g. started outside the app or refused with
+   * OPERATION_IN_PROGRESS), clears it when nothing is. Returns the state.
+   * A failed probe changes nothing.
+   */
+  async function probeResolve(): Promise<ResolveState | null | undefined> {
+    const path = repoPath;
+    if (!path) return undefined;
+    try {
+      const st = await conflictState(path);
+      if (st) {
+        if (resolve) resolve = st;
+        else enterResolve(st);
+      } else if (resolve) {
+        resolve = null;
+        conflictedCount = 0;
+        resolveError = null;
+        abortFailed = false;
+      }
+      return st;
+    } catch (e) {
+      console.error('conflictState failed', e);
+      return undefined;
+    }
   }
 
   /** Track the conflicted count from a fresh RepoStatus (see conflictedCount). */
@@ -1860,12 +1918,13 @@
           await revert(repoPath, pending.commit.sha);
           break;
         case 'cherryPick':
-          await cherryPick(repoPath, pending.shas);
-          outcomeEvent = {
-            kind: 'cherryPicked',
-            commits: [...pending.shas],
-            onto: headBefore,
-          };
+          if (resolveOrOutcome(await cherryPick(repoPath, pending.shas))) {
+            outcomeEvent = {
+              kind: 'cherryPicked',
+              commits: [...pending.shas],
+              onto: headBefore,
+            };
+          }
           break;
         case 'reset':
           await reset(repoPath, pending.target, pending.mode);
@@ -1946,9 +2005,10 @@
           const name = freeBranchName('new_rebased_branch');
           await createBranch(repoPath, name, pending.target);
           await checkout(repoPath, name);
-          await cherryPick(repoPath, shas);
-          notice = t('notice.branchCreated', { name });
-          outcomeEvent = { kind: 'cherryPicked', commits: shas, onto: name };
+          if (resolveOrOutcome(await cherryPick(repoPath, shas))) {
+            notice = t('notice.branchCreated', { name });
+            outcomeEvent = { kind: 'cherryPicked', commits: shas, onto: name };
+          }
           break;
         }
         case 'removeBranch':
@@ -2171,19 +2231,38 @@
 
   // --- Continue / Abort a paused (conflicted) op ----------------------------
 
+  /**
+   * After a failed continue/abort: re-probe. If nothing is paused any more the
+   * op actually finished (e.g. the stash pop failed afterwards) — show the
+   * message as a non-blocking warning instead of a stuck error.
+   */
+  async function afterResolveFailure(e: unknown, op: string) {
+    const message = localizedError(e);
+    const st = await probeResolve();
+    if (st === null) {
+      await refresh();
+      error = t('resolve.finishedWarning', { op, message });
+    } else {
+      resolveError = message;
+      reportFailure(e);
+    }
+  }
+
   /** Banner "Continue" — only enabled once every conflicted path is staged. */
   async function doContinue() {
     if (!repoPath || !resolve) return;
     resolveBusy = true;
+    resolveError = null;
+    const op = resolve.op;
     // Finishing a paused rebase/cherry-pick/merge: the rest of its commits
     // land now. A merge's commit falls back to HEAD inside `sources` mode.
     armGraphAnimation('sources');
     try {
       const result = await continueOp(repoPath);
       if (result.status === 'completed') {
-        const op = resolve.op;
         resolve = null;
         conflictedCount = 0;
+        abortFailed = false;
         canUndo = true;
         notice = t('notice.resolved', { op });
       } else {
@@ -2194,7 +2273,7 @@
       await refresh();
     } catch (e) {
       disarmGraphAnimation();
-      setError(e);
+      await afterResolveFailure(e, op);
     } finally {
       resolveBusy = false;
     }
@@ -2204,16 +2283,62 @@
   async function doAbort() {
     if (!repoPath) return;
     resolveBusy = true;
+    resolveError = null;
+    const op = resolve?.op ?? '';
     try {
       await abortOp(repoPath);
       resolve = null;
-      abortPending = false;
       conflictedCount = 0;
+      abortFailed = false;
       notice = t('notice.opAborted');
       await refresh();
     } catch (e) {
-      setError(e);
+      abortFailed = true;
+      await afterResolveFailure(e, op);
+      if (!resolve) abortFailed = false;
     } finally {
+      abortPending = false;
+      resolveBusy = false;
+    }
+  }
+
+  /**
+   * Last resort, after its ConfirmDialog: force-abort — return everything to
+   * the state before the operation started (best effort, see `discardPause`).
+   */
+  async function doForceDiscard() {
+    if (!repoPath) return;
+    resolveBusy = true;
+    const op = resolve?.op ?? '';
+    try {
+      const { stashOid, branch, restored, warnings } =
+        await discardPause(repoPath);
+      resolve = null;
+      conflictedCount = 0;
+      resolveError = null;
+      abortFailed = false;
+      await refresh();
+      if (restored) {
+        notice = branch
+          ? t('notice.forceAborted', { op, branch })
+          : t('notice.pauseDiscarded');
+      } else {
+        const hint = stashOid
+          ? ` ${t('resolve.stashHint', { oid: stashOid.slice(0, 7) })}`
+          : '';
+        error = `${t('resolve.forceDiscardWarning', { warnings: warnings.join('; ') })}${hint}`;
+      }
+    } catch (e) {
+      // The pause file is gone even when re-attaching failed: leave resolve
+      // mode and surface the error (it names the branch to check out).
+      resolve = null;
+      conflictedCount = 0;
+      abortFailed = false;
+      resolveError = null;
+      notice = localizedError(e);
+      await refresh();
+    } finally {
+      discardPending = false;
       resolveBusy = false;
     }
   }
@@ -2956,6 +3081,8 @@
     scheduler.flushNow();
     // Another tool may have moved history while we were in the background.
     await refreshUndo();
+    // ...or started/finished a merge/rebase/cherry-pick behind our back.
+    await probeResolve();
   }
 
   async function onFocusLost() {
@@ -3143,6 +3270,9 @@
     activePanel = null;
     error = null;
     resolve = null;
+    resolveError = null;
+    abortFailed = false;
+    discardPending = false;
     abortPending = false;
     conflictedCount = 0;
     resetProjectConfig();
@@ -3158,6 +3288,9 @@
     selectedBranch = null;
     selectedFiles = [];
     resolve = null;
+    resolveError = null;
+    abortFailed = false;
+    discardPending = false;
     abortPending = false;
     conflictedCount = 0;
     remoteDetected = null;
@@ -3774,10 +3907,15 @@
           op={resolve.op}
           branch={resolve.branch}
           sha={resolve.sha}
+          external={resolve.external}
+          stashed={resolve.stashed}
           continueDisabled={conflictedCount > 0}
           busy={resolveBusy}
+          error={resolveError}
+          canForceDiscard={abortFailed}
           onContinue={() => void doContinue()}
           onAbort={() => (abortPending = true)}
+          onForceDiscard={() => (discardPending = true)}
         />
       {/if}
 
@@ -3944,7 +4082,11 @@
     onDecline={() =>
       void persistSettings({ ...settings, adConsent: 'declined' })}
   />
-{:else if settingsReady && settings.crashReports === 'unset'}
+{:else if settingsReady && settings.crashReports === 'unset' && !tutorial.active}
+  <!-- Held back while the guided tutorial runs: this fixed bottom-right
+       notice would sit on top of the tutorial's targets (e.g. the add-file
+       list) and the coach card could not avoid it. It shows once the
+       tutorial is over. -->
   <CrashConsentNotice
     onAllow={() =>
       void persistSettings({ ...settings, crashReports: 'granted' })}
@@ -4065,6 +4207,17 @@
     onConfirm={() => answerAutoPull('yes')}
     onSkip={() => answerAutoPull('skip')}
     onCancel={() => answerAutoPull('cancel')}
+  />
+{/if}
+{#if discardPending}
+  <ConfirmDialog
+    title={t('resolve.forceDiscardConfirm.title')}
+    body={t('resolve.forceDiscardConfirm.body')}
+    confirmLabel={t('resolve.forceDiscardConfirm.confirm')}
+    cancelLabel={t('common.cancel')}
+    busy={resolveBusy}
+    onConfirm={() => void doForceDiscard()}
+    onCancel={() => (discardPending = false)}
   />
 {/if}
 {#if abortPending}

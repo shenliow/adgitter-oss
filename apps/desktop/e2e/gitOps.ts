@@ -1227,15 +1227,47 @@ export function reset(repo: string, target: string, mode: string): void {
   git(repo, ["reset", `--${mode}`, sha]);
 }
 
-/** Cherry-pick `commits` (in order) onto the current branch, one at a time; a
- *  conflict aborts back to the tip before THAT pick and throws. */
+/** The selection as a set in history order: topological (an ancestor before
+ *  its descendants), ties broken oldest author time first, then input order —
+ *  the click order of the caller never matters (mirrors `pick_graph::plan`). */
+function historyOrder(repo: string, commits: string[]): string[] {
+  const rows = [...new Set(commits.map((c) => resolveCommit(repo, c)))].map(
+    (sha, i) => ({
+      sha,
+      i,
+      t: Number(git(repo, ["log", "-1", "--format=%at", sha])),
+    }),
+  );
+  const isAncestor = (a: string, b: string): boolean =>
+    gitOrNull(repo, ["merge-base", "--is-ancestor", a, b]) !== null;
+  const out: string[] = [];
+  while (rows.length > 0) {
+    const ready = rows
+      .filter((r) => !rows.some((o) => o !== r && isAncestor(o.sha, r.sha)))
+      .sort((x, y) => x.t - y.t || x.i - y.i)[0];
+    out.push(ready.sha);
+    rows.splice(rows.indexOf(ready), 1);
+  }
+  return out;
+}
+
+/** Cherry-pick a selection onto the current branch in history order (the
+ *  caller's order is ignored); a merge commit is picked against its first
+ *  parent. A conflict aborts back to the tip before THAT pick and throws.
+ *  This bridge replays linearly — the desktop app's engine additionally
+ *  re-creates a selected merge when both its sides are selected. */
 export function cherryPick(repo: string, commits: string[]): void {
   const branch = currentBranch(repo);
   createBackup(repo, "cherry-pick", branch);
-  for (const rev of commits) {
-    const pick = resolveCommit(repo, rev);
+  for (const pick of historyOrder(repo, commits)) {
+    const merge = readCommit(repo, pick).parents.length > 1;
     try {
-      git(repo, ["cherry-pick", "--keep-redundant-commits", pick]);
+      git(repo, [
+        "cherry-pick",
+        "--keep-redundant-commits",
+        ...(merge ? ["-m", "1"] : []),
+        pick,
+      ]);
     } catch {
       gitOrNull(repo, ["cherry-pick", "--abort"]);
       throw conflictError(pick);

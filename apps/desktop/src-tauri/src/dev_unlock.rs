@@ -173,12 +173,12 @@ pub(crate) fn log_status() {
         None if raw.is_empty() => tracing::warn!(
             "VITE_DEV_PLAN is set but EMPTY — the dev unlock is OFF. An empty value \
              in .env.development shadows a real one in .env. Set it to one of: \
-             free | basic | advance | enterprise."
+             free | basic | advance | team | enterprise."
         ),
         None => tracing::warn!(
             value = %raw,
             "VITE_DEV_PLAN is not a plan name — the dev unlock is OFF. Expected one \
-             of: free | basic | advance | enterprise."
+             of: free | basic | advance | team | enterprise."
         ),
     }
 }
@@ -196,6 +196,7 @@ mod tests {
         assert_eq!(parse_plan(Some(" ")), None);
         assert_eq!(parse_plan(Some("platnium")), None, "a typo must not unlock");
         assert_eq!(parse_plan(Some("Enterprise")), None, "case is exact");
+        assert_eq!(parse_plan(Some("team")), Some(Plan::Team));
         assert_eq!(parse_plan(Some("enterprise")), Some(Plan::Enterprise));
         assert_eq!(parse_plan(Some("free")), Some(Plan::Free));
     }
@@ -214,7 +215,13 @@ mod tests {
     /// customer can buy.
     #[test]
     fn the_unlock_grants_exactly_what_the_tier_would() {
-        for plan in [Plan::Free, Plan::Basic, Plan::Advance, Plan::Enterprise] {
+        for plan in [
+            Plan::Free,
+            Plan::Basic,
+            Plan::Advance,
+            Plan::Team,
+            Plan::Enterprise,
+        ] {
             for f in every_feature() {
                 assert_eq!(
                     grants(Some(plan), f),
@@ -248,7 +255,13 @@ mod tests {
         );
 
         // Chosen: the menu wins, in both directions.
-        for tier in [Plan::Free, Plan::Basic, Plan::Advance, Plan::Enterprise] {
+        for tier in [
+            Plan::Free,
+            Plan::Basic,
+            Plan::Advance,
+            Plan::Team,
+            Plan::Enterprise,
+        ] {
             assert_eq!(
                 resolve_plan(Some(Some(tier)), Some("enterprise")),
                 Some(tier),
@@ -271,7 +284,13 @@ mod tests {
     /// it retargets the tier, it does not widen what a tier grants.
     #[test]
     fn a_runtime_tier_grants_exactly_what_that_tier_would() {
-        for tier in [Plan::Free, Plan::Basic, Plan::Advance, Plan::Enterprise] {
+        for tier in [
+            Plan::Free,
+            Plan::Basic,
+            Plan::Advance,
+            Plan::Team,
+            Plan::Enterprise,
+        ] {
             let dev = resolve_plan(Some(Some(tier)), Some("enterprise"));
             for f in every_feature() {
                 assert_eq!(
@@ -306,9 +325,9 @@ mod tests {
         let baked = parse_plan(option_env!("ADGITTER_DEV_PLAN"));
         set_runtime_plan(Some(Plan::Basic));
         assert_eq!(plan(), Some(Plan::Basic));
-        assert!(grants(plan(), Feature::MultiWindow));
+        assert!(grants(plan(), Feature::NoAd));
         assert!(
-            !grants(plan(), Feature::IssueTracker),
+            !grants(plan(), Feature::MultiWindow),
             "basic is not advance"
         );
 

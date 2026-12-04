@@ -10,8 +10,9 @@
  *
  * See `./test/appHarness` for the mocking + mount machinery.
  */
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { flushSync } from "svelte";
+import { registerFixturePacks, resetFixturePacks } from "./test/fixturePacks";
 import { t } from "./lib/i18n/index.svelte";
 import type { Commit, RefList } from "./lib/ipc";
 import {
@@ -19,6 +20,7 @@ import {
   cleanupApp,
   settle,
   ipc,
+  settingsApi,
   rewriteGate,
   toolbarButton,
   commitRow,
@@ -41,19 +43,24 @@ import {
 // Pin graph-theme ownership instead of inheriting it from the environment.
 // `VITE_STORE_MOCK` lives in a gitignored `.env`: it reads `false` in a normal
 // checkout (real entitlement → nothing owned) but is UNSET inside a
-// `git worktree`, where `MOCK_STORE` defaults to true and demo-owns
-// `synthwave`. Anything asserting on Apply-vs-Buy has to say which it wants.
+// `git worktree`, where `MOCK_STORE` defaults to true (owning nothing by
+// default). Anything asserting on Apply-vs-Buy has to say which it wants.
 vi.mock("./lib/themes/storeOwnership.svelte", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("./lib/themes/storeOwnership.svelte")>();
   return {
     ...actual,
     MOCK_STORE: false,
-    ownsStoreTheme: (id: string) => id === "default" || id === "synthwave",
+    ownsStoreTheme: (id: string) => id === "default" || id === "fx-neon",
   };
 });
 
-afterEach(() => cleanupApp());
+// Paid themes are never bundled: a synthetic pack stands in for a downloaded one.
+beforeEach(() => registerFixturePacks());
+afterEach(() => {
+  cleanupApp();
+  resetFixturePacks();
+});
 
 describe("App — force push (toolbar Push ▾ menu)", () => {
   it("does not call push until confirmed, then pushes with force: true and the right args", async () => {
@@ -1433,7 +1440,13 @@ function fireDrag(
 }
 
 describe("App — conflict resolution mode", () => {
-  const CONFLICT = { op: "merge", branch: "main", sha: SHA2 };
+  const CONFLICT = {
+    op: "merge",
+    branch: "main",
+    sha: SHA2,
+    stashed: false,
+    external: false,
+  };
 
   /** Default status + one unmerged path (the resolve-mode fixture). */
   function conflictedStatus() {
@@ -1576,6 +1589,199 @@ describe("App — conflict resolution mode", () => {
     expect(banner(h)).toBeNull();
     expect(h.querySelector(".graph-locked")).toBeNull();
     expect(noticeToast(h)).toBe(t("notice.opAborted"));
+  });
+
+  const bannerError = () =>
+    document.querySelector<HTMLElement>(".resolve-banner .note.error");
+  const discardBtn = (h: HTMLElement) =>
+    h.querySelector<HTMLButtonElement>(".resolve-banner .discard");
+
+  it("a cherry-pick that conflicts surfaces the resolve banner (not an error)", async () => {
+    const h = await mountApp();
+    ipc.cherryPick.mockResolvedValue({
+      status: "conflict",
+      state: { ...CONFLICT, op: "cherry-pick" },
+    });
+    ipc.repoStatus.mockResolvedValue(conflictedStatus());
+    rightClick(commitRow(h, "Fix bug Y")!);
+    flushSync();
+    menuItem(h, t("menu.cherryPickOnto", { branch: "main" }))!.click();
+    flushSync();
+    rewriteGate(h).confirm();
+    await settle();
+
+    expect(banner(h)).not.toBeNull();
+    expect(banner(h)!.textContent).toContain("cherry-pick");
+    expect(errorToast(h)).toBeNull();
+  });
+
+  it("a failed Continue shows the message inline and keeps Abort enabled", async () => {
+    const h = await mountApp({ conflictState: CONFLICT });
+    ipc.continueOp.mockRejectedValue({
+      code: "GIT_ERROR",
+      message: "unresolved conflicts remain",
+    });
+    ipc.repoStatus.mockResolvedValue(defaultRepoStatus());
+    await settle();
+
+    continueBtn(h)!.click();
+    await settle();
+
+    expect(banner(h)).not.toBeNull();
+    expect(bannerError()!.textContent).toContain("unresolved conflicts remain");
+    expect(abortBtn(h)!.disabled).toBe(false);
+    expect(continueBtn(h)!.disabled).toBe(false);
+  });
+
+  it("a failed Abort offers Force discard, which calls discardPause and reports the restore", async () => {
+    const h = await mountApp({ conflictState: CONFLICT });
+    ipc.abortOp.mockRejectedValue({
+      code: "GIT_ERROR",
+      message: "cannot abort",
+    });
+    await settle();
+
+    abortBtn(h)!.click();
+    flushSync();
+    h.querySelector<HTMLButtonElement>(
+      `[aria-label=${JSON.stringify(t("resolve.abortConfirm.title"))}] .primary`,
+    )!.click();
+    await settle();
+
+    expect(bannerError()!.textContent).toContain("cannot abort");
+    expect(abortBtn(h)!.disabled).toBe(false);
+    expect(discardBtn(h)).not.toBeNull();
+
+    ipc.discardPause.mockResolvedValue({
+      stashOid: null,
+      branch: "main",
+      restored: true,
+      warnings: [],
+    });
+    discardBtn(h)!.click();
+    flushSync();
+    expect(ipc.discardPause).not.toHaveBeenCalled();
+    expect(
+      h.querySelector(
+        `[aria-label=${JSON.stringify(t("resolve.forceDiscardConfirm.title"))}]`,
+      )!.textContent,
+    ).toContain(t("resolve.forceDiscardConfirm.body"));
+    h.querySelector<HTMLButtonElement>(
+      `[aria-label=${JSON.stringify(t("resolve.forceDiscardConfirm.title"))}] .primary`,
+    )!.click();
+    await settle();
+
+    expect(ipc.discardPause).toHaveBeenCalledWith(REPO_PATH);
+    expect(banner(h)).toBeNull();
+    expect(noticeToast(h)).toBe(
+      t("notice.forceAborted", { op: CONFLICT.op, branch: "main" }),
+    );
+  });
+
+  it("a partial Force discard shows a persistent warning with the warnings and the stash hint", async () => {
+    const h = await mountApp({ conflictState: CONFLICT });
+    ipc.abortOp.mockRejectedValue({
+      code: "GIT_ERROR",
+      message: "cannot abort",
+    });
+    await settle();
+    abortBtn(h)!.click();
+    flushSync();
+    h.querySelector<HTMLButtonElement>(
+      `[aria-label=${JSON.stringify(t("resolve.abortConfirm.title"))}] .primary`,
+    )!.click();
+    await settle();
+
+    ipc.discardPause.mockResolvedValue({
+      stashOid: "abcdef1234567890",
+      branch: "main",
+      restored: false,
+      warnings: ["restoring your uncommitted changes failed: boom"],
+    });
+    discardBtn(h)!.click();
+    flushSync();
+    h.querySelector<HTMLButtonElement>(
+      `[aria-label=${JSON.stringify(t("resolve.forceDiscardConfirm.title"))}] .primary`,
+    )!.click();
+    await settle();
+
+    expect(banner(h)).toBeNull();
+    expect(errorToast(h)).toContain(
+      "restoring your uncommitted changes failed: boom",
+    );
+    expect(errorToast(h)).toContain(t("resolve.stashHint", { oid: "abcdef1" }));
+    expect(noticeToast(h)).toBeNull();
+  });
+
+  it("a continue error that finished the op (stash pop failed) becomes a warning, not a stuck banner", async () => {
+    const h = await mountApp({ conflictState: CONFLICT });
+    ipc.repoStatus.mockResolvedValue(defaultRepoStatus());
+    await settle();
+    ipc.continueOp.mockRejectedValue({
+      code: "GIT_ERROR",
+      message: "changes still saved in the stash",
+    });
+    ipc.conflictState.mockResolvedValue(null);
+
+    continueBtn(h)!.click();
+    await settle();
+
+    expect(banner(h)).toBeNull();
+    expect(errorToast(h)).toContain("changes still saved in the stash");
+  });
+
+  it("external state uses the external wording; stashed shows the auto-stash note", async () => {
+    const h = await mountApp({
+      conflictState: {
+        ...CONFLICT,
+        op: "revert",
+        external: true,
+        stashed: true,
+      },
+    });
+    expect(banner(h)!.textContent).toContain(
+      t("resolve.bannerExternal", {
+        op: "revert",
+        branch: "main",
+        short: SHA2.slice(0, 7),
+      }),
+    );
+    expect(banner(h)!.textContent).toContain(t("resolve.stashedNote"));
+  });
+
+  it("OPERATION_IN_PROGRESS shows the localized message and re-probes conflict_state", async () => {
+    const h = await mountApp();
+    expect(banner(h)).toBeNull();
+    const probes = ipc.conflictState.mock.calls.length;
+    ipc.conflictState.mockResolvedValue({ ...CONFLICT, op: "rebase" });
+    ipc.merge.mockRejectedValue({
+      code: "OPERATION_IN_PROGRESS",
+      message: "paused",
+      op: "rebase",
+    });
+    await startMerge(h);
+
+    expect(errorToast(h)).toBe(
+      t("error.OPERATION_IN_PROGRESS", { op: "rebase" }),
+    );
+    expect(ipc.conflictState.mock.calls.length).toBeGreaterThan(probes);
+    expect(banner(h)).not.toBeNull();
+  });
+
+  it("UNTRACKED_WOULD_BE_OVERWRITTEN lists the paths (truncated when long)", async () => {
+    const h = await mountApp();
+    ipc.merge.mockRejectedValue({
+      code: "UNTRACKED_WOULD_BE_OVERWRITTEN",
+      message: "x",
+      paths: ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt"],
+    });
+    await startMerge(h);
+
+    const msg = errorToast(h)!;
+    expect(msg).toContain("a.txt");
+    expect(msg).toContain("e.txt");
+    expect(msg).not.toContain("f.txt");
+    expect(msg).toContain("+2");
   });
 
   it("re-enters resolve mode on repo load when a paused op survives on disk (app restart)", async () => {
@@ -1988,7 +2194,7 @@ describe("App — Settings personalize live preview (graph theme)", () => {
     // Global says themed, the open repo says default → the repo wins, both
     // before the modal opens and in the draft the modal previews from.
     const h = await mountApp({
-      settings: { personalize: { graphTheme: "synthwave" } },
+      settings: { personalize: { graphTheme: "fx-neon" } },
       projectConfig: JSON.stringify({ personalize: { graphTheme: "default" } }),
     });
     expect(graphIsThemed(h)).toBe(false);
@@ -2001,6 +2207,53 @@ describe("App — Settings personalize live preview (graph theme)", () => {
     modalButton(h, "Cancel").click();
     await settle();
     expect(graphIsThemed(h)).toBe(false);
+  });
+});
+
+describe("App — a saved theme that is not bundled (launch)", () => {
+  // The user upgraded from a build that bundled the theme: settings name it,
+  // this install has no pack. `fx-neon` stands in for it (see fixturePacks).
+  beforeEach(() => resetFixturePacks());
+
+  it("downloads it at launch and renders it", async () => {
+    const h = await mountApp({
+      settings: { personalize: { graphTheme: "fx-neon" } },
+      themePack: {
+        id: "fx-neon",
+        kind: "graph",
+        name: "Neon",
+        checksum: "sha256:x",
+        pack: { decorUnder: { background: "red" } },
+      },
+    });
+    await settle();
+    expect(ipc.themePack).toHaveBeenCalledWith("fx-neon");
+    await settle();
+    flushSync();
+    expect(graphIsThemed(h)).toBe(true);
+  });
+
+  it("offline: renders the default and does not overwrite the saved choice", async () => {
+    // The harness default: the download fails (signed out / offline).
+    const h = await mountApp({
+      settings: { personalize: { graphTheme: "fx-neon" } },
+    });
+    await settle();
+    expect(ipc.themePack).toHaveBeenCalledWith("fx-neon");
+    expect(graphIsThemed(h)).toBe(false);
+    // Nothing persisted a different theme in its place.
+    for (const [saved] of settingsApi.saveSettings.mock.calls) {
+      expect(
+        (saved as { personalize?: { graphTheme?: string } })?.personalize
+          ?.graphTheme ?? "fx-neon",
+      ).toBe("fx-neon");
+    }
+  });
+
+  it("a built-in saved theme never asks the network for a pack", async () => {
+    await mountApp({ settings: { personalize: { graphTheme: "midnight" } } });
+    await settle();
+    expect(ipc.themePack).not.toHaveBeenCalled();
   });
 });
 

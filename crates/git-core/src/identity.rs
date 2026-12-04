@@ -290,7 +290,7 @@ mod tests {
         // Uses a repo-local identity, so it holds regardless of the machine's
         // global gitconfig.
         let dir = tempfile::tempdir().unwrap();
-        let repo = Repository::init(dir.path()).unwrap();
+        let repo = crate::test_support::init(dir.path());
         {
             let mut cfg = repo.config().unwrap();
             cfg.set_str("user.name", "Tester").unwrap();

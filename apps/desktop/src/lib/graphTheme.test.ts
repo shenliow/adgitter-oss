@@ -11,11 +11,14 @@ import {
   backgroundStripOffset,
   edgeSegments,
   junctionRole,
+  graphThemeDescription,
   type EdgeGeometry,
   type GraphThemePack,
 } from "./graphTheme";
 import { svgStripMarker, svgMarkerUrl } from "./themes/svgMarker.js";
-import { catalogs } from "./i18n/messages";
+import { catalogs, LOCALES } from "./i18n/messages";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 /** A pack with a lane palette and glowing rails, for the shared helpers. */
 const PALETTE_PACK: GraphThemePack = {
@@ -133,12 +136,11 @@ describe("junctionRole", () => {
   });
 });
 
-// ── Description: built-in (translatable) vs remote (not) ──────────────────────
+// ── Description: built-in (catalogue key) vs store theme (travels with it) ────
 //
 // A built-in pack's description ships in the binary, so it goes through the
-// catalog as `descriptionKey`. A remote pack's arrives over the network and
-// *cannot*, so it keeps raw `description`. The two have to coexist: neither
-// path may require the other, and a remote pack must never lose its text.
+// catalogue as `descriptionKey`. A store theme's translations arrive with its
+// manifest (`descriptions`, BCP 47 tag -> text). The desktop holds none of it.
 describe("graph-theme descriptions", () => {
   afterEach(() => __resetRemoteGraphThemePacks());
 
@@ -164,6 +166,94 @@ describe("graph-theme descriptions", () => {
           );
       }
     }
+  });
+
+  it("no paid-theme text lives in any desktop catalogue", () => {
+    for (const [loc, catalog] of Object.entries(catalogs)) {
+      for (const id of ["synthwave", "blueprint", "hero"])
+        expect(
+          Object.keys(catalog),
+          `${loc} still has graphTheme.${id}.description`,
+        ).not.toContain(`graphTheme.${id}.description`);
+    }
+  });
+
+  it("the locale tags a manifest may use are exactly the app's locales", () => {
+    // `DESCRIPTION_LOCALES` (crates/theme-pack) is what the API and the desktop
+    // validate against; a locale added to one side only would silently make
+    // every translation in it a rejected manifest.
+    // Vitest runs with `apps/desktop` as its cwd.
+    const src = readFileSync(
+      resolve(process.cwd(), "../../crates/theme-pack/src/lib.rs"),
+      "utf8",
+    );
+    const m = /DESCRIPTION_LOCALES: &\[&str\] =\s*&\[([^\]]*)\]/.exec(src);
+    expect(m, "DESCRIPTION_LOCALES not found").not.toBeNull();
+    const rust = [...m![1].matchAll(/"([^"]+)"/g)].map((x) => x[1]).sort();
+    expect(rust).toEqual(LOCALES.map((l) => l.code).sort());
+  });
+
+  describe("graphThemeDescription resolver", () => {
+    const tr = (k: string) => `T(${k})`;
+    const plain = { description: "raw pack text" };
+    const descs = {
+      en: "English",
+      "zh-Hant": "繁體",
+      ja: "日本語",
+    };
+
+    it("a built-in's descriptionKey wins over everything", () => {
+      expect(
+        graphThemeDescription(
+          {
+            descriptionKey: "graphTheme.default.description",
+            description: "raw",
+          },
+          tr,
+          { descriptions: descs, locale: "ja" },
+        ),
+      ).toBe("T(graphTheme.default.description)");
+    });
+
+    it("then the current locale's text, then `en`, then the raw description", () => {
+      const at = (locale: string, d: Record<string, string> | undefined) =>
+        graphThemeDescription(plain, tr, { descriptions: d, locale });
+      expect(at("zh-Hant", descs)).toBe("繁體");
+      expect(at("ja", descs)).toBe("日本語");
+      expect(at("fr", descs)).toBe("English");
+      expect(at("fr", { ja: "日本語" })).toBe("raw pack text");
+      expect(at("fr", {})).toBe("raw pack text");
+      expect(at("fr", undefined)).toBe("raw pack text");
+      expect(graphThemeDescription(plain, tr)).toBe("raw pack text");
+    });
+
+    it("returns undefined when there is no text anywhere", () => {
+      expect(graphThemeDescription({}, tr)).toBeUndefined();
+      expect(
+        graphThemeDescription({}, tr, { descriptions: {}, locale: "en" }),
+      ).toBeUndefined();
+    });
+
+    it("skips empty or non-string entries and never reads the prototype", () => {
+      expect(
+        graphThemeDescription(plain, tr, {
+          descriptions: { fr: "", en: "English" },
+          locale: "fr",
+        }),
+      ).toBe("English");
+      expect(
+        graphThemeDescription(plain, tr, {
+          descriptions: { fr: 5 as unknown as string },
+          locale: "fr",
+        }),
+      ).toBe("raw pack text");
+      expect(
+        graphThemeDescription(plain, tr, {
+          descriptions: {},
+          locale: "constructor",
+        }),
+      ).toBe("raw pack text");
+    });
   });
 
   it("a remote pack keeps its raw description and needs no key", () => {

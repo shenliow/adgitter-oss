@@ -18,6 +18,18 @@ const DEV_PLAN_KEY: &str = "VITE_DEV_PLAN";
 /// `cargo build --release`.
 const DEV_PLAN_BAKED_KEY: &str = "ADGITTER_DEV_PLAN";
 
+/// The dev-themes switch: a directory of theme manifests the DEBUG build serves
+/// as its theme catalogue and packs, so a developer can apply paid themes
+/// without a purchase or a licence (see `dev_themes.rs`). Same name, same files
+/// and same precedence as [`DEV_PLAN_KEY`] — the root `.env.development`, then
+/// `.env`. The frontend needs no copy of it: native code reports "this
+/// catalogue is the dev one" and the UI follows.
+const DEV_THEMES_DIR_KEY: &str = "VITE_DEV_THEMES_DIR";
+
+/// The internal name it is baked under (read by `dev_themes.rs` via
+/// `option_env!`), for the same reason as [`DEV_PLAN_BAKED_KEY`].
+const DEV_THEMES_DIR_BAKED_KEY: &str = "ADGITTER_DEV_THEMES_DIR";
+
 fn main() {
     // Two values are baked at compile time from the environment (and, failing
     // that, a gitignored `.env`): the Sentry DSN and the license verifying
@@ -43,6 +55,7 @@ fn main() {
     bake_from_env_or_dotenv("ADGITTER_API_URL");
 
     bake_dev_plan();
+    bake_dev_themes_dir();
 
     tauri_build::build()
 }
@@ -129,6 +142,82 @@ fn bake_dev_plan() {
              unlocked in this DEBUG build without a licence. Never for release."
         );
     }
+}
+
+/// Bake the DEBUG-ONLY dev-themes directory (see [`DEV_THEMES_DIR_KEY`]).
+///
+/// Every rule of [`bake_dev_plan`] applies, for the same reason (the value
+/// switches off a paywall for the themes it names):
+///
+/// * nothing is baked when `PROFILE=release`; `dev_themes.rs` and every call
+///   into it are `#[cfg(debug_assertions)]`, which is the real guarantee;
+/// * precedence is shell var, then root `.env.development`, then root `.env`;
+///   first PRESENT wins, so an empty value shadows a real one and is baked
+///   verbatim so the app can say so loudly instead of it vanishing here;
+/// * control characters are refused (`cargo:` lines are line-oriented).
+///
+/// ## Base path
+///
+/// A relative value is resolved against the **repository root**, not against
+/// whatever directory `pnpm dev` happens to run the app from (that differs
+/// between `pnpm dev`, `cargo run` and an IDE). So `VITE_DEV_THEMES_DIR=themes`
+/// is the repo's own `themes/`, from anywhere. An absolute path is used as is.
+/// The result is baked as an absolute path; the directory itself is read at
+/// RUN time, so editing a manifest needs no rebuild (changing the variable does).
+fn bake_dev_themes_dir() {
+    println!("cargo:rerun-if-env-changed={DEV_THEMES_DIR_KEY}");
+    let from_files = load_dotenv_var(DEV_THEMES_DIR_KEY, ".env.development")
+        .or_else(|| load_dotenv_var(DEV_THEMES_DIR_KEY, ".env"));
+
+    if std::env::var("PROFILE").as_deref() == Ok("release") {
+        return;
+    }
+
+    let Some(raw) = std::env::var(DEV_THEMES_DIR_KEY).ok().or(from_files) else {
+        return;
+    };
+
+    if raw.chars().any(char::is_control) {
+        println!("cargo:warning={DEV_THEMES_DIR_KEY} contains control characters; ignoring it.");
+        return;
+    }
+
+    if raw.trim().is_empty() {
+        println!("cargo:rustc-env={DEV_THEMES_DIR_BAKED_KEY}=");
+        println!(
+            "cargo:warning={DEV_THEMES_DIR_KEY} is set but EMPTY — the dev theme directory is OFF. \
+             (An empty value in .env.development shadows a real one in .env, in Vite and here alike.)"
+        );
+        return;
+    }
+
+    let resolved = resolve_against_repo_root(raw.trim());
+    println!(
+        "cargo:rustc-env={DEV_THEMES_DIR_BAKED_KEY}={}",
+        resolved.display()
+    );
+    println!(
+        "cargo:warning=DEV THEMES: building with {DEV_THEMES_DIR_KEY}={} — every theme in that \
+         directory is served and owned in this DEBUG build without a purchase or licence. \
+         Never for release.",
+        resolved.display()
+    );
+}
+
+/// `value` as an absolute path: used as is when already absolute, else joined
+/// onto the repository root (`apps/desktop/src-tauri/../../..`).
+fn resolve_against_repo_root(value: &str) -> PathBuf {
+    let path = PathBuf::from(value);
+    if path.is_absolute() {
+        return path;
+    }
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
+    let root = manifest
+        .ancestors()
+        .nth(3)
+        .map(Path::to_path_buf)
+        .unwrap_or(manifest);
+    root.join(path)
 }
 
 /// Walk up from the manifest dir looking for `file_name` (`.env`,

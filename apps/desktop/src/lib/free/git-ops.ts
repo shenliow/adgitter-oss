@@ -43,6 +43,7 @@ export {
   conflictState,
   continueOp,
   abortOp,
+  discardPause,
 } from "../ipc";
 
 export type {

@@ -68,9 +68,9 @@ describe("mergeSettings (defensive)", () => {
 
   it("keeps a valid graphTheme id and defaults an untyped one", () => {
     expect(
-      mergeSettings({ personalize: { graphTheme: "blueprint" } }).personalize
+      mergeSettings({ personalize: { graphTheme: "fx-draft" } }).personalize
         .graphTheme,
-    ).toBe("blueprint");
+    ).toBe("fx-draft");
     expect(
       mergeSettings({ personalize: { graphTheme: 42 } }).personalize.graphTheme,
     ).toBe("default");

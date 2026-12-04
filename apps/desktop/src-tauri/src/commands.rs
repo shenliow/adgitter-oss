@@ -15,6 +15,7 @@ use git_core::{
     RepoStatus,
 };
 
+use crate::platform::{device_name, os_machine_id};
 use crate::watch::{self, WatchState};
 
 /// Health-check command. Used by the frontend on mount to verify IPC works.
@@ -23,14 +24,7 @@ pub fn ping() -> &'static str {
     "pong"
 }
 
-/// Live hardware modifier-key state, as reported by `modifier_flags` below.
-#[derive(serde::Serialize)]
-pub struct ModifierFlags {
-    pub shift: bool,
-    pub alt: bool,
-    pub meta: bool,
-    pub ctrl: bool,
-}
+pub use crate::platform::ModifierFlags;
 
 /// Poll the OS for the modifier keys held *right now* (the gesture grammar:
 /// Shift = rebase, Alt = cherry-pick, Shift/Cmd = reset mode).
@@ -50,86 +44,7 @@ pub struct ModifierFlags {
 /// poll: this returns `None` and the frontend stops polling.
 #[tauri::command]
 pub fn modifier_flags() -> Option<ModifierFlags> {
-    #[cfg(target_os = "macos")]
-    {
-        Some(macos_modifiers::current())
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        None
-    }
-}
-
-/// Reads the live hardware modifier state via `CGEventSourceFlagsState`,
-/// which — unlike `NSEvent.modifierFlags` or any event-delivery-based API —
-/// queries the window server directly and stays accurate even when the page
-/// (and even AppKit's own event queue, since a drag session runs its own
-/// runloop mode) is receiving no key events whatsoever. Kept dependency-free:
-/// a raw `extern "C"` binding to the CoreGraphics framework rather than a
-/// crate, since this is the only native call the desktop app needs.
-#[cfg(target_os = "macos")]
-mod macos_modifiers {
-    use super::ModifierFlags;
-
-    #[link(name = "CoreGraphics", kind = "framework")]
-    extern "C" {
-        fn CGEventSourceFlagsState(state_id: i32) -> u64;
-    }
-
-    /// `kCGEventSourceStateHIDSystemState` — the PHYSICAL keyboard state as
-    /// seen by the HID system. Deliberately NOT the combined-session state
-    /// (`kCGEventSourceStateCombinedSessionState` = 0): that one ORs in
-    /// synthetic modifier events posted by ANY process in the login session
-    /// (IMEs, key remappers, automation tools), and a latched synthetic
-    /// Shift once made a real user's plain drag resolve as rebase. The
-    /// gesture grammar wants exactly what the user's fingers are doing, so
-    /// query the hardware state only.
-    const HID_SYSTEM_STATE: i32 = 1;
-    pub(super) const SHIFT_MASK: u64 = 0x0002_0000;
-    pub(super) const CTRL_MASK: u64 = 0x0004_0000;
-    pub(super) const ALT_MASK: u64 = 0x0008_0000;
-    pub(super) const CMD_MASK: u64 = 0x0010_0000;
-
-    pub(super) fn from_flags(flags: u64) -> ModifierFlags {
-        ModifierFlags {
-            shift: flags & SHIFT_MASK != 0,
-            alt: flags & ALT_MASK != 0,
-            meta: flags & CMD_MASK != 0,
-            ctrl: flags & CTRL_MASK != 0,
-        }
-    }
-
-    pub fn current() -> ModifierFlags {
-        // SAFETY: CGEventSourceFlagsState takes a plain integer state id and
-        // returns a plain integer bitmask — no pointers, no aliasing, no
-        // preconditions beyond the CoreGraphics framework being linked (it
-        // always is, transitively, on macOS). Safe to call from any thread.
-        let flags = unsafe { CGEventSourceFlagsState(HID_SYSTEM_STATE) };
-        from_flags(flags)
-    }
-}
-
-#[cfg(all(test, target_os = "macos"))]
-mod macos_modifiers_tests {
-    use super::macos_modifiers::{from_flags, ALT_MASK, CMD_MASK, CTRL_MASK, SHIFT_MASK};
-
-    #[test]
-    fn decodes_the_hardware_modifier_bitmask() {
-        // Querying CGEventSourceFlagsState needs an interactive WindowServer
-        // session and can block a headless test runner. Test the pure decode
-        // here; `current` is intentionally only the thin FFI read above it.
-        let flags = from_flags(SHIFT_MASK | ALT_MASK | CMD_MASK | CTRL_MASK);
-        assert!(flags.shift);
-        assert!(flags.alt);
-        assert!(flags.meta);
-        assert!(flags.ctrl);
-
-        let empty = from_flags(0);
-        assert!(!empty.shift);
-        assert!(!empty.alt);
-        assert!(!empty.meta);
-        assert!(!empty.ctrl);
-    }
+    crate::platform::modifier_flags()
 }
 
 /// Toggle consent-gated crash reporting. Called by the WebView whenever ad/
@@ -1203,10 +1118,16 @@ pub async fn reset(repo_path: String, target: String, mode: String) -> AdgitterR
         .map_err(|e| AdgitterError::Internal(e.to_string()))?
 }
 
-/// Cherry-pick a commit selection onto the current branch, in history order
-/// and keeping its merge/branch shape (input order is ignored).
+/// Cherry-pick a commit selection onto the current branch in history order,
+/// keeping its merge/branch shape (input order is ignored). Runs on the
+/// rebase engine: a conflict PAUSES (`status: "conflict"`, resolved via
+/// `continue_op`/`abort_op`) exactly like `merge`, and uncommitted work is
+/// autostashed and restored.
 #[tauri::command]
-pub async fn cherry_pick(repo_path: String, commits: Vec<String>) -> AdgitterResult<()> {
+pub async fn cherry_pick(
+    repo_path: String,
+    commits: Vec<String>,
+) -> AdgitterResult<git::HistoryOpResult> {
     let path = PathBuf::from(repo_path);
     tauri::async_runtime::spawn_blocking(move || git::cherry_pick(path, commits))
         .await
@@ -1359,6 +1280,18 @@ pub async fn abort_op(repo_path: String) -> AdgitterResult<()> {
         .map_err(|e| AdgitterError::Internal(e.to_string()))?
 }
 
+/// Last-resort escape hatch when `abort_op` cannot succeed: drop only the pause
+/// bookkeeping (pause file + git's `*_HEAD` markers) without touching refs or
+/// the worktree, and WITHOUT popping the autostash. Returns the stash commit
+/// oid (if one is parked) for the user to restore manually.
+#[tauri::command]
+pub async fn discard_pause(repo_path: String) -> AdgitterResult<git::DiscardOutcome> {
+    let path = PathBuf::from(repo_path);
+    tauri::async_runtime::spawn_blocking(move || git::discard_pause(path))
+        .await
+        .map_err(|e| AdgitterError::Internal(e.to_string()))?
+}
+
 /// Whether Undo is on offer, and why not when it is not.
 ///
 /// The rule lives in `git-core` (`undo::classify`), not here and not in the
@@ -1398,7 +1331,7 @@ pub async fn expire_backups(repo_path: String) -> AdgitterResult<usize> {
     tauri::async_runtime::spawn_blocking(move || {
         let removed = git::expire_backups(path.clone(), GHOST_BACKUP_MAX_AGE_MS)?;
         if removed > 0 {
-            let _ = std::process::Command::new("git")
+            let _ = crate::platform::hidden_command("git")
                 .args(["gc", "--prune=now", "--quiet"])
                 .current_dir(&path)
                 .spawn();
@@ -1478,7 +1411,7 @@ fn resolve_api_base(runtime: Option<&str>, baked: Option<&str>) -> String {
 pub struct LicenseStatusDto {
     /// "active" | "grace" | "invalid".
     pub status: String,
-    /// Plan tier ("free" | "basic" | "advance" | "enterprise") when valid.
+    /// Plan tier ("free" | "basic" | "advance" | "team" | "enterprise") when valid.
     pub plan: Option<String>,
     /// Human-readable reason when `status == "invalid"`.
     pub error: Option<String>,
@@ -1526,36 +1459,22 @@ fn plan_str(plan: license::Plan) -> String {
         license::Plan::Free => "free",
         license::Plan::Basic => "basic",
         license::Plan::Advance => "advance",
+        license::Plan::Team => "team",
         license::Plan::Enterprise => "enterprise",
     }
     .to_string()
 }
 
-/// Dev-only entitlement features for a plan, mirroring the server's
-/// `derive_features`. Only the debug `mint_test_license` path
-/// uses this; real licenses get their features from the license server.
+/// Dev-only entitlement features for a plan: the license crate's tier matrix,
+/// the same table the server's `derive_features` ships. Only the debug
+/// `mint_test_license` path uses this; real licenses get their features from
+/// the license server.
 #[cfg(debug_assertions)]
 fn dev_features(plan: license::Plan) -> Vec<String> {
-    let paid = !matches!(plan, license::Plan::Free);
-    let advance_plus = matches!(plan, license::Plan::Advance | license::Plan::Enterprise);
-    use license::Feature;
-    let mut f = Vec::new();
-    if paid {
-        f.push(Feature::NoAd.as_str().to_string());
-    }
-    // Applying custom themes is free on every tier.
-    f.push(Feature::ApplyTheme.as_str().to_string());
-    if paid {
-        f.push(Feature::TicketsPriority.as_str().to_string());
-        f.push(Feature::MultiWindow.as_str().to_string());
-    }
-    if advance_plus {
-        f.push(Feature::LogAnytimeBackground.as_str().to_string());
-        f.push(Feature::LogAnytimeSquash.as_str().to_string());
-        f.push(Feature::TeamSeats.as_str().to_string());
-        f.push(Feature::IssueTracker.as_str().to_string());
-    }
-    f
+    plan.features()
+        .into_iter()
+        .map(|f| f.as_str().to_string())
+        .collect()
 }
 
 /// Parse a plan string into [`license::Plan`] for the dev mint paths.
@@ -1565,6 +1484,7 @@ fn parse_dev_plan(plan: &str) -> AdgitterResult<license::Plan> {
         "free" => license::Plan::Free,
         "basic" => license::Plan::Basic,
         "advance" => license::Plan::Advance,
+        "team" => license::Plan::Team,
         "enterprise" => license::Plan::Enterprise,
         other => return Err(AdgitterError::Internal(format!("unknown plan: {other}"))),
     })
@@ -1607,7 +1527,8 @@ fn build_dev_token(plan: license::Plan, valid_days: i64) -> String {
 #[cfg(debug_assertions)]
 fn dev_seats(plan: license::Plan) -> Option<u32> {
     match plan {
-        license::Plan::Enterprise => Some(5),
+        license::Plan::Team => Some(5),
+        license::Plan::Enterprise => Some(15),
         license::Plan::Free | license::Plan::Basic | license::Plan::Advance => None,
     }
 }
@@ -2608,22 +2529,6 @@ pub async fn issue_license(
 /// to read it and is present on every macOS. Everything else falls back to the
 /// OS name, which is honest rather than wrong — the id, not the name, is what
 /// binds a licence.
-fn device_name() -> String {
-    #[cfg(target_os = "macos")]
-    {
-        if let Ok(out) = std::process::Command::new("/usr/sbin/scutil")
-            .args(["--get", "ComputerName"])
-            .output()
-        {
-            let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !name.is_empty() {
-                return name;
-            }
-        }
-    }
-    std::env::consts::OS.to_string()
-}
-
 /// Parse and verify a successful `/license/issue` response.
 async fn license_from_response(
     app: &AppHandle,
@@ -2742,59 +2647,6 @@ fn hash_machine_id(raw: &str) -> Option<String> {
     Some(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// The value after `"IOPlatformUUID" = ` in `ioreg` output. Pure — unit-tested.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn ioreg_platform_uuid(out: &str) -> Option<&str> {
-    out.lines()
-        .find(|l| l.contains("\"IOPlatformUUID\""))
-        .and_then(|l| l.split('=').nth(1))
-        .map(|v| v.trim().trim_matches('"'))
-}
-
-/// The `MachineGuid` value in `reg query` output. Pure — unit-tested.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn reg_machine_guid(out: &str) -> Option<&str> {
-    out.lines()
-        .find(|l| l.trim_start().starts_with("MachineGuid"))
-        .and_then(|l| l.split_whitespace().last())
-}
-
-/// The OS's own id for this computer: one that a reinstall of the app doesn't
-/// change. `None` when the OS won't say — the trial then rests on the account
-/// and the install alone.
-fn os_machine_id() -> Option<String> {
-    #[cfg(target_os = "macos")]
-    {
-        let out = std::process::Command::new("/usr/sbin/ioreg")
-            .args(["-rd1", "-c", "IOPlatformExpertDevice"])
-            .output()
-            .ok()?;
-        ioreg_platform_uuid(&String::from_utf8_lossy(&out.stdout)).map(str::to_owned)
-    }
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let out = std::process::Command::new("reg")
-            .args([
-                "query",
-                r"HKLM\SOFTWARE\Microsoft\Cryptography",
-                "/v",
-                "MachineGuid",
-            ])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .ok()?;
-        reg_machine_guid(&String::from_utf8_lossy(&out.stdout)).map(str::to_owned)
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        ["/etc/machine-id", "/var/lib/dbus/machine-id"]
-            .iter()
-            .find_map(|p| std::fs::read_to_string(p).ok())
-    }
-}
-
 /// [`os_machine_id`], hashed — what the trial endpoints receive.
 fn machine_hash() -> Option<String> {
     os_machine_id().as_deref().and_then(hash_machine_id)
@@ -2870,6 +2722,24 @@ pub async fn start_trial(app: AppHandle) -> AdgitterResult<LicenseStatusDto> {
     Ok(dto)
 }
 
+/// Validate the optional billing interval of a checkout: `None` ⇒ `"month"`,
+/// otherwise exactly `"month"` or `"year"`.
+fn checkout_interval(interval: Option<&str>) -> AdgitterResult<&'static str> {
+    match interval {
+        None | Some("month") => Ok("month"),
+        Some("year") => Ok("year"),
+        Some(other) => Err(AdgitterError::Internal(format!(
+            "invalid checkout interval: {other}"
+        ))),
+    }
+}
+
+/// The JSON body of `POST /checkout`. `interval` is always sent (the server
+/// ignores it for themes).
+fn checkout_body(license: &str, kind: &str, id: &str, interval: &str) -> serde_json::Value {
+    serde_json::json!({ "license": license, "kind": kind, "id": id, "interval": interval })
+}
+
 /// Create a Polar checkout for the signed-in user (the Polar payment
 /// flow). Authenticates with the persisted license token (the desktop's durable
 /// credential — a fresh Clerk JWT isn't retained after sign-in); the server
@@ -2877,7 +2747,7 @@ pub async fn start_trial(app: AppHandle) -> AdgitterResult<LicenseStatusDto> {
 /// id}` to `<ADGITTER_API_URL>/checkout` and returns the hosted checkout URL for
 /// the caller to open in the browser (the server holds the Polar access token;
 /// the desktop never sees it). `kind` is `"plan"` or `"theme"`; `id` is the tier
-/// / theme id. Network / non-2xx failures map to `AdgitterError::Internal`; never
+/// / theme id; `interval` is `"month"` (default) or `"year"` (plans only). Network / non-2xx failures map to `AdgitterError::Internal`; never
 /// panics.
 ///
 /// No stored license ⇒ `AdgitterError::NotSignedIn` (code `NOT_SIGNED_IN`) — a
@@ -2885,10 +2755,18 @@ pub async fn start_trial(app: AppHandle) -> AdgitterResult<LicenseStatusDto> {
 /// frontend can launch sign-in and automatically resume this same checkout
 /// (lazy sign-in) without matching on message text.
 #[tauri::command]
-pub async fn create_checkout(app: AppHandle, kind: String, id: String) -> AdgitterResult<String> {
+pub async fn create_checkout(
+    app: AppHandle,
+    kind: String,
+    id: String,
+    interval: Option<String>,
+) -> AdgitterResult<String> {
+    // Validate before anything else: a bad interval is a caller bug, not a
+    // reason to look at the licence store or the network.
+    let interval = checkout_interval(interval.as_deref())?;
     let license = stored_token(&app).ok_or(AdgitterError::NotSignedIn)?;
     let url = format!("{}/checkout", api_base().trim_end_matches('/'));
-    let body = serde_json::json!({ "license": license, "kind": kind, "id": id });
+    let body = checkout_body(&license, &kind, &id, interval);
 
     let resp = reqwest::Client::new()
         .post(&url)
@@ -3429,10 +3307,33 @@ mod license_tests {
     }
 
     #[test]
+    fn checkout_interval_defaults_to_month_and_rejects_unknown() {
+        assert_eq!(checkout_interval(None).unwrap(), "month");
+        assert_eq!(checkout_interval(Some("month")).unwrap(), "month");
+        assert_eq!(checkout_interval(Some("year")).unwrap(), "year");
+        for bad in ["", "Year", "weekly", "yearly"] {
+            assert!(
+                checkout_interval(Some(bad)).is_err(),
+                "{bad:?} must be refused"
+            );
+        }
+    }
+
+    #[test]
+    fn checkout_body_carries_interval() {
+        let b = checkout_body("tok", "plan", "basic", "year");
+        assert_eq!(
+            b,
+            serde_json::json!({"license":"tok","kind":"plan","id":"basic","interval":"year"})
+        );
+    }
+
+    #[test]
     fn plan_str_matches_lowercase_serde() {
         assert_eq!(plan_str(license::Plan::Free), "free");
         assert_eq!(plan_str(license::Plan::Basic), "basic");
         assert_eq!(plan_str(license::Plan::Advance), "advance");
+        assert_eq!(plan_str(license::Plan::Team), "team");
         assert_eq!(plan_str(license::Plan::Enterprise), "enterprise");
     }
 
@@ -4141,12 +4042,18 @@ mod license_tests {
             .is_err(),
             "basic must not reach an advance-only feature"
         );
-        assert!(decide_feature(
-            Some(license::Plan::Basic),
-            &status,
-            license::Feature::MultiWindow,
-        )
-        .is_ok());
+        assert!(
+            decide_feature(Some(license::Plan::Basic), &status, license::Feature::NoAd).is_ok()
+        );
+        assert!(
+            decide_feature(
+                Some(license::Plan::Basic),
+                &status,
+                license::Feature::MultiWindow,
+            )
+            .is_err(),
+            "multiple windows start at advance"
+        );
         // `free` is a tier, not an unlock.
         assert!(decide_feature(
             Some(license::Plan::Free),
@@ -4690,12 +4597,17 @@ mod open_path_tests {
     #[test]
     fn rejects_an_absolute_path() {
         let dir = tempfile::TempDir::new().unwrap();
+        let outside = dir.path().join("outside.txt");
+        std::fs::write(&outside, "secret").unwrap();
         let repo = dir.path().join("repo");
         std::fs::create_dir(&repo).unwrap();
 
         // `Path::join` with an absolute path discards the root entirely, so this
-        // would open /etc/hosts if the containment check were missing.
-        let err = resolve_in_repo(&repo, "/etc/hosts").unwrap_err();
+        // would open `outside` if the containment check were missing. The file
+        // is real and the path is absolute on every OS (a fixed path such as
+        // /etc/hosts is neither on Windows, where it fails as "not found"
+        // before the containment check is reached).
+        let err = resolve_in_repo(&repo, outside.to_str().unwrap()).unwrap_err();
 
         assert!(
             err.to_string().contains("outside the repository"),
@@ -4768,7 +4680,12 @@ mod project_config_tests {
     use super::*;
 
     fn init_repo(dir: &Path) -> git2::Repository {
-        git2::Repository::init(dir).unwrap()
+        let repo = git2::Repository::init(dir).unwrap();
+        repo.config()
+            .unwrap()
+            .set_bool("core.autocrlf", false)
+            .unwrap();
+        repo
     }
 
     #[test]
@@ -5364,22 +5281,25 @@ mod trial_tests {
       "IOPlatformUUID" = "1A2B3C4D-0000-1111-2222-333344445555"
     }"#;
         assert_eq!(
-            ioreg_platform_uuid(ioreg),
+            crate::platform::ioreg_platform_uuid(ioreg),
             Some("1A2B3C4D-0000-1111-2222-333344445555")
         );
         let reg = "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography\r\n    MachineGuid    REG_SZ    9f8e7d6c-1111-2222-3333-444455556666\r\n";
         assert_eq!(
-            reg_machine_guid(reg),
+            crate::platform::reg_machine_guid(reg),
             Some("9f8e7d6c-1111-2222-3333-444455556666")
         );
-        assert_eq!(ioreg_platform_uuid("nothing here"), None);
-        assert_eq!(reg_machine_guid("ERROR: not found"), None);
+        assert_eq!(crate::platform::ioreg_platform_uuid("nothing here"), None);
+        assert_eq!(crate::platform::reg_machine_guid("ERROR: not found"), None);
     }
 
     /// The dev host (macOS) really answers, and the same way twice.
     #[test]
     fn this_machine_has_a_stable_machine_hash() {
-        let h = machine_hash().expect("machine id");
+        let Some(h) = machine_hash() else {
+            eprintln!("skipped: this host exposes no machine id (e.g. a bare container)");
+            return;
+        };
         assert_eq!(Some(h), machine_hash());
     }
 

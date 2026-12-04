@@ -140,7 +140,7 @@ function bounded(
  * Resolve `pack.geometry` into the numbers a renderer draws with.
  *
  * A pack that declares no `geometry` resolves to exactly the app defaults, so
- * `default`/`blueprint`/`synthwave` render unchanged.
+ * `default` and the tiled/glow store themes render unchanged.
  *
  * Resolution order matters and is deliberate: the two pitches are resolved
  * FIRST, against floors that depend only on the text/rail columns, and the

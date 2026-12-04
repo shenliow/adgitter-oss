@@ -32,7 +32,7 @@ test.describe("checkout a remote branch", () => {
       repo.remoteOnlyBranch,
     );
 
-    await dialog.getByRole("button", { name: "Create & checkout" }).click();
+    await dialog.getByRole("button", { name: "Create & check out" }).click();
     await expect(dialog).toBeHidden();
 
     // Real git: the local branch exists, HEAD points at it, and its upstream
@@ -74,7 +74,7 @@ test.describe("checkout a remote branch", () => {
 
     const dialog = page.locator('.dialog[role="dialog"]');
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Checkout detached" }).click();
+    await dialog.getByRole("button", { name: "Check out detached" }).click();
     await expect(dialog).toBeHidden();
 
     await expect

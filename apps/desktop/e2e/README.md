@@ -28,7 +28,7 @@ macOS, these tests instead:
    Everything else resolves a benign default mirroring
    `src/test/appHarness.ts`'s jsdom mocks (see `e2e/bridge.ts`'s doc comment
    for the full list and the one deliberate exception: `verify_license`
-   returns an active enterprise entitlement so paid features aren't locked
+   returns an active team entitlement so paid features aren't locked
    behind an upsell in these tests).
 
 This means a passing spec proves real DOM/CSS/gesture behavior wired to real

@@ -12,8 +12,6 @@
 import type { Component } from "svelte";
 import type { Commit, RefList } from "./ipc";
 import type { LogAnytimeSettings } from "./settings";
-import type { GraphThemePack } from "./graphTheme";
-import type { CatalogTheme } from "./themes/catalog";
 import type { SearchIssue } from "./search";
 import type { TutorialAction, TutorialEvent } from "./tutorial/types";
 import type { TokenProvider } from "../components/tutorial/firstUseProviders";
@@ -90,10 +88,6 @@ export interface ProModule {
   restoreIssueBinding(path: string): void;
   /** The trackers the first-use guide explains tokens for. */
   issueTokenProviders(): TokenProvider[];
-  /** The store's graph themes, bundled with the app. */
-  graphThemes: GraphThemePack[];
-  /** The store's CSS themes, bundled with the app. */
-  cssThemes: CatalogTheme[];
 }
 
 const found = import.meta.glob<{ default: ProModule }>("../pro/index.ts", {

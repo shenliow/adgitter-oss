@@ -27,7 +27,7 @@ describe("CrashWindow", () => {
   it("shows a friendly title + body (not a raw stack)", () => {
     const h = render();
     expect(h.querySelector("h2")?.textContent).toBe("Something went wrong");
-    expect(h.textContent).toContain("safe on disk");
+    expect(h.textContent).toContain("not affected");
   });
 
   it("notes the report only when one was sent", () => {

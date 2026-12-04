@@ -1,0 +1,15 @@
+[package]
+name = "theme-pack"
+version = "0.0.1"
+description = "Shared validation for remotely-delivered theme packs (SVG sanitiser, raster rules, pack walker, checksum)"
+publish = false
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+sha2 = "0.10"
+base64 = "0.22"
+quick-xml = "0.39"
+percent-encoding = "2"

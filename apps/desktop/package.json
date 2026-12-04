@@ -16,7 +16,10 @@
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",
     "i18n-lint": "node ../../tools/i18n-lint.mjs",
-    "verify:macos": "node ../../tools/check-macos-signing.mjs"
+    "verify:macos": "node ../../tools/check-macos-signing.mjs",
+    "build:mac": "tauri build --bundles app,dmg",
+    "build:win": "tauri build --bundles nsis,msi",
+    "build:linux": "tauri build --bundles deb,rpm,appimage"
   },
   "dependencies": {
     "@shikijs/core": "^4.3.0",

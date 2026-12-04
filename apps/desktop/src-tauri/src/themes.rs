@@ -34,12 +34,15 @@
 //! A cached **pack never expires** — a theme you paid for must keep working
 //! offline forever. Only the catalog carries a TTL.
 
-use crate::svg_sanitize::{check_value, validate_data_uri, validate_svg, SvgRejection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
+use theme_pack::{
+    check_value, checksum as pack_checksum, sanitize_pack, validate_data_uri,
+    validate_descriptions, SvgRejection, MAX_PACK_BYTES,
+};
 
 /// plugin-store file holding the theme cache. Separate from `license.json` /
 /// `device.json` because it is pure derived data: deleting it costs a re-fetch
@@ -51,15 +54,6 @@ const PACKS_KEY: &str = "packs";
 /// How long a cached catalog is served without re-fetching.
 const CATALOG_TTL_SECS: u64 = 24 * 60 * 60;
 
-/// Ceiling on a downloaded pack, checked before parsing. A theme is a handful
-/// of kilobytes; this only stops a hostile or broken server from making us
-/// allocate without bound.
-const MAX_PACK_BYTES: usize = 512 * 1024;
-
-/// Ceiling on how deeply a pack's JSON may nest. Guards the recursive walk in
-/// [`sanitize_pack`] against a stack-exhausting payload.
-const MAX_PACK_DEPTH: usize = 32;
-
 // ── Wire types (verbatim from the approved contract) ────────────────────────
 
 /// `GET /themes/catalog` — public.
@@ -68,6 +62,13 @@ const MAX_PACK_DEPTH: usize = 32;
 pub struct ThemeCatalog {
     pub version: String,
     pub themes: Vec<CatalogTheme>,
+    /// DEBUG BUILDS ONLY: true when this catalogue was built from the local
+    /// `VITE_DEV_THEMES_DIR` directory (`dev_themes.rs`), telling the frontend
+    /// to treat every theme in it as owned. Always `false` from the network and
+    /// from the cache: `skip_deserializing` means no server (or tampered cache)
+    /// can ever set it, and only the debug-only dev module constructs `true`.
+    #[serde(default, skip_deserializing)]
+    pub dev_owned: bool,
 }
 
 impl ThemeCatalog {
@@ -77,6 +78,7 @@ impl ThemeCatalog {
         Self {
             version: String::new(),
             themes: Vec::new(),
+            dev_owned: false,
         }
     }
 }
@@ -101,6 +103,22 @@ pub struct CatalogTheme {
     /// safely at `/checkout`, which is exactly today's behaviour.
     #[serde(default = "purchasable_default")]
     pub purchasable: bool,
+    /// Localised store description (BCP 47 tag -> plain text), a manifest-level
+    /// field the server forwards verbatim. Absent from an older server or a
+    /// catalogue cached before the field existed, hence `default`. Validated by
+    /// the shared `theme_pack::validate_descriptions` ([`filter_catalog`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub descriptions: BTreeMap<String, String>,
+    /// True iff a pack for this id is in the local cache and its stored
+    /// checksum differs from `checksum` above.
+    ///
+    /// **Derived, never stored**: it is computed from the current pack cache on
+    /// every [`theme_catalog`] call (see [`annotate_updates`]). `skip_deserializing`
+    /// guarantees that neither the wire nor the cached catalogue can smuggle a
+    /// stale value in — a catalogue served from the 24 h cache is annotated
+    /// against today's packs, and the flag flips the moment an update lands.
+    #[serde(default, skip_deserializing)]
+    pub update_available: bool,
 }
 
 fn purchasable_default() -> bool {
@@ -235,145 +253,51 @@ fn pack_source(cached: Option<CachedPack>, id: &str) -> PackSource {
     }
 }
 
-/// `sha256:<hex>` over the canonical rendering of `value`.
-///
-/// The rule is shared verbatim with the license server, because a
-/// checksum only means anything if both ends hash the same bytes: sha256 over
-/// the **`pack` value alone** (not the response envelope), serialised compactly
-/// with no whitespace and with object keys in lexicographic order.
-fn pack_checksum(value: &Value) -> String {
-    use sha2::{Digest, Sha256};
-    let mut hasher = Sha256::new();
-    hasher.update(canonical_json(value).as_bytes());
-    format!("sha256:{:x}", hasher.finalize())
-}
-
-/// Deterministic JSON rendering: object keys sorted, no insignificant
-/// whitespace. Written out rather than relying on `serde_json`'s map ordering,
-/// which flips with the `preserve_order` feature a transitive dependency could
-/// enable at any time.
-fn canonical_json(value: &Value) -> String {
-    match value {
-        Value::Object(map) => {
-            let sorted: BTreeMap<&String, &Value> = map.iter().collect();
-            let body: Vec<String> = sorted
-                .iter()
-                .map(|(k, v)| format!("{}:{}", Value::String((*k).clone()), canonical_json(v)))
-                .collect();
-            format!("{{{}}}", body.join(","))
-        }
-        Value::Array(items) => {
-            let body: Vec<String> = items.iter().map(canonical_json).collect();
-            format!("[{}]", body.join(","))
-        }
-        other => other.to_string(),
+/// Set `update_available` on every entry from the checksums of the packs
+/// currently cached (`id -> stored checksum`). Pure; called on every
+/// [`theme_catalog`] answer, including ones served from the catalogue cache.
+fn annotate_updates(
+    mut catalog: ThemeCatalog,
+    cached_checksums: &std::collections::HashMap<String, String>,
+) -> ThemeCatalog {
+    for t in &mut catalog.themes {
+        t.update_available = cached_checksums
+            .get(&t.id)
+            .is_some_and(|stored| *stored != t.checksum);
     }
+    catalog
 }
 
-// ── Sanitisation of a whole pack ────────────────────────────────────────────
-
-/// Why a downloaded pack was refused. Carries the JSON path so the offending
-/// field can actually be found.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PackRejection {
-    pub path: String,
-    pub reason: SvgRejection,
-}
-
-impl std::fmt::Display for PackRejection {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} at `{}`", self.reason, self.path)
-    }
-}
-
-/// Validate every string a pack carries, **fail closed**.
-///
-/// Three classes of string, three rules:
-///
-/// * `svg` — raw markup that `MetroGraph.svelte` injects with `{@html}`. Runs
-///   through the element/attribute allowlist.
-/// * `url` — a `data:image/svg+xml` asset. Decoded first, then run through the
-///   *same* allowlist, because percent-encoding hides a payload from any
-///   substring check.
-/// * everything else — names, colours, CSS backgrounds, font stacks. Scanned
-///   for the forbidden tokens (`javascript:`, nested `data:`, `url(`,
-///   `<!ENTITY`, …) so a theme cannot smuggle a fetch or a script through a
-///   field that merely looks inert.
-///
-/// Any single failure rejects the whole pack; nothing is stripped.
-pub fn sanitize_pack(pack: &Value) -> Result<(), PackRejection> {
-    walk(pack, "pack", 0)
-}
-
-fn walk(value: &Value, path: &str, depth: usize) -> Result<(), PackRejection> {
-    if depth > MAX_PACK_DEPTH {
-        return Err(PackRejection {
-            path: path.to_string(),
-            reason: SvgRejection::TooLarge("nesting depth"),
-        });
-    }
-    match value {
-        Value::Object(map) => {
-            for (k, v) in map {
-                let child = format!("{path}.{k}");
-                match (k.as_str(), v) {
-                    ("svg", Value::String(s)) => {
-                        validate_svg(s).map_err(|reason| PackRejection {
-                            path: child.clone(),
-                            reason,
-                        })?
-                    }
-                    ("url", Value::String(s)) => {
-                        validate_data_uri(s).map_err(|reason| PackRejection {
-                            path: child.clone(),
-                            reason,
-                        })?
-                    }
-                    _ => walk(v, &child, depth + 1)?,
-                }
-            }
-            Ok(())
-        }
-        Value::Array(items) => {
-            for (i, v) in items.iter().enumerate() {
-                walk(v, &format!("{path}[{i}]"), depth + 1)?;
-            }
-            Ok(())
-        }
-        Value::String(s) => check_value(path, s).map_err(|reason| PackRejection {
-            path: path.to_string(),
-            reason,
-        }),
-        _ => Ok(()),
-    }
-}
-
-/// Drop catalog entries whose preview asset would be unsafe to render.
+/// Drop catalog entries whose preview asset or descriptions would be unsafe to
+/// show.
 ///
 /// Unlike a pack — where one bad field rejects the lot, because a partly
 /// stripped theme misrepresents its author — a catalog is a *list*, and taking
 /// the whole store offline over one malformed row would be a worse outcome than
 /// hiding that row. So a bad entry is dropped and logged, and the rest of the
 /// store still works.
-fn filter_catalog(mut catalog: ThemeCatalog) -> ThemeCatalog {
+pub(crate) fn filter_catalog(mut catalog: ThemeCatalog) -> ThemeCatalog {
     catalog.themes.retain(|t| match preview_is_safe(t) {
         Ok(()) => true,
         Err(reason) => {
-            tracing::warn!(theme = %t.id, %reason, "dropping catalog entry with an unsafe preview");
+            tracing::warn!(theme = %t.id, %reason, "dropping catalog entry that failed validation");
             false
         }
     });
     catalog
 }
 
-fn preview_is_safe(theme: &CatalogTheme) -> Result<(), SvgRejection> {
+/// Everything about a catalogue row the UI will render: preview assets, then
+/// the descriptions (same validator the API runs at load — fail closed here as
+/// well, so a compromised server cannot push text the publisher would refuse).
+fn preview_is_safe(theme: &CatalogTheme) -> Result<(), String> {
     for (i, swatch) in theme.preview.swatches.iter().enumerate() {
-        check_value(&format!("preview.swatches[{i}]"), swatch)?;
+        check_value(&format!("preview.swatches[{i}]"), swatch).map_err(|e| e.to_string())?;
     }
-    match &theme.preview.node_url {
-        Some(url) => validate_data_uri(url),
-        None => Ok(()),
+    if let Some(url) = &theme.preview.node_url {
+        validate_data_uri(url).map_err(|e: SvgRejection| e.to_string())?;
     }
+    validate_descriptions(&theme.descriptions).map_err(|e| e.to_string())
 }
 
 // ── Store access ────────────────────────────────────────────────────────────
@@ -429,6 +353,36 @@ fn write_cached_pack(app: &AppHandle, id: &str, entry: &CachedPack) {
     let _ = store.save();
 }
 
+/// `id -> stored checksum` for every cached pack.
+fn cached_pack_checksums(app: &AppHandle) -> std::collections::HashMap<String, String> {
+    use tauri_plugin_store::StoreExt;
+    let mut out = std::collections::HashMap::new();
+    let Ok(store) = app.store(THEMES_FILE) else {
+        return out;
+    };
+    if let Some(Value::Object(packs)) = store.get(PACKS_KEY) {
+        for (id, entry) in packs {
+            if let Some(c) = entry.get("checksum").and_then(Value::as_str) {
+                out.insert(id, c.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Where a verified pack is written. A trait so the update path's
+/// "failure leaves the cache untouched" guarantee is testable without a Tauri
+/// app; the real implementation is the plugin store.
+trait PackStore {
+    fn put(&self, id: &str, entry: &CachedPack);
+}
+
+impl PackStore for AppHandle {
+    fn put(&self, id: &str, entry: &CachedPack) {
+        write_cached_pack(self, id, entry);
+    }
+}
+
 // ── Errors ──────────────────────────────────────────────────────────────────
 
 /// Why [`theme_pack`] could not produce a pack.
@@ -473,14 +427,14 @@ impl ThemeError {
     }
     /// The pack failed sanitisation, its checksum did not match, or it was
     /// otherwise malformed. Never cached.
-    fn rejected(id: &str, why: impl std::fmt::Display) -> Self {
+    pub(crate) fn rejected(id: &str, why: impl std::fmt::Display) -> Self {
         Self {
             code: "THEME_REJECTED",
             message: format!("theme `{id}` was rejected: {why}"),
         }
     }
     /// Network/transport failure — the recoverable "you're offline" case.
-    fn unavailable(id: &str, why: impl std::fmt::Display) -> Self {
+    pub(crate) fn unavailable(id: &str, why: impl std::fmt::Display) -> Self {
         Self {
             code: "THEME_UNAVAILABLE",
             message: format!("theme `{id}` could not be downloaded: {why}"),
@@ -502,11 +456,23 @@ pub async fn theme_catalog(
     app: AppHandle,
     force_refresh: bool,
 ) -> Result<ThemeCatalog, ThemeError> {
+    // DEBUG BUILDS ONLY, and only with `VITE_DEV_THEMES_DIR` set: the catalogue
+    // is the local directory's. No network, no cache (`dev_themes.rs`).
+    #[cfg(debug_assertions)]
+    if let Some(dir) = crate::dev_themes::dir() {
+        match crate::dev_themes::catalog_from(&dir) {
+            Ok(catalog) => return Ok(catalog),
+            Err(err) => {
+                tracing::warn!(%err, "dev theme directory unreadable; using the normal catalogue")
+            }
+        }
+    }
+
     let cached = read_cached_catalog(&app);
     if let CatalogAction::Serve(payload) =
         catalog_action(cached.as_ref(), force_refresh, now_secs())
     {
-        return Ok(payload);
+        return Ok(annotate_updates(payload, &cached_pack_checksums(&app)));
     }
 
     match fetch_catalog().await {
@@ -519,13 +485,16 @@ pub async fn theme_catalog(
                     payload: fresh.clone(),
                 },
             );
-            Ok(fresh)
+            Ok(annotate_updates(fresh, &cached_pack_checksums(&app)))
         }
         Err(err) => {
             tracing::warn!(%err, "theme catalog fetch failed; falling back to cache");
-            Ok(cached
-                .map(|c| c.payload)
-                .unwrap_or_else(ThemeCatalog::empty))
+            Ok(annotate_updates(
+                cached
+                    .map(|c| c.payload)
+                    .unwrap_or_else(ThemeCatalog::empty),
+                &cached_pack_checksums(&app),
+            ))
         }
     }
 }
@@ -562,6 +531,16 @@ async fn fetch_catalog() -> Result<ThemeCatalog, String> {
 /// vetted markup), stores, and returns.
 #[tauri::command]
 pub async fn theme_pack(app: AppHandle, id: String) -> Result<ThemePackPayload, ThemeError> {
+    // DEBUG BUILDS ONLY (`VITE_DEV_THEMES_DIR`): a theme in the local directory
+    // is read from it — through the same `verify_pack_body` gate — and touches
+    // no cache, token or licence identity (see `dev_themes.rs`).
+    #[cfg(debug_assertions)]
+    if let Some(dir) = crate::dev_themes::dir() {
+        if let Some(result) = crate::dev_themes::pack_from(&dir, &id) {
+            return result;
+        }
+    }
+
     if let PackSource::Cache(payload) = pack_source(read_cached_pack(&app, &id), &id) {
         return Ok(*payload);
     }
@@ -573,7 +552,50 @@ pub async fn theme_pack(app: AppHandle, id: String) -> Result<ThemePackPayload, 
     Ok(payload)
 }
 
+/// Re-download a theme that is already cached — the "Update" action.
+///
+/// Licence-gated exactly like a first download (the cache-first shortcut in
+/// [`theme_pack`] deliberately does not apply), and it goes through the same
+/// [`verify_pack_body`] gate (size → id → checksum → sanitise). Only a pack
+/// that passes everything replaces the cached one; on **any** failure — offline,
+/// signed out, not owned, checksum mismatch, sanitiser rejection — the cached
+/// pack is left byte-for-byte as it was and keeps working.
+#[tauri::command]
+pub async fn theme_pack_update(app: AppHandle, id: String) -> Result<ThemePackPayload, ThemeError> {
+    // DEBUG BUILDS ONLY: re-read from the dev directory; see `theme_pack`.
+    #[cfg(debug_assertions)]
+    if let Some(dir) = crate::dev_themes::dir() {
+        if let Some(result) = crate::dev_themes::pack_from(&dir, &id) {
+            return result;
+        }
+    }
+
+    let body = match crate::commands::stored_token(&app) {
+        None => Err(ThemeError::not_signed_in()),
+        Some(token) => fetch_pack_body(&id, &token).await,
+    };
+    commit_update(&app, &id, now_secs(), body)
+}
+
+/// Verify a freshly fetched body and, only if it passes, replace the cached
+/// pack. The single place the update path writes.
+fn commit_update(
+    store: &impl PackStore,
+    id: &str,
+    now: u64,
+    body: Result<String, ThemeError>,
+) -> Result<ThemePackPayload, ThemeError> {
+    let payload = verify_pack_body(id, &body?)?;
+    store.put(id, &CachedPack::from_payload(&payload, now));
+    Ok(payload)
+}
+
 async fn download_pack(id: &str, token: &str) -> Result<ThemePackPayload, ThemeError> {
+    verify_pack_body(id, &fetch_pack_body(id, token).await?)
+}
+
+/// The network half of a pack download: the raw response body, unverified.
+async fn fetch_pack_body(id: &str, token: &str) -> Result<String, ThemeError> {
     let url = format!(
         "{}/themes/{}/pack",
         crate::commands::api_base().trim_end_matches('/'),
@@ -591,15 +613,20 @@ async fn download_pack(id: &str, token: &str) -> Result<ThemePackPayload, ThemeE
         return Err(status_error(id, status.as_u16()));
     }
 
-    let body = resp
-        .text()
+    resp.text()
         .await
-        .map_err(|e| ThemeError::unavailable(id, e))?;
+        .map_err(|e| ThemeError::unavailable(id, e))
+}
+
+/// Everything that happens to a downloaded pack body before it may be cached:
+/// size cap -> parse -> id match -> checksum -> sanitise. Split out of
+/// [`download_pack`] so the same path is exercised by tests without a network.
+pub(crate) fn verify_pack_body(id: &str, body: &str) -> Result<ThemePackPayload, ThemeError> {
     if body.len() > MAX_PACK_BYTES {
         return Err(ThemeError::rejected(id, "pack exceeds the size limit"));
     }
     let payload: ThemePackPayload =
-        serde_json::from_str(&body).map_err(|e| ThemeError::rejected(id, e))?;
+        serde_json::from_str(body).map_err(|e| ThemeError::rejected(id, e))?;
 
     if payload.id != id {
         return Err(ThemeError::rejected(
@@ -608,8 +635,8 @@ async fn download_pack(id: &str, token: &str) -> Result<ThemePackPayload, ThemeE
         ));
     }
 
-    // Both ends hash the same bytes by agreement (see `pack_checksum`), so a
-    // mismatch here is real: a corrupted transfer or a tampered payload.
+    // Both ends hash the same bytes by agreement (see `theme_pack::checksum`),
+    // so a mismatch here is real: a corrupted transfer or a tampered payload.
     let computed = pack_checksum(&payload.pack);
     if computed != payload.checksum {
         return Err(ThemeError::rejected(
@@ -670,7 +697,10 @@ mod tests {
                 },
                 checksum: "sha256:abc".into(),
                 purchasable: true,
+                descriptions: BTreeMap::new(),
+                update_available: false,
             }],
+            dev_owned: false,
         }
     }
 
@@ -824,9 +854,11 @@ mod tests {
     #[test]
     fn the_canonical_rendering_matches_the_rule_shared_with_the_api() {
         let v = json!({ "z": 1, "a": { "n": [1, 2], "m": "x" }, "b": true, "c": null });
+        use sha2::{Digest, Sha256};
+        let canonical = r#"{"a":{"m":"x","n":[1,2]},"b":true,"c":null,"z":1}"#;
         assert_eq!(
-            canonical_json(&v),
-            r#"{"a":{"m":"x","n":[1,2]},"b":true,"c":null,"z":1}"#
+            pack_checksum(&v),
+            format!("sha256:{:x}", Sha256::digest(canonical.as_bytes()))
         );
         assert!(pack_checksum(&v).starts_with("sha256:"));
         assert_eq!(pack_checksum(&v).len(), "sha256:".len() + 64);
@@ -853,111 +885,241 @@ mod tests {
         assert_eq!(v.as_object().unwrap().len(), 2);
     }
 
-    // ── Pack sanitisation: fail closed on every hostile field ───────────────
+    // ── Post-download pipeline: size -> checksum -> sanitise ────────────────
+
+    fn envelope(id: &str, pack: &Value) -> String {
+        json!({
+            "id": id, "kind": "graph", "name": id,
+            "checksum": pack_checksum(pack), "pack": pack
+        })
+        .to_string()
+    }
+
+    fn b64(bytes: &[u8]) -> String {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    }
+
+    const PNG_SIG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+    fn rejected_by_pipeline(pack: Value) -> ThemeError {
+        verify_pack_body("t", &envelope("t", &pack)).expect_err("must be rejected")
+    }
+
 
     #[test]
-    fn accepts_a_pack_shaped_like_the_built_ins() {
-        let pack = json!({
-            "id": "synthwave",
-            "name": "Synthwave",
-            "lanes": ["#ff00ff", "#00ffff"],
-            "background": "linear-gradient(#000, #222)",
-            "head": {
-                "url": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' \
-                        width='22' height='20'><polygon points='11,1 20,19 2,19' \
-                        fill='%232196f3'/></svg>",
-                "svg": "<polygon points='11,1 20,19 2,19' fill='currentColor'/>",
-                "width": 22,
-                "height": 20
-            },
-            "node": { "normal": { "url": "data:image/svg+xml;utf8,<svg \
-                        xmlns='http://www.w3.org/2000/svg'><circle r='11'/></svg>",
-                      "width": 26, "height": 26 } }
-        });
-        assert_eq!(sanitize_pack(&pack), Ok(()));
+    fn rejects_a_png_media_type_carrying_jpeg_bytes() {
+        let uri = format!("data:image/png;base64,{}", b64(&[0xFF, 0xD8, 0xFF, 0xE0]));
+        let err = rejected_by_pipeline(json!({ "id": "t", "head": { "url": uri } }));
+        assert_eq!(err.code, "THEME_REJECTED");
     }
 
     #[test]
-    fn rejects_the_whole_pack_for_one_hostile_inline_svg() {
-        let pack = json!({
-            "id": "evil",
-            "head": { "svg": "<circle r='1' onload='alert(1)'/>", "width": 1, "height": 1 }
-        });
-        let err = sanitize_pack(&pack).expect_err("must be rejected");
-        assert_eq!(err.path, "pack.head.svg");
-        assert_eq!(err.reason, SvgRejection::Attribute("onload".into()));
-    }
-
-    #[test]
-    fn rejects_the_whole_pack_for_one_hostile_data_uri_asset() {
-        let pack = json!({
-            "id": "evil",
-            "node": { "normal": {
-                "url": "data:image/svg+xml;utf8,%3Cscript%3Ealert(1)%3C/script%3E",
-                "width": 1, "height": 1
-            } }
-        });
-        let err = sanitize_pack(&pack).expect_err("must be rejected");
-        assert_eq!(err.path, "pack.node.normal.url");
-        assert_eq!(err.reason, SvgRejection::Element("script".into()));
-    }
-
-    #[test]
-    fn rejects_a_css_url_fetch_hidden_in_a_background() {
-        let pack = json!({ "id": "evil", "background": "url(https://evil.example/track.png)" });
-        let err = sanitize_pack(&pack).expect_err("must be rejected");
-        assert_eq!(
-            err.reason.to_string(),
-            "attribute `pack.background` contains forbidden `url(`"
-        );
-    }
-
-    #[test]
-    fn rejects_a_hostile_asset_nested_in_a_decor_sprite_array() {
-        let pack = json!({
-            "id": "evil",
-            "decorOver": { "sprites": [
-                { "asset": { "svg": "<circle r='1'/>", "width": 1, "height": 1 }, "x": 0, "y": 0 },
-                { "asset": { "svg": "<foreignObject/>", "width": 1, "height": 1 }, "x": 1, "y": 1 }
-            ] }
-        });
-        let err = sanitize_pack(&pack).expect_err("must be rejected");
-        assert_eq!(err.path, "pack.decorOver.sprites[1].asset.svg");
-        assert_eq!(err.reason, SvgRejection::Element("foreignObject".into()));
-    }
-
-    #[test]
-    fn rejects_a_javascript_scheme_in_an_ordinary_looking_field() {
-        let pack = json!({ "id": "evil", "text": { "fontFamily": "javascript:alert(1)" } });
-        assert!(sanitize_pack(&pack).is_err());
-    }
-
-    #[test]
-    fn rejects_an_entity_declaration_smuggled_into_a_plain_string() {
-        let pack =
-            json!({ "id": "evil", "description": "<!ENTITY xxe SYSTEM 'file:///etc/passwd'>" });
-        assert!(sanitize_pack(&pack).is_err());
-    }
-
-    #[test]
-    fn rejects_a_doctype_in_an_inline_svg() {
-        let pack = json!({
-            "id": "evil",
-            "head": { "svg": "<!DOCTYPE svg><circle r='1'/>", "width": 1, "height": 1 }
-        });
-        assert_eq!(
-            sanitize_pack(&pack).expect_err("must be rejected").reason,
-            SvgRejection::Doctype
-        );
-    }
-
-    #[test]
-    fn rejects_a_pack_nested_beyond_the_depth_ceiling() {
-        let mut v = json!("leaf");
-        for _ in 0..(MAX_PACK_DEPTH + 2) {
-            v = json!({ "n": v });
+    fn rejects_a_png_data_uri_whose_bytes_are_svg_or_html() {
+        for body in [
+            &b"<svg xmlns='http://www.w3.org/2000/svg'/>"[..],
+            &b"<html></html>"[..],
+        ] {
+            let uri = format!("data:image/png;base64,{}", b64(body));
+            let err = rejected_by_pipeline(json!({ "id": "t", "head": { "url": uri } }));
+            assert_eq!(err.code, "THEME_REJECTED");
         }
-        assert!(sanitize_pack(&v).is_err());
+    }
+
+    #[test]
+    fn rejects_an_oversize_raster() {
+        let mut bytes = PNG_SIG.to_vec();
+        bytes.resize(1024 * 1024 + 1, 0);
+        let uri = format!("data:image/png;base64,{}", b64(&bytes));
+        let err = rejected_by_pipeline(json!({ "id": "t", "head": { "url": uri } }));
+        assert_eq!(err.code, "THEME_REJECTED");
+    }
+
+    #[test]
+    fn rejects_a_gif_data_uri() {
+        let uri = format!("data:image/gif;base64,{}", b64(b"GIF89a\x01\x00"));
+        let err = rejected_by_pipeline(json!({ "id": "t", "head": { "url": uri } }));
+        assert_eq!(err.code, "THEME_REJECTED");
+    }
+
+    #[test]
+    fn rejects_a_raster_data_uri_in_an_svg_field_or_a_background_string() {
+        let uri = format!("data:image/png;base64,{}", b64(&PNG_SIG));
+        let in_svg = rejected_by_pipeline(json!({ "id": "t", "head": { "svg": uri.clone() } }));
+        assert_eq!(in_svg.code, "THEME_REJECTED");
+        let bare_bg = rejected_by_pipeline(json!({ "id": "t", "background": uri.clone() }));
+        assert_eq!(bare_bg.code, "THEME_REJECTED");
+        let other = rejected_by_pipeline(json!({ "id": "t", "description": uri }));
+        assert_eq!(other.code, "THEME_REJECTED");
+    }
+
+    #[test]
+    fn rejects_a_pack_of_two_mib_plus_one_byte_and_accepts_exactly_two_mib() {
+        let id = "t";
+        let pack = json!({ "id": id });
+        let base = envelope(id, &pack);
+        // Pad the envelope with insignificant whitespace to hit exact sizes.
+        let pad = |n: usize| format!("{base}{}", " ".repeat(n - base.len()));
+        let at_cap = pad(MAX_PACK_BYTES);
+        assert_eq!(at_cap.len(), MAX_PACK_BYTES);
+        assert!(verify_pack_body(id, &at_cap).is_ok());
+        let over = pad(MAX_PACK_BYTES + 1);
+        let err = verify_pack_body(id, &over).expect_err("2 MiB + 1 must be rejected");
+        assert!(err.message.contains("size limit"), "{}", err.message);
+    }
+
+    #[test]
+    fn a_tampered_pack_fails_the_checksum_before_sanitising() {
+        let pack = json!({ "id": "t", "name": "x" });
+        let mut v: Value = serde_json::from_str(&envelope("t", &pack)).unwrap();
+        v["pack"]["name"] = json!("y");
+        let err = verify_pack_body("t", &v.to_string()).expect_err("mismatch");
+        assert!(err.message.contains("checksum mismatch"));
+    }
+
+    #[test]
+    fn a_raster_node_url_is_accepted_in_a_catalog_preview_and_a_bad_one_dropped() {
+        let mut c = catalog("v1");
+        c.themes[0].preview.node_url = Some(format!("data:image/png;base64,{}", b64(&PNG_SIG)));
+        assert_eq!(filter_catalog(c.clone()).themes.len(), 1);
+        c.themes[0].preview.node_url =
+            Some(format!("data:image/png;base64,{}", b64(b"<svg onload=x/>")));
+        assert!(filter_catalog(c).themes.is_empty());
+    }
+
+    // ── updateAvailable (derived on every call) ─────────────────────────────
+
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    fn checksums(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn update_available_is_false_when_the_pack_is_not_cached() {
+        let c = annotate_updates(catalog("v1"), &checksums(&[]));
+        assert!(!c.themes[0].update_available);
+    }
+
+    #[test]
+    fn update_available_is_false_when_the_checksum_is_unchanged() {
+        let c = annotate_updates(catalog("v1"), &checksums(&[("aurora", "sha256:abc")]));
+        assert!(!c.themes[0].update_available);
+    }
+
+    #[test]
+    fn update_available_is_true_only_when_a_cached_checksum_differs() {
+        let mut cat = catalog("v1");
+        cat.themes.push(CatalogTheme {
+            id: "other".into(),
+            ..cat.themes[0].clone()
+        });
+        let c = annotate_updates(cat, &checksums(&[("aurora", "sha256:old")]));
+        assert!(c.themes[0].update_available);
+        // `other` has no cached pack, so nothing to update.
+        assert!(!c.themes[1].update_available);
+    }
+
+    #[test]
+    fn update_available_flips_to_false_after_an_update_without_a_refetch() {
+        // The same (cached) catalogue, re-annotated against the new cache.
+        let cat = catalog("v1");
+        let before = annotate_updates(cat.clone(), &checksums(&[("aurora", "sha256:old")]));
+        assert!(before.themes[0].update_available);
+        let after = annotate_updates(cat, &checksums(&[("aurora", "sha256:abc")]));
+        assert!(!after.themes[0].update_available);
+    }
+
+    #[test]
+    fn update_available_is_never_read_from_the_wire_or_the_cache() {
+        let row: CatalogTheme = serde_json::from_value(json!({
+            "id": "aurora", "kind": "app", "name": "Aurora", "priceUsd": 0.99,
+            "preview": { "swatches": ["#0b1020"] }, "checksum": "sha256:abc",
+            "updateAvailable": true
+        }))
+        .unwrap();
+        assert!(!row.update_available);
+        // …but it is part of what the IPC emits.
+        assert_eq!(
+            serde_json::to_value(&row).unwrap()["updateAvailable"],
+            json!(false)
+        );
+    }
+
+    // ── theme_pack_update: only a verified pack replaces the cache ──────────
+
+    #[derive(Default)]
+    struct MemStore {
+        puts: RefCell<Vec<(String, CachedPack)>>,
+    }
+    impl PackStore for MemStore {
+        fn put(&self, id: &str, entry: &CachedPack) {
+            self.puts.borrow_mut().push((id.to_string(), entry.clone()));
+        }
+    }
+
+    #[test]
+    fn a_verified_update_replaces_the_cached_pack() {
+        let store = MemStore::default();
+        let pack = json!({ "id": "t", "name": "v2" });
+        let payload =
+            commit_update(&store, "t", 42, Ok(envelope("t", &pack))).expect("update succeeds");
+        assert_eq!(payload.pack, pack);
+        assert_eq!(payload.checksum, pack_checksum(&pack));
+        let puts = store.puts.borrow();
+        assert_eq!(puts.len(), 1);
+        assert_eq!(puts[0].0, "t");
+        assert_eq!(puts[0].1.checksum, pack_checksum(&pack));
+        assert_eq!(puts[0].1.fetched_at, 42);
+        assert_eq!(puts[0].1.pack, pack);
+    }
+
+    fn assert_untouched(store: &MemStore, err: ThemeError, code: &str) {
+        assert_eq!(err.code, code);
+        assert!(store.puts.borrow().is_empty(), "cache must not be written");
+    }
+
+    #[test]
+    fn a_failed_update_never_touches_the_cache() {
+        // Offline / signed out / not owned / unknown id: the fetch itself failed.
+        for (err, code) in [
+            (ThemeError::unavailable("t", "offline"), "THEME_UNAVAILABLE"),
+            (ThemeError::not_signed_in(), "NOT_SIGNED_IN"),
+            (status_error("t", 403), "THEME_NOT_OWNED"),
+            (status_error("t", 404), "THEME_NOT_FOUND"),
+        ] {
+            let store = MemStore::default();
+            let got = commit_update(&store, "t", 1, Err(err)).expect_err("must fail");
+            assert_untouched(&store, got, code);
+        }
+
+        // Checksum mismatch.
+        let store = MemStore::default();
+        let mut v: Value = serde_json::from_str(&envelope("t", &json!({ "id": "t" }))).unwrap();
+        v["pack"]["name"] = json!("tampered");
+        let got = commit_update(&store, "t", 1, Ok(v.to_string())).expect_err("mismatch");
+        assert!(got.message.contains("checksum mismatch"));
+        assert_untouched(&store, got, "THEME_REJECTED");
+
+        // Sanitiser rejection (valid checksum, hostile SVG).
+        let store = MemStore::default();
+        let evil = json!({ "id": "t", "head": { "svg": "<svg onload='x()'/>" } });
+        let got = commit_update(&store, "t", 1, Ok(envelope("t", &evil))).expect_err("sanitiser");
+        assert_untouched(&store, got, "THEME_REJECTED");
+
+        // Wrong id and oversize.
+        let store = MemStore::default();
+        let got = commit_update(&store, "t", 1, Ok(envelope("x", &json!({ "id": "x" }))))
+            .expect_err("id");
+        assert_untouched(&store, got, "THEME_REJECTED");
+        let store = MemStore::default();
+        let got =
+            commit_update(&store, "t", 1, Ok(" ".repeat(MAX_PACK_BYTES + 1))).expect_err("size");
+        assert_untouched(&store, got, "THEME_REJECTED");
     }
 
     // ── Catalog previews ────────────────────────────────────────────────────
@@ -978,6 +1140,8 @@ mod tests {
             },
             checksum: "sha256:def".into(),
             purchasable: true,
+            descriptions: BTreeMap::new(),
+            update_available: false,
         });
 
         let filtered = filter_catalog(c);
@@ -1001,6 +1165,142 @@ mod tests {
                 .into(),
         );
         assert_eq!(filter_catalog(c).themes.len(), 1);
+    }
+
+    // ── Localised descriptions ──────────────────────────────────────────────
+
+    fn descs(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+            .collect()
+    }
+
+    /// A catalogue from before `descriptions` existed (older server, or the
+    /// 24 h cache written by an older build) must still decode, as "none".
+    #[test]
+    fn a_catalogue_without_descriptions_still_decodes() {
+        let wire = r##"{ "version": "v", "themes": [{
+            "id": "a", "kind": "app", "name": "A", "priceUsd": 1.0,
+            "preview": { "swatches": ["#000", "#111", "#222"] },
+            "checksum": "sha256:abc" }] }"##;
+        let parsed: ThemeCatalog = serde_json::from_str(wire).unwrap();
+        assert!(parsed.themes[0].descriptions.is_empty());
+        // …and an empty map is not echoed back to the frontend as `{}`.
+        let back = serde_json::to_value(&parsed.themes[0]).unwrap();
+        assert!(back.get("descriptions").is_none());
+    }
+
+    #[test]
+    fn descriptions_decode_and_round_trip_to_the_frontend() {
+        let wire = r##"{ "version": "v", "themes": [{
+            "id": "a", "kind": "app", "name": "A", "priceUsd": 1.0,
+            "preview": { "swatches": ["#000", "#111", "#222"] },
+            "checksum": "sha256:abc",
+            "descriptions": { "en": "Calm.", "zh-Hant": "沉靜。" } }] }"##;
+        let parsed: ThemeCatalog = serde_json::from_str(wire).unwrap();
+        let back = serde_json::to_value(&parsed.themes[0]).unwrap();
+        assert_eq!(back["descriptions"]["zh-Hant"], json!("沉靜。"));
+        assert_eq!(filter_catalog(parsed).themes.len(), 1);
+    }
+
+    #[test]
+    fn drops_only_the_entry_whose_descriptions_fail_validation() {
+        let hostile = [
+            descs(&[("xx", "unknown locale")]),
+            descs(&[("en", "")]),
+            descs(&[("en", &"x".repeat(601))]),
+            descs(&[("en", "bell\u{7}")]),
+            descs(&[("en", "url(https://evil.example/x)")]),
+        ];
+        for bad in hostile {
+            let mut c = catalog("v1");
+            c.themes.push(CatalogTheme {
+                id: "bad".into(),
+                descriptions: bad.clone(),
+                ..c.themes[0].clone()
+            });
+            let ids: Vec<String> = filter_catalog(c).themes.into_iter().map(|t| t.id).collect();
+            assert_eq!(ids, ["aurora"], "{bad:?}");
+        }
+    }
+
+    /// `devOwned` is derived locally and never read from the wire: a server
+    /// (or a tampered cache) cannot make the UI treat the whole store as owned.
+    #[test]
+    fn dev_owned_can_never_arrive_over_the_wire() {
+        let wire = r#"{ "version": "v", "themes": [], "devOwned": true }"#;
+        let parsed: ThemeCatalog = serde_json::from_str(wire).unwrap();
+        assert!(!parsed.dev_owned);
+    }
+
+    // ── The dev directory can never reach a release build ──────────────────
+
+    /// `VITE_DEV_THEMES_DIR` serves paid themes without a licence, so it gets the
+    /// same layered defence as `VITE_DEV_PLAN` (see
+    /// `commands::the_runtime_dev_switch_is_guarded_out_of_release_builds`):
+    ///
+    ///   - `mod dev_themes` is `#[cfg(debug_assertions)]` and fails the build
+    ///     (`compile_error!`) if that guard is removed;
+    ///   - every entry into it from this file is `#[cfg(debug_assertions)]`, with
+    ///     no `#[cfg(not(debug_assertions))]` fallback arm — drop a guard and the
+    ///     release build cannot resolve `crate::dev_themes`;
+    ///   - `build.rs` bakes nothing under `PROFILE=release`.
+    ///
+    /// Absence cannot be asserted from inside the binary that lacks it, so this
+    /// requires each guard to be physically present — exactly the edits that
+    /// would re-open the hole. It runs in both profiles.
+    #[test]
+    fn the_dev_theme_directory_is_guarded_out_of_release_builds() {
+        let lib_rs = include_str!("lib.rs");
+        assert!(
+            lib_rs.contains("#[cfg(debug_assertions)]\nmod dev_themes;"),
+            "mod dev_themes must stay #[cfg(debug_assertions)]"
+        );
+        assert!(
+            lib_rs.contains("#[cfg(debug_assertions)]\n    dev_themes::log_status();"),
+            "the startup warning call must be #[cfg(debug_assertions)] too"
+        );
+
+        // Production half of this file only: the test module below names the
+        // entry point in its own needles.
+        let src = include_str!("themes.rs");
+        let production = src.split("#[cfg(test)]\nmod tests").next().unwrap();
+        let lines: Vec<&str> = production.lines().collect();
+        let entries: Vec<usize> = (0..lines.len())
+            .filter(|&i| lines[i].contains("crate::dev_themes::dir()"))
+            .collect();
+        assert_eq!(
+            entries.len(),
+            3,
+            "theme_catalog, theme_pack and theme_pack_update are the only entries"
+        );
+        for i in entries {
+            assert_eq!(
+                lines[i - 1].trim(),
+                "#[cfg(debug_assertions)]",
+                "line {}: every dev_themes entry must be guarded",
+                i + 1
+            );
+        }
+        assert!(
+            !production.contains("not(debug_assertions)"),
+            "no release-side fallback arm: dev_themes must be ABSENT in release"
+        );
+
+        let build_rs = include_str!("../build.rs");
+        let bake = build_rs
+            .split("fn bake_dev_themes_dir()")
+            .nth(1)
+            .expect("build.rs bakes the dev themes dir");
+        let release_skip = bake
+            .find("== Ok(\"release\")")
+            .expect("build.rs must skip baking under PROFILE=release");
+        let first_bake = bake.find("cargo:rustc-env").expect("it does bake in debug");
+        assert!(
+            release_skip < first_bake,
+            "the PROFILE=release early return must come before anything is baked"
+        );
     }
 
     // ── Wire shape ──────────────────────────────────────────────────────────

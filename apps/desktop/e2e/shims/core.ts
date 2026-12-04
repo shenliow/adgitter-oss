@@ -10,6 +10,8 @@
  * WebDriver (tauri-driver does not support macOS/WKWebView).
  */
 
+const E2E_ERROR_PREFIX = "E2E_IPC_ERROR:";
+
 declare global {
   interface Window {
     __E2E_INVOKE__?: (
@@ -29,5 +31,14 @@ export async function invoke<T>(
       `__E2E_INVOKE__ is not installed — did the test call installBridge(page, ...) before page.goto('/')?`,
     );
   }
-  return (await fn(cmd, args ?? {})) as T;
+  try {
+    return (await fn(cmd, args ?? {})) as T;
+  } catch (err) {
+    // A rejection crosses `page.exposeFunction` as a bare Error; the bridge
+    // smuggles a typed IPC error (`{ code, message }`) through its message.
+    const msg = err instanceof Error ? err.message : "";
+    const at = msg.indexOf(E2E_ERROR_PREFIX);
+    if (at >= 0) throw JSON.parse(msg.slice(at + E2E_ERROR_PREFIX.length));
+    throw err;
+  }
 }

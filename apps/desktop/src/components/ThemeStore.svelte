@@ -20,6 +20,13 @@
   completed purchase unlocks without a restart. Mock mode grants instantly
   instead, with no network call at all.
 
+  An owned theme whose catalogue checksum differs from the pack cached on this
+  machine (`updateAvailable`, derived in Rust) shows an Update action next to
+  its Apply. Updates are manual: nothing is re-downloaded until the user clicks.
+  The new pack replaces the registered one; the engines' registries are
+  reactive, so if that theme is the applied one it re-renders live. A failed
+  update leaves the cached/registered pack alone and says why inline.
+
   Polar product ids are per-deployment env vars, so the catalog reports a
   `purchasable` flag per theme; a theme this deployment cannot charge for shows
   a disabled Buy with the reason, instead of a button that fails after the user
@@ -28,7 +35,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { PersonalizeSettings } from '../lib/settings';
-  import { resolveThemePack } from '../lib/theme';
+  import { applyTheme } from '../lib/theme';
   import { checkoutNotice } from '../lib/checkoutFlow';
   import { t } from '../lib/i18n/index.svelte';
   import type { MessageKey } from '../lib/i18n/messages';
@@ -43,6 +50,7 @@
     loadCatalog,
     storeListings,
     ensureThemePack,
+    updateThemePack,
     ThemeLoadError,
     type StoreListing,
   } from '../lib/themes/remote.svelte';
@@ -61,6 +69,8 @@
   // The theme whose pack is being fetched, so Apply can't be double-clicked
   // while a download is in flight.
   let applying = $state<string | null>(null);
+  // The theme whose update is in flight (disables its Update button).
+  let updating = $state<string | null>(null);
   let notice = $state<{ id: string; key: MessageKey } | null>(null);
 
   // The catalog is remote: fetch once on open so a theme added
@@ -76,20 +86,12 @@
   const listings = $derived(storeListings());
 
   /**
-   * Inline CSS-var string for a preview pane.
-   *
-   * A built-in resolves to its real pack, so the preview is exactly what
-   * `applyTheme` will set. A remote theme deliberately only exposes swatches
-   * until it is bought — the full pack is behind the license — so its preview
-   * is built from those instead. Selling from a subset is the accepted cost of
-   * gating the pack.
+   * Inline CSS-var string for a preview pane, built from the catalogue's
+   * swatches. The full pack stays behind the licence until the theme is
+   * applied, so the store sells from this subset — the accepted cost of gating
+   * the pack (see `asset-delivery.md`).
    */
   function previewStyle(item: StoreListing): string {
-    if (item.builtIn) {
-      return Object.entries(resolveThemePack(item.id).vars)
-        .map(([k, v]) => `--${k}: ${v}`)
-        .join('; ');
-    }
     const [bg, workspace, ring, fg, panel] = item.swatches;
     return [
       bg && `--topbar-bg: ${bg}`,
@@ -123,6 +125,30 @@
           : { id: item.id, key: 'themeStore.error.offline' };
     } finally {
       applying = null;
+    }
+  }
+
+  /**
+   * Update an owned theme to the catalogue's current version. Manual only.
+   * The registered pack is swapped only once Rust has verified the download
+   * (and replaced its cache); any failure leaves the current pack in place.
+   * If this theme is the applied one it re-renders live — the registries are
+   * reactive, and the explicit `applyTheme` keeps the document root in step
+   * even where nothing else is watching (the Settings draft preview).
+   */
+  async function update(item: StoreListing) {
+    notice = null;
+    updating = item.id;
+    try {
+      await updateThemePack(item.id);
+      if (item.kind === 'app' && value.theme === item.id) applyTheme(value);
+    } catch (err) {
+      notice =
+        err instanceof ThemeLoadError
+          ? { id: item.id, key: err.messageKey }
+          : { id: item.id, key: 'themeStore.error.offline' };
+    } finally {
+      updating = null;
     }
   }
 
@@ -208,21 +234,40 @@
         <div class="meta">
           <span class="name">{th.name}</span>
           <span class="price">${th.priceUsd.toFixed(2)}</span>
+          {#if owned && th.updateAvailable}
+            <span class="hint update-badge" data-update-badge={th.id}
+              >{t('themeStore.updateAvailable')}</span
+            >
+          {/if}
         </div>
         {#if owned}
-          <button
-            class="btn apply"
-            onclick={() => apply(th)}
-            disabled={applied || applying !== null}
-          >
-            {#if applying === th.id}
-              {t('themeStore.downloading')}
-            {:else if applied}
-              {t('themeStore.applied')}
-            {:else}
-              {t('themeStore.apply')}
+          <span class="actions">
+            {#if th.updateAvailable}
+              <button
+                class="btn update"
+                data-update={th.id}
+                onclick={() => update(th)}
+                disabled={updating !== null || applying !== null}
+              >
+                {updating === th.id
+                  ? t('themeStore.updating')
+                  : t('themeStore.update')}
+              </button>
             {/if}
-          </button>
+            <button
+              class="btn apply"
+              onclick={() => apply(th)}
+              disabled={applied || applying !== null || updating !== null}
+            >
+              {#if applying === th.id}
+                {t('themeStore.downloading')}
+              {:else if applied}
+                {t('themeStore.applied')}
+              {:else}
+                {t('themeStore.apply')}
+              {/if}
+            </button>
+          </span>
         {:else if canBuy(th)}
           <button
             class="btn buy"
@@ -350,6 +395,10 @@
   .unavailable {
     grid-column: 1 / -1;
   }
+  .actions {
+    display: flex;
+    gap: 6px;
+  }
   .btn {
     border: 0;
     background: var(--select-ring);
@@ -360,7 +409,8 @@
     cursor: pointer;
   }
   .btn.refresh,
-  .btn.apply {
+  .btn.apply,
+  .btn.update {
     background: var(--row-hover);
     color: var(--fg);
   }

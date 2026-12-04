@@ -133,7 +133,7 @@ describe("StatusBar unreadable-config warning", () => {
     const warning = h.querySelector("[data-config-unreadable]");
     expect(warning).not.toBeNull();
     expect(warning?.getAttribute("role")).toBe("alert");
-    expect(warning?.textContent).toContain("Repo settings unreadable");
+    expect(warning?.textContent).toContain("Can't read repository settings");
     expect(warning?.getAttribute("title")).toContain(BACKUP);
   });
 
@@ -150,7 +150,7 @@ describe("StatusBar unreadable-config warning", () => {
     const h = render({ branch: "main" });
     const warning = h.querySelector("[data-config-unreadable]");
     expect(warning).not.toBeNull();
-    expect(warning?.getAttribute("title")).toContain("NOT being saved");
+    expect(warning?.getAttribute("title")).toContain("won't be saved");
   });
 });
 

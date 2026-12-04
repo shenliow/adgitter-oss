@@ -11,6 +11,7 @@
 
 // Type-only: keeps this module free of the i18n runtime (see `KeyAction.labelKey`).
 import type { MessageKey } from "./i18n/messages";
+import { detectPlatform, isMac, type Platform } from "./platform";
 
 export interface KeyAction {
   /**
@@ -79,11 +80,69 @@ export function comboFromEvent(e: {
 }): string {
   if (MODIFIER_KEYS.has(e.key)) return "";
   const parts: string[] = [];
-  if (e.metaKey || e.ctrlKey) parts.push("Mod");
+  // Mod = ⌘ on macOS, Ctrl elsewhere. The other key is NOT Mod: Ctrl on macOS
+  // and Win/Super on Windows/Linux are distinct (unbound) modifiers.
+  const modDown = isMac() ? e.metaKey : e.ctrlKey;
+  const otherDown = isMac() ? e.ctrlKey : e.metaKey;
+  if (modDown) parts.push("Mod");
+  if (otherDown) parts.push(isMac() ? "Ctrl" : "Meta");
   if (e.altKey) parts.push("Alt");
   if (e.shiftKey) parts.push("Shift");
   parts.push(normalizeKey(e.key));
   return parts.join("+");
+}
+
+/** True when the platform's Mod key (⌘ on macOS, Ctrl elsewhere) is down. */
+export function isModKey(e: { metaKey: boolean; ctrlKey: boolean }): boolean {
+  return isMac() ? e.metaKey : e.ctrlKey;
+}
+
+/** Label for the platform's Mod key, for prose: "⌘" or "Ctrl". */
+export function modLabel(platform: Platform = detectPlatform()): string {
+  return platform === "macos" ? "⌘" : "Ctrl";
+}
+
+const MAC_ORDER = ["Ctrl", "Alt", "Shift", "Mod"]; // Apple order ⌃⌥⇧⌘
+const MAC_SYMBOL: Record<string, string> = {
+  Ctrl: "⌃",
+  Alt: "⌥",
+  Shift: "⇧",
+  Mod: "⌘",
+  Meta: "⌘",
+};
+const MAC_KEY: Record<string, string> = {
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  Enter: "↩",
+  Escape: "⎋",
+  Backspace: "⌫",
+  Delete: "⌦",
+  Tab: "⇥",
+};
+
+/**
+ * Display form of a stored combo (`Mod+Shift+P`) for the platform: macOS
+ * `⇧⌘P`, Windows/Linux `Ctrl+Shift+P`. Display only; storage stays `Mod+…`.
+ */
+export function formatCombo(
+  combo: string,
+  platform: Platform = detectPlatform(),
+): string {
+  if (!combo) return "";
+  // A literal "+" key ends the combo as "Mod++": split on separators that
+  // precede another token only.
+  const parts = combo.split(/\+(?=.)/);
+  const key = parts.pop() as string;
+  if (platform === "macos") {
+    const mods = parts
+      .sort((a, b) => MAC_ORDER.indexOf(a) - MAC_ORDER.indexOf(b))
+      .map((m) => MAC_SYMBOL[m] ?? m);
+    return mods.join("") + (MAC_KEY[key] ?? key);
+  }
+  const mods = parts.map((m) => (m === "Mod" ? "Ctrl" : m));
+  return [...mods, key].join("+");
 }
 
 function normalizeKey(key: string): string {

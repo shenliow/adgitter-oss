@@ -15,7 +15,7 @@
 
 import type { MessageKey } from "./i18n/messages";
 
-import { pro } from "./pro";
+import { SvelteMap } from "svelte/reactivity";
 
 /** A drawable asset: an image URL (tiny inline `data:image/svg+xml` URIs for
  *  built-ins) + its intrinsic size, so the renderer can position/size it
@@ -239,7 +239,7 @@ export interface GraphThemePack {
     /** Width, in px, of the branch TRACK stroked over the tiles above — the
      *  lane-coloured line that says which branch a run of road belongs to.
      *  Omit (or 0) for tiles alone, which is right for a theme whose art
-     *  already carries its own line (blueprint).
+     *  already carries its own line (tiled-art themes).
      *
      *  This is how a tiled theme keeps branch identity: the tiles themselves
      *  are lane-agnostic road art, and the track is drawn on top of them as an
@@ -299,16 +299,12 @@ const MIDNIGHT_GRAPH_THEME: GraphThemePack = {
 };
 
 /**
- * Every graph theme this build ships: the free ones, plus the store's own when
- * the build has them (`lib/pro.ts`). A function rather than a constant so the
- * paid themes are read only once every module has loaded.
+ * Every graph theme bundled with the app: the free built-ins only. Paid themes
+ * are never bundled — they arrive through the catalogue and `theme_pack`
+ * (see {@link registerRemoteGraphThemePack}).
  */
 export function graphThemes(): GraphThemePack[] {
-  return [
-    DEFAULT_GRAPH_THEME,
-    MIDNIGHT_GRAPH_THEME,
-    ...(pro?.graphThemes ?? []),
-  ];
+  return [DEFAULT_GRAPH_THEME, MIDNIGHT_GRAPH_THEME];
 }
 
 /**
@@ -321,10 +317,11 @@ export function graphThemes(): GraphThemePack[] {
  * is precisely what makes MetroGraph's `{@html asset.svg}` injection safe for
  * content that did not ship inside the binary.
  */
-const remoteGraphPacks = new Map<string, GraphThemePack>();
+const remoteGraphPacks = new SvelteMap<string, GraphThemePack>();
 
 /** Make a downloaded/cached graph pack resolvable by {@link resolveGraphThemePack}. */
 export function registerRemoteGraphThemePack(pack: GraphThemePack): void {
+  // Reactive map: replacing a pack (an update) re-renders whatever resolved it.
   remoteGraphPacks.set(pack.id, pack);
 }
 
@@ -592,4 +589,39 @@ export function edgeSegments(g: EdgeGeometry): EdgeSegment[] {
     },
     { kind: "vertical", x: x2, y1: y1 + r, y2 },
   ];
+}
+
+/**
+ * The text to show as a graph theme's description, in order:
+ *
+ * 1. the pack's own `descriptionKey` (built-ins, translated from the catalogue);
+ * 2. the store listing's `descriptions[<current locale>]` — localised text that
+ *    travels with the theme's manifest (`descriptions` in the theme catalogue);
+ * 3. `descriptions["en"]`;
+ * 4. the pack's raw `description`;
+ * 5. nothing.
+ *
+ * The desktop holds no paid-theme text: everything in steps 2–4 arrives over the
+ * network, validated in Rust (`theme_pack::validate_descriptions`). The result
+ * is plain text and MUST be rendered by interpolation, never `{@html}`. Locale
+ * tags are only ever own-property lookup keys (`Object.hasOwn`), so a tag like
+ * `constructor` cannot reach the prototype.
+ *
+ * @param store the catalogue row's descriptions and the active locale tag
+ *   (a BCP 47 tag; the app's `Locale` values already are).
+ */
+export function graphThemeDescription(
+  pack: Pick<GraphThemePack, "descriptionKey" | "description">,
+  translate: (key: MessageKey) => string,
+  store?: { descriptions?: Readonly<Record<string, string>>; locale: string },
+): string | undefined {
+  if (pack.descriptionKey) return translate(pack.descriptionKey);
+  const d = store?.descriptions;
+  if (d) {
+    for (const tag of [store.locale, "en"]) {
+      if (Object.hasOwn(d, tag) && typeof d[tag] === "string" && d[tag])
+        return d[tag];
+    }
+  }
+  return pack.description || undefined;
 }

@@ -168,6 +168,26 @@ pub enum AdgitterError {
         tracking: String,
         requested: String,
     },
+
+    /// Another operation is stopped (a paused merge/rebase/cherry-pick managed
+    /// by the app, or one started outside it) and has to be continued or
+    /// aborted before this one may run. Its own code so the UI can open the
+    /// resolve banner instead of showing a generic failure. `op` is the
+    /// stopped operation's label (`"merge"`, `"rebase"`, `"cherry-pick"`, ...).
+    #[error(
+        "a {op} is waiting for conflict resolution — continue or abort it before starting \
+         another operation"
+    )]
+    OperationInProgress { op: String },
+
+    /// Untracked files in the working tree sit at paths an incoming commit
+    /// would write. Proceeding would silently overwrite them, so the op is
+    /// refused up-front, before anything is touched.
+    #[error(
+        "untracked file(s) would be overwritten: {} — move or remove them and retry",
+        .paths.join(", ")
+    )]
+    UntrackedWouldBeOverwritten { paths: Vec<String> },
 }
 
 impl AdgitterError {
@@ -190,6 +210,8 @@ impl AdgitterError {
             Self::Conflict { .. } => "CONFLICT",
             Self::MergeCommitInRange { .. } => "MERGE_COMMIT_IN_RANGE",
             Self::RemoteUpstreamMismatch { .. } => "REMOTE_UPSTREAM_MISMATCH",
+            Self::OperationInProgress { .. } => "OPERATION_IN_PROGRESS",
+            Self::UntrackedWouldBeOverwritten { .. } => "UNTRACKED_WOULD_BE_OVERWRITTEN",
         }
     }
 
@@ -349,11 +371,21 @@ impl Serialize for AdgitterError {
         // extra field so the frontend can name the offending commit without
         // parsing the human-readable message.
         let sha = self.sha();
-        let mut map = serializer.serialize_map(Some(if sha.is_some() { 3 } else { 2 }))?;
+        let extra = sha.is_some()
+            || matches!(
+                self,
+                Self::OperationInProgress { .. } | Self::UntrackedWouldBeOverwritten { .. }
+            );
+        let mut map = serializer.serialize_map(Some(if extra { 3 } else { 2 }))?;
         map.serialize_entry("code", self.code())?;
         map.serialize_entry("message", &self.to_string())?;
         if let Some(sha) = sha {
             map.serialize_entry("sha", sha)?;
+        }
+        match self {
+            Self::OperationInProgress { op } => map.serialize_entry("op", op)?,
+            Self::UntrackedWouldBeOverwritten { paths } => map.serialize_entry("paths", paths)?,
+            _ => {}
         }
         map.end()
     }
@@ -373,6 +405,25 @@ mod tests {
         let json = serde_json::to_value(AdgitterError::NotSignedIn).unwrap();
         assert_eq!(json["code"], "NOT_SIGNED_IN");
         assert!(json["message"].as_str().unwrap().contains("not signed in"));
+    }
+
+    /// The stopped-op / untracked-collision refusals carry their payload as an
+    /// extra field the UI reads without parsing the message.
+    #[test]
+    fn in_progress_and_untracked_errors_carry_their_fields() {
+        let json = serde_json::to_value(AdgitterError::OperationInProgress {
+            op: "rebase".into(),
+        })
+        .unwrap();
+        assert_eq!(json["code"], "OPERATION_IN_PROGRESS");
+        assert_eq!(json["op"], "rebase");
+        let json = serde_json::to_value(AdgitterError::UntrackedWouldBeOverwritten {
+            paths: vec!["a.txt".into(), "b/c.txt".into()],
+        })
+        .unwrap();
+        assert_eq!(json["code"], "UNTRACKED_WOULD_BE_OVERWRITTEN");
+        assert_eq!(json["paths"], serde_json::json!(["a.txt", "b/c.txt"]));
+        assert!(json["message"].as_str().unwrap().contains("a.txt"));
     }
 
     /// A merge commit in a replay range is a domain condition the user can act

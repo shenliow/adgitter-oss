@@ -20,7 +20,7 @@
     startCheckout,
     startSubscriptionPortal,
     checkoutNotice,
-    nextPlanAbove,
+    inAppUpgradeTarget,
   } from '../lib/checkoutFlow';
   import {
     DEV_PLAN_CHOICES,
@@ -90,6 +90,7 @@
     free: 'plan.free',
     basic: 'plan.basic',
     advance: 'plan.advance',
+    team: 'plan.team',
     enterprise: 'plan.enterprise',
   };
   // Free wears no star at all (FR: only paid tiers are marked). Signed out
@@ -118,7 +119,7 @@
   // either); `nextPlanAbove` is shared from `checkoutFlow` so that panel can
   // adopt it. `null` only at enterprise, which is exactly where the portal
   // takes over — so the two branches are the same condition read two ways.
-  const nextUp = $derived<Plan | null>(nextPlanAbove(plan));
+  const nextUp = $derived<Plan | null>(inAppUpgradeTarget(plan));
   const maxed = $derived(nextUp === null);
 
   // Whatever the last click has to say (null = nothing to say — on success the
@@ -175,6 +176,7 @@
     free: 'free',
     basic: 'basic',
     advance: 'advance',
+    team: 'team',
     enterprise: 'enterprise',
   };
 
@@ -384,6 +386,9 @@ still come from the real licence. Not present in a release build."
   }
   .star.plan-advance {
     color: var(--plan-advance);
+  }
+  .star.plan-team {
+    color: var(--plan-team);
   }
   .star.plan-enterprise {
     color: var(--plan-enterprise);

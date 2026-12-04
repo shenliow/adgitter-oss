@@ -30,6 +30,19 @@ export function localizedError(e: unknown): string {
     if (e.code === "CONFLICT" && e.sha) {
       return t("error.conflict", { short: e.sha.slice(0, 7) });
     }
+    // A paused op blocks every mutation: name it and point at the banner.
+    if (e.code === "OPERATION_IN_PROGRESS") {
+      return t("error.OPERATION_IN_PROGRESS", { op: e.op ?? "operation" });
+    }
+    // Untracked files in the way: list them (long lists are truncated).
+    if (e.code === "UNTRACKED_WOULD_BE_OVERWRITTEN") {
+      const all = e.paths ?? [];
+      const shown = all.slice(0, 5).join(", ");
+      const rest = all.length - 5;
+      return t("error.UNTRACKED_WOULD_BE_OVERWRITTEN", {
+        paths: rest > 0 ? `${shown} (+${rest})` : shown,
+      });
+    }
     if (SELF_CONTAINED.has(e.code)) {
       return t(`error.${e.code}` as MessageKey);
     }

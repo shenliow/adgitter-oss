@@ -1,15 +1,19 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { mount, unmount, flushSync } from "svelte";
 import ShortcutPanel from "./ShortcutPanel.svelte";
 import { setLocale } from "../../lib/i18n/index.svelte";
 import { KEY_ACTIONS } from "../../lib/keymap";
+import { setPlatformOverride } from "../../lib/platform";
 import { catalogs } from "../../lib/i18n/messages";
 
 let host: HTMLDivElement;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let app: any;
 
+beforeEach(() => setPlatformOverride("macos"));
+
 afterEach(() => {
+  setPlatformOverride(null);
   if (app) unmount(app);
   host?.remove();
   app = undefined;
@@ -34,8 +38,14 @@ function comboButton(h: HTMLElement, label: string): HTMLButtonElement {
 describe("ShortcutPanel", () => {
   it("renders each action's effective binding", () => {
     const h = render({});
-    expect(comboButton(h, "Pull").textContent?.trim()).toBe("Mod+L");
-    expect(comboButton(h, "Push").textContent?.trim()).toBe("Mod+P");
+    expect(comboButton(h, "Pull").textContent?.trim()).toBe("⌘L");
+    expect(comboButton(h, "Push").textContent?.trim()).toBe("⌘P");
+  });
+
+  it("shows Ctrl+ form on Windows/Linux", () => {
+    setPlatformOverride("windows");
+    const h = render({});
+    expect(comboButton(h, "Push").textContent?.trim()).toBe("Ctrl+P");
   });
 
   it("rebinds an action: click to capture, then press a combo", () => {
@@ -125,7 +135,7 @@ describe("ShortcutPanel", () => {
     // Capture ended — label falls back to the (unchanged) effective combo,
     // not the "press keys" placeholder.
     expect(comboButton(h, "Pull").classList.contains("capturing")).toBe(false);
-    expect(comboButton(h, "Pull").textContent?.trim()).toBe("Mod+L");
+    expect(comboButton(h, "Pull").textContent?.trim()).toBe("⌘L");
   });
 
   it("a bare modifier keypress keeps capture mode open", () => {

@@ -216,6 +216,8 @@ pub fn discard(repo_path: PathBuf, paths: Vec<String>) -> AdgitterResult<()> {
 pub fn commit(repo_path: PathBuf, message: String, amend: bool) -> AdgitterResult<String> {
     let _lock = lock_mutations();
     let repo = open_repo(&repo_path)?;
+    // A stray commit during a paused op would orphan it — finish it via continue_op.
+    crate::resolve::ensure_not_paused(&repo)?;
     if message.trim().is_empty() {
         return Err(AdgitterError::InvalidOperation(
             "commit message must not be empty".into(),
@@ -287,7 +289,7 @@ mod tests {
     use git2::Repository;
 
     fn init_repo(dir: &Path) -> Repository {
-        let repo = Repository::init(dir).unwrap();
+        let repo = crate::test_support::init(dir);
         {
             let mut cfg = repo.config().unwrap();
             cfg.set_str("user.name", "Tester").unwrap();

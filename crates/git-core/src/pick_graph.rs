@@ -1,4 +1,7 @@
-//! Structure-preserving cherry-pick of an arbitrary commit selection.
+//! Planner for a structure-preserving cherry-pick of an arbitrary commit
+//! selection. It only PLANS; the rebase engine (`rebase::execute`) replays the
+//! plan, so every engine guarantee — autostash, backup/undo, in-app pause and
+//! continue/abort on conflict, atomic branch move — applies unchanged.
 //!
 //! The selection is treated as a set, never as a click-order list. Each
 //! selected commit is replayed after everything it descends from within the
@@ -8,9 +11,9 @@
 //! * every parent edge of a selected commit is re-pointed at the replay of the
 //!   *nearest selected ancestor* along that edge, or at the target tip when the
 //!   edge reaches no selected commit;
-//! * a merge whose parent edges still land on ≥2 distinct, mutually unrelated
-//!   new parents is re-created as a merge of those parents (the rewritten
-//!   parents are merged again, like `git rebase --rebase-merges`);
+//! * a merge whose parent edges still land on >=2 distinct, mutually unrelated
+//!   new parents is re-created as a merge of those parents (the engine 3-way
+//!   merges them, like `git rebase --rebase-merges`);
 //! * a merge whose edges collapse onto one new parent becomes an ordinary
 //!   commit carrying the merge's changes relative to that edge's parent
 //!   (`git cherry-pick -m <n>`).
@@ -18,40 +21,30 @@
 //! A selection with several independent tips (lines no selected merge joins)
 //! cannot all end on one branch, so the lines are stacked: each later line
 //! (ordered by its tip's author time) is rooted on the previous line's
-//! replayed tip instead of on the target tip — every edge leaving the line
-//! lands there — keeping each line's own shape. The last replayed commit is
-//! therefore a descendant of every other one and becomes the branch tip.
+//! replayed tip instead of on the target tip, keeping each line's own shape.
+//! The last replayed commit is therefore a descendant of every other one and
+//! becomes the branch tip.
 //!
-//! All new commits are written to the object database without touching HEAD;
-//! the branch only moves (with a safe checkout) once every commit replayed, so
-//! a conflict leaves the repository exactly as it was.
+//! Output: one `RebaseStep` (a `Pick`) per selected commit. A step whose only
+//! parent is the previous step's result (or the target for the first one) is a
+//! plain linear step; every other step carries explicit `GraftParent`s.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
-use git2::{build::CheckoutBuilder, Commit, Oid, Repository};
+use git2::{Oid, Repository};
 
 use crate::error::{AdgitterError, AdgitterResult};
+use crate::rebase::{GraftParent, RebaseAction, RebaseStep};
 
-/// Where a replayed commit's parent edge points.
+/// Where a planned commit's parent edge points.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NewParent {
+enum NewParent {
     /// The replay of this selected commit.
     Picked(Oid),
     /// The commit the selection is rooted on (target tip, or the previous
     /// line's tip for a stacked independent line).
     Base,
-}
-
-/// One commit of the plan, in replay order.
-#[derive(Debug, Clone)]
-pub(crate) struct PlanStep {
-    pub commit: Oid,
-    /// One entry per original parent edge, in the original parent order.
-    pub parents: Vec<NewParent>,
-    /// What `NewParent::Base` resolves to: `None` = the target tip, `Some(s)` =
-    /// the replay of selected tip `s` (a stacked independent line).
-    pub base: Option<Oid>,
 }
 
 /// The selection's nearest selected ancestor along `parent`, or `None` when
@@ -87,7 +80,11 @@ fn nearest_selected(
 }
 
 /// Build the replay plan for `selected` (deduplicated, any order).
-pub(crate) fn plan(repo: &Repository, selected: &[Oid]) -> AdgitterResult<Vec<PlanStep>> {
+pub(crate) fn plan(
+    repo: &Repository,
+    selected: &[Oid],
+    onto: Oid,
+) -> AdgitterResult<Vec<RebaseStep>> {
     let mut uniq = Vec::new();
     let mut seen = HashSet::new();
     for &s in selected {
@@ -205,13 +202,35 @@ pub(crate) fn plan(repo: &Repository, selected: &[Oid]) -> AdgitterResult<Vec<Pl
         .filter(|n| indeg[n] == 0)
         .map(|&n| Reverse((rank[&n], n)))
         .collect();
-    let mut out = Vec::with_capacity(uniq.len());
+    let mut out: Vec<RebaseStep> = Vec::with_capacity(uniq.len());
+    let mut prev: Option<Oid> = None;
     while let Some(Reverse((_, n))) = ready.pop() {
-        out.push(PlanStep {
-            commit: n,
-            parents: edges[&n].clone(),
-            base: base_of.get(&n).copied().flatten(),
+        let base = base_of.get(&n).copied().flatten();
+        let parents: Vec<GraftParent> = edges[&n]
+            .iter()
+            .map(|p| match p {
+                NewParent::Picked(a) => GraftParent::Picked(a.to_string()),
+                NewParent::Base => match base {
+                    Some(tip) => GraftParent::Picked(tip.to_string()),
+                    None => GraftParent::Onto(onto.to_string()),
+                },
+            })
+            .collect();
+        // Plain linear step: one parent, an ordinary commit, and that parent
+        // is exactly the running head (previous result, or the target).
+        let linear = repo.find_commit(n)?.parent_count() == 1
+            && match (&parents[..], prev) {
+                ([GraftParent::Picked(a)], Some(p)) => *a == p.to_string(),
+                ([GraftParent::Onto(_)], None) => true,
+                _ => false,
+            };
+        out.push(RebaseStep {
+            commit: n.to_string(),
+            action: RebaseAction::Pick,
+            message: None,
+            graft: (!linear).then_some(parents),
         });
+        prev = Some(n);
         for &c in children.get(&n).map(Vec::as_slice).unwrap_or(&[]) {
             let e = indeg.get_mut(&c).unwrap();
             *e -= 1;
@@ -228,150 +247,10 @@ pub(crate) fn plan(repo: &Repository, selected: &[Oid]) -> AdgitterResult<Vec<Pl
     Ok(out)
 }
 
-/// Tree for `pick` replayed on `onto`, applying its changes relative to its
-/// parent number `mainline` (1-based; 0 for a non-merge / root commit).
-fn replay_tree(
-    repo: &Repository,
-    pick: &Commit<'_>,
-    onto: &Commit<'_>,
-    mainline: u32,
-) -> AdgitterResult<git2::Index> {
-    if pick.parent_count() == 0 {
-        let empty = repo.find_tree(repo.treebuilder(None)?.write()?)?;
-        return Ok(repo.merge_trees(&empty, &onto.tree()?, &pick.tree()?, None)?);
-    }
-    Ok(repo.cherrypick_commit(pick, onto, mainline, None)?)
-}
-
-/// Tree for a re-created merge of `parents` (≥2, original edge order).
-fn remerge_tree(repo: &Repository, parents: &[Commit<'_>]) -> AdgitterResult<git2::Index> {
-    let first = &parents[0];
-    let mut acc_tree = first.tree()?;
-    let mut last = None;
-    for other in &parents[1..] {
-        let base = repo.merge_base(first.id(), other.id())?;
-        let base_tree = repo.find_commit(base)?.tree()?;
-        let idx = repo.merge_trees(&base_tree, &acc_tree, &other.tree()?, None)?;
-        if idx.has_conflicts() {
-            return Ok(idx);
-        }
-        let mut idx = idx;
-        acc_tree = repo.find_tree(idx.write_tree_to(repo)?)?;
-        last = Some(idx);
-    }
-    Ok(last.expect("at least two parents"))
-}
-
-/// Replay the plan on top of `onto`; returns the new tip. Writes objects only
-/// — no ref or working-tree change. On a conflict returns `Conflict` naming
-/// the original commit.
-pub(crate) fn replay(
-    repo: &Repository,
-    steps: &[PlanStep],
-    onto: Oid,
-    committer: &git2::Signature<'_>,
-) -> AdgitterResult<Oid> {
-    let mut new_of: HashMap<Oid, Oid> = HashMap::new();
-    let mut last = onto;
-    for step in steps {
-        let pick = repo.find_commit(step.commit)?;
-        let base = match step.base {
-            Some(prev_tip) => new_of[&prev_tip],
-            None => onto,
-        };
-        // Resolve every edge, then drop duplicates and any parent that is an
-        // ancestor of another (merging an ancestor is a no-op).
-        let resolved: Vec<(usize, Oid)> = step
-            .parents
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
-                (
-                    i,
-                    match p {
-                        NewParent::Picked(a) => new_of[a],
-                        NewParent::Base => base,
-                    },
-                )
-            })
-            .collect();
-        let mut kept: Vec<(usize, Oid)> = Vec::new();
-        for &(i, oid) in &resolved {
-            if kept.iter().any(|&(_, k)| k == oid) {
-                continue;
-            }
-            let mut redundant = false;
-            for &(_, other) in &resolved {
-                if other != oid && repo.graph_descendant_of(other, oid)? {
-                    redundant = true;
-                    break;
-                }
-            }
-            if !redundant {
-                kept.push((i, oid));
-            }
-        }
-        if kept.is_empty() {
-            kept.push((0, base));
-        }
-
-        let parents: Vec<Commit<'_>> = kept
-            .iter()
-            .map(|&(_, oid)| repo.find_commit(oid))
-            .collect::<Result<_, _>>()?;
-        let mut index = if parents.len() >= 2 {
-            remerge_tree(repo, &parents)?
-        } else {
-            let mainline = if pick.parent_count() > 1 {
-                kept[0].0 as u32 + 1
-            } else {
-                0
-            };
-            replay_tree(repo, &pick, &parents[0], mainline)?
-        };
-        if index.has_conflicts() {
-            return Err(AdgitterError::Conflict {
-                sha: pick.id().to_string(),
-            });
-        }
-        let tree = repo.find_tree(index.write_tree_to(repo)?)?;
-        let parent_refs: Vec<&Commit<'_>> = parents.iter().collect();
-        let new = repo.commit(
-            None,
-            &pick.author(),
-            committer,
-            pick.message().unwrap_or("cherry-pick"),
-            &tree,
-            &parent_refs,
-        )?;
-        new_of.insert(step.commit, new);
-        last = new;
-    }
-    Ok(last)
-}
-
-/// Move `branch` (checked out, at `old`) to `new`, safely updating the working
-/// tree so uncommitted edits to untouched files survive.
-pub(crate) fn advance_checked_out(
-    repo: &Repository,
-    branch: &str,
-    old: Oid,
-    new: Oid,
-) -> AdgitterResult<()> {
-    let tree = repo.find_commit(new)?.tree()?;
-    let mut co = CheckoutBuilder::new();
-    co.safe();
-    repo.checkout_tree(tree.as_object(), Some(&mut co))?;
-    repo.reference_matching(branch, new, true, old, &format!("cherry-pick: {new}"))?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use git2::{Repository, Signature, Time};
     use std::path::Path;
-
-    use crate::error::AdgitterError;
 
     fn init(dir: &Path) -> Repository {
         let repo = Repository::init(dir).unwrap();
@@ -426,7 +305,10 @@ mod tests {
         repo.checkout_head(Some(&mut co)).unwrap();
     }
 
-    fn pick(dir: &Path, shas: &[git2::Oid]) -> crate::error::AdgitterResult<()> {
+    fn pick(
+        dir: &Path,
+        shas: &[git2::Oid],
+    ) -> crate::error::AdgitterResult<crate::resolve::HistoryOpResult> {
         crate::cherry_pick(
             dir.to_path_buf(),
             shas.iter().map(|s| s.to_string()).collect(),
@@ -473,7 +355,9 @@ mod tests {
         let c3 = mk(r, &[c2], &[("3", "3")], "c3", 400);
         let c4 = mk(r, &[c3], &[("4", "4")], "c4", 500);
 
-        pick(r.workdir().unwrap(), &[c1, c4, c3, c2]).unwrap();
+        pick(r.workdir().unwrap(), &[c1, c4, c3, c2])
+            .unwrap()
+            .unwrap_completed();
 
         let mut cur = head(r);
         let mut seen = vec![];
@@ -497,7 +381,9 @@ mod tests {
         let m3 = mk(r, &[c1, s2], &[], "m3", 400);
         let c4 = mk(r, &[m3], &[("4", "4")], "c4", 500);
 
-        pick(r.workdir().unwrap(), &[c1, c4, m3, s2]).unwrap();
+        pick(r.workdir().unwrap(), &[c1, c4, m3, s2])
+            .unwrap()
+            .unwrap_completed();
 
         let tip = head(r);
         assert_eq!(summary(&tip), "c4");
@@ -521,7 +407,9 @@ mod tests {
         let s2 = mk(r, &[base], &[("2", "2")], "s2", 300);
         let m3 = mk(r, &[c1, s2], &[], "m3", 400);
 
-        pick(r.workdir().unwrap(), &[m3, c1]).unwrap();
+        pick(r.workdir().unwrap(), &[m3, c1])
+            .unwrap()
+            .unwrap_completed();
 
         let tip = head(r);
         assert_eq!(summary(&tip), "m3");
@@ -540,7 +428,9 @@ mod tests {
         let a2 = mk(r, &[a1], &[("a2", "x")], "a2", 300);
         let b2 = mk(r, &[b1], &[("b2", "x")], "b2", 350);
 
-        pick(r.workdir().unwrap(), &[b2, a1, b1, a2]).unwrap();
+        pick(r.workdir().unwrap(), &[b2, a1, b1, a2])
+            .unwrap()
+            .unwrap_completed();
 
         let mut cur = head(r);
         let mut seen = vec![];
@@ -551,17 +441,243 @@ mod tests {
         assert_eq!(seen, ["b2", "b1", "a2", "a1"]);
     }
 
+    /// Stage a manual resolution of `name`, as the app's resolve UI does.
+    fn resolve_file(dir: &Path, name: &str, content: &str) {
+        std::fs::write(dir.join(name), content).unwrap();
+        crate::workdir::stage(dir.to_path_buf(), vec![name.to_string()]).unwrap();
+    }
+
+    fn assert_pristine(repo: &Repository, at: git2::Oid) {
+        assert_eq!(repo.state(), git2::RepositoryState::Clean);
+        assert!(!repo.head_detached().unwrap());
+        assert_eq!(head(repo).id(), at, "branch exactly where it was");
+        let mut idx = repo.index().unwrap();
+        idx.read(true).unwrap();
+        assert!(!idx.has_conflicts());
+        assert!(crate::mutate::list_backups(repo).unwrap().is_empty());
+        assert!(
+            crate::resolve::conflict_state(repo.workdir().unwrap().to_path_buf())
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    /// A plain conflict (a linear step) PAUSES — unlike the off-HEAD replay it
+    /// was ported from — and abort puts everything back.
     #[test]
-    fn a_conflict_changes_nothing() {
+    fn a_conflict_pauses_and_abort_restores_everything() {
         let (fx, base) = fixture();
         let r = &fx.repo;
         let ok = mk(r, &[base], &[("ok", "x")], "ok", 200);
         let clash = mk(r, &[ok], &[("t.txt", "different")], "clash", 300);
+        let dir = r.workdir().unwrap();
+        std::fs::write(dir.join("base.txt"), "dirty edit").unwrap();
 
-        let err = pick(r.workdir().unwrap(), &[ok, clash]).unwrap_err();
-        assert!(matches!(err, AdgitterError::Conflict { ref sha } if *sha == clash.to_string()));
+        let state = pick(dir, &[ok, clash]).unwrap().unwrap_conflict();
+        assert_eq!(state.op, "cherry-pick");
+        assert_eq!(state.sha, clash.to_string());
+        assert!(state.stashed);
+        assert!(r.head_detached().unwrap(), "paused on the engine");
+        assert_eq!(
+            fx.repo.find_reference("refs/heads/main").unwrap().target(),
+            Some(fx.target),
+            "the branch has not moved"
+        );
+
+        crate::abort_op(dir.to_path_buf()).unwrap();
+        assert_pristine(r, fx.target);
+        assert!(!dir.join("ok").exists());
+        assert_eq!(std::fs::read_to_string(dir.join("t.txt")).unwrap(), "t");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("base.txt")).unwrap(),
+            "dirty edit",
+            "autostashed edit is back"
+        );
+    }
+
+    /// base has x.txt; c1 and s2 both change it; the selected merge m3 carries
+    /// a resolution. Re-creating m3 as a merge of c1' and s2' conflicts.
+    fn merge_conflict_fixture() -> (Fx, [git2::Oid; 3]) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = init(dir.path());
+        let base = mk(
+            &repo,
+            &[],
+            &[("base.txt", "b"), ("x.txt", "orig")],
+            "base",
+            100,
+        );
+        let target = mk(&repo, &[base], &[("t.txt", "t")], "target", 150);
+        checkout_main(&repo, target);
+        let c1 = mk(&repo, &[base], &[("x.txt", "one")], "c1", 200);
+        let s2 = mk(&repo, &[base], &[("x.txt", "two")], "s2", 300);
+        let m3 = mk(&repo, &[c1, s2], &[("x.txt", "both")], "m3", 400);
+        (
+            Fx {
+                _dir: dir,
+                repo,
+                target,
+            },
+            [c1, s2, m3],
+        )
+    }
+
+    #[test]
+    fn a_conflict_in_a_merge_step_pauses_and_continue_makes_the_merge() {
+        let (fx, [c1, s2, m3]) = merge_conflict_fixture();
+        let r = &fx.repo;
+        let dir = r.workdir().unwrap();
+        std::fs::write(dir.join("base.txt"), "dirty edit").unwrap();
+
+        let state = pick(dir, &[m3, c1, s2]).unwrap().unwrap_conflict();
+        assert_eq!(state.sha, m3.to_string());
+        assert!(state.stashed);
+        let marked = std::fs::read_to_string(dir.join("x.txt")).unwrap();
+        assert!(marked.contains("<<<<<<<") && marked.contains("one") && marked.contains("two"));
+        // The pause survives being re-read from disk.
+        assert!(crate::resolve::conflict_state(dir.to_path_buf())
+            .unwrap()
+            .is_some());
+
+        resolve_file(dir, "x.txt", "both");
+        let done = crate::continue_op(dir.to_path_buf()).unwrap();
+        done.unwrap_completed();
+
+        assert!(!r.head_detached().unwrap());
+        let tip = head(r);
+        assert_eq!(summary(&tip), "m3");
+        assert_eq!(tip.parent_count(), 2, "merge re-created");
+        let (p1, p2) = (tip.parent(0).unwrap(), tip.parent(1).unwrap());
+        assert_eq!((summary(&p1).as_str(), summary(&p2).as_str()), ("c1", "s2"));
+        assert_eq!(p1.parent_id(0).unwrap(), fx.target);
+        assert_eq!(p2.parent_id(0).unwrap(), fx.target);
+        assert_eq!(tip.author().name(), Some("A"));
+        assert_eq!(std::fs::read_to_string(dir.join("x.txt")).unwrap(), "both");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("base.txt")).unwrap(),
+            "dirty edit"
+        );
+        assert!(dir.join("t.txt").exists());
+
+        // ...and the finished pick is one undo step.
+        crate::mutate::undo_last(dir.to_path_buf())
+            .unwrap()
+            .unwrap();
         assert_eq!(head(r).id(), fx.target);
-        assert!(!r.workdir().unwrap().join("ok").exists());
-        assert!(crate::mutate::list_backups(r).unwrap().is_empty());
+    }
+
+    #[test]
+    fn aborting_a_conflicted_merge_step_restores_everything() {
+        let (fx, [c1, s2, m3]) = merge_conflict_fixture();
+        let r = &fx.repo;
+        let dir = r.workdir().unwrap();
+        std::fs::write(dir.join("base.txt"), "dirty edit").unwrap();
+
+        pick(dir, &[s2, m3, c1]).unwrap().unwrap_conflict();
+        crate::abort_op(dir.to_path_buf()).unwrap();
+
+        assert_pristine(r, fx.target);
+        assert_eq!(std::fs::read_to_string(dir.join("x.txt")).unwrap(), "orig");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("base.txt")).unwrap(),
+            "dirty edit"
+        );
+        assert!(crate::resolve::conflict_state(dir.to_path_buf())
+            .unwrap()
+            .is_none());
+    }
+
+    /// A conflict in a later plain step after a merge was re-created resumes
+    /// with the merge already in place.
+    #[test]
+    fn a_pause_after_a_recreated_merge_continues_on_top_of_it() {
+        let (fx, base) = fixture();
+        let r = &fx.repo;
+        let c1 = mk(r, &[base], &[("1", "1")], "c1", 200);
+        let s2 = mk(r, &[base], &[("2", "2")], "s2", 300);
+        let m3 = mk(r, &[c1, s2], &[], "m3", 400);
+        let c4 = mk(r, &[m3], &[("t.txt", "clash")], "c4", 500);
+        let dir = r.workdir().unwrap();
+
+        let state = pick(dir, &[c4, m3, c1, s2]).unwrap().unwrap_conflict();
+        assert_eq!(state.sha, c4.to_string());
+        resolve_file(dir, "t.txt", "fixed");
+        crate::continue_op(dir.to_path_buf())
+            .unwrap()
+            .unwrap_completed();
+
+        let tip = head(r);
+        assert_eq!(summary(&tip), "c4");
+        assert_eq!(tip.parent_count(), 1);
+        let m = tip.parent(0).unwrap();
+        assert_eq!((summary(&m).as_str(), m.parent_count()), ("m3", 2));
+    }
+
+    #[test]
+    fn undo_after_a_structure_preserving_pick_restores_the_branch() {
+        let (fx, base) = fixture();
+        let r = &fx.repo;
+        let c1 = mk(r, &[base], &[("1", "1")], "c1", 200);
+        let s2 = mk(r, &[base], &[("2", "2")], "s2", 300);
+        let m3 = mk(r, &[c1, s2], &[], "m3", 400);
+        let dir = r.workdir().unwrap();
+
+        pick(dir, &[c1, s2, m3]).unwrap().unwrap_completed();
+        assert_eq!(head(r).parent_count(), 2);
+        assert!(dir.join("2").exists());
+
+        crate::mutate::undo_last(dir.to_path_buf())
+            .unwrap()
+            .unwrap();
+        assert_eq!(head(r).id(), fx.target);
+        assert!(!dir.join("2").exists() && !dir.join("1").exists());
+    }
+
+    #[test]
+    fn a_successful_pick_keeps_uncommitted_edits() {
+        let (fx, base) = fixture();
+        let r = &fx.repo;
+        let c1 = mk(r, &[base], &[("1", "1")], "c1", 200);
+        let s2 = mk(r, &[base], &[("2", "2")], "s2", 300);
+        let m3 = mk(r, &[c1, s2], &[], "m3", 400);
+        let dir = r.workdir().unwrap();
+        std::fs::write(dir.join("base.txt"), "dirty edit").unwrap();
+
+        pick(dir, &[m3, s2, c1]).unwrap().unwrap_completed();
+        assert_eq!(head(r).parent_count(), 2);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("base.txt")).unwrap(),
+            "dirty edit"
+        );
+    }
+
+    #[test]
+    fn a_flattened_merge_conflict_pauses_and_continues_as_a_plain_commit() {
+        let (fx, [c1, s2, m3]) = merge_conflict_fixture();
+        let r = &fx.repo;
+        let dir = r.workdir().unwrap();
+        // Only m3 selected: both its edges land on the target, so it becomes
+        // a plain commit with its changes relative to parent 1 (c1) — which
+        // clash with the target's x.txt.
+        let state = pick(dir, &[m3]).unwrap().unwrap_conflict();
+        assert_eq!(state.sha, m3.to_string());
+        resolve_file(dir, "x.txt", "mixed");
+        crate::continue_op(dir.to_path_buf())
+            .unwrap()
+            .unwrap_completed();
+        let tip = head(r);
+        assert_eq!((summary(&tip).as_str(), tip.parent_count()), ("m3", 1));
+        assert_eq!(tip.parent_id(0).unwrap(), fx.target);
+        assert_eq!(std::fs::read_to_string(dir.join("x.txt")).unwrap(), "mixed");
+        assert!(c1 != s2);
+    }
+
+    #[test]
+    fn a_pause_file_without_a_graft_field_still_parses() {
+        let step: crate::rebase::RebaseStep =
+            serde_json::from_str(r#"{"commit":"abc","action":"pick"}"#).unwrap();
+        assert!(step.graft.is_none());
+        let round = serde_json::to_string(&step).unwrap();
+        assert!(!round.contains("graft"));
     }
 }

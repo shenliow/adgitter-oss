@@ -201,6 +201,7 @@ describe("UserMenu plan star", () => {
     for (const [plan, cls] of [
       ["basic", "plan-basic"],
       ["advance", "plan-advance"],
+      ["team", "plan-team"],
       ["enterprise", "plan-enterprise"],
     ] as const) {
       const h = signedInOn(plan);
@@ -335,7 +336,7 @@ describe("UserMenu account button", () => {
   // ── What it renders ──────────────────────────────────────────────────────
 
   it("reads 'Upgrade' and is enabled below the top tier, tooltipped with the plan", () => {
-    for (const plan of ["free", "basic", "advance"] as const) {
+    for (const plan of ["free", "basic"] as const) {
       const btn = accountBtn(mountOn(plan));
       expect(btn.textContent, plan).toContain("Upgrade");
       expect(btn.textContent, plan).not.toContain("Manage subscription");
@@ -363,7 +364,7 @@ describe("UserMenu account button", () => {
     // …and its tooltip says what it opens, which an enabled button labelled
     // only "Manage subscription" otherwise would not.
     expect(btn.title).toBe(
-      "Top plan — cancel, change payment method, or view invoices",
+      "Opens in your browser: cancel, change payment method or view invoices",
     );
     expect(btn.title).not.toContain("Already on the top plan");
   });
@@ -389,7 +390,6 @@ describe("UserMenu account button", () => {
     for (const [plan, expected] of [
       ["free", "basic"],
       ["basic", "advance"],
-      ["advance", "enterprise"],
     ] as const) {
       invoke.mockReset();
       backend((cmd) => (cmd === "create_checkout" ? CHECKOUT_URL : undefined));
@@ -406,6 +406,23 @@ describe("UserMenu account button", () => {
       ]);
       // Never the portal below the top tier.
       expect(commands(), plan).not.toContain("create_customer_portal");
+      teardown();
+    }
+  });
+
+  // Team / Enterprise are bought by a team on the website, so an Advance user
+  // (whose next tier is Team) and a Team user manage rather than check out.
+  it("opens the portal, never a checkout, when the next tier is a team plan", async () => {
+    for (const plan of ["advance", "team"] as const) {
+      invoke.mockReset();
+      backend((cmd) =>
+        cmd === "create_customer_portal" ? PORTAL_URL : undefined,
+      );
+      const h = mountOn(plan);
+      accountBtn(h).click();
+      await vi.waitFor(() => expect(commands()).toContain("open_external_url"));
+      expect(commands(), plan).not.toContain("create_checkout");
+      expect(commands(), plan).toContain("create_customer_portal");
       teardown();
     }
   });
@@ -561,12 +578,19 @@ describe("UserMenu dev plan switcher", () => {
     vi.unstubAllEnvs();
   });
 
-  it("offers the four tiers plus 'no override'", () => {
+  it("offers the five tiers plus 'no override'", () => {
     const h = render({ status: "signed-in", user: { name: "Ada" } });
     const opts = [...devSelect(h).querySelectorAll("option")].map(
       (o) => o.value,
     );
-    expect(opts).toEqual(["real", "free", "basic", "advance", "enterprise"]);
+    expect(opts).toEqual([
+      "real",
+      "free",
+      "basic",
+      "advance",
+      "team",
+      "enterprise",
+    ]);
   });
 
   // Not decoration: a control that grants paid tiers must never be mistakable
@@ -596,7 +620,8 @@ describe("UserMenu dev plan switcher", () => {
     let star = h.querySelector(".star") as HTMLElement;
     expect(star.classList.contains("plan-advance")).toBe(true);
     expect(star.getAttribute("aria-label")).toBe("Current plan: Advance");
-    expect(accountBtn(h).textContent).toContain("Upgrade");
+    // Advance's next tier is Team, bought on the website: manage, not buy.
+    expect(accountBtn(h).textContent).toContain("Manage subscription");
 
     choose(h, "enterprise");
     setPlan("enterprise");

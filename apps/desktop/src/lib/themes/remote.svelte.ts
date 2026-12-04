@@ -5,10 +5,9 @@
  * and the theme engines in `lib/theme.ts` / `lib/graphTheme.ts`. It owns three
  * things:
  *
- * 1. **The merged store listing.** Built-in catalog entries (bundled, with
- *    their packs already in the binary) plus whatever the remote catalog
- *    advertises. A built-in wins on an id collision, which is what guarantees
- *    the promise below.
+ * 1. **The store listing.** Exactly what the remote catalogue advertises, minus
+ *    any id that collides with a free built-in (a remote pack can never shadow
+ *    one). No paid theme is bundled: names and prices come from the catalogue.
  * 2. **The resolution order** — built-in → cache → download. A built-in theme
  *    never touches the network: {@link ensureThemePack} returns immediately for
  *    one, without an IPC call at all. Cache-vs-download is decided in Rust,
@@ -24,21 +23,23 @@
 import {
   themeCatalog,
   themePack,
+  themePackUpdate,
   type CatalogThemeDto,
+  type ThemePackPayloadDto,
   type ThemePackErrorCode,
 } from "../ipc";
 import {
   registerRemoteThemePack,
   themePackAvailable,
+  THEMES,
   type ThemePack,
 } from "../theme";
 import {
   registerRemoteGraphThemePack,
   graphThemePackAvailable,
+  graphThemes,
   type GraphThemePack,
 } from "../graphTheme";
-import { catalog } from "./catalog";
-import { graphThemes } from "../graphTheme";
 import type { MessageKey } from "../i18n/messages";
 
 /** A store row, whatever its provenance. */
@@ -53,14 +54,18 @@ export interface StoreListing {
   swatches: string[];
   /** A representative asset for graph themes (already-sanitised data URI). */
   nodeUrl?: string;
-  /** True when the pack ships inside the binary, so applying it is instant and
-   *  offline-safe. */
-  builtIn: boolean;
+  /** True when a pack for this theme is cached locally and the catalogue
+   *  advertises a different checksum for it (Rust derives this on every call).
+   *  Only meaningful for an owned theme: the store offers "Update" for it. */
+  updateAvailable: boolean;
   /** Whether the server can actually take money for this theme (it has a Polar
    *  product mapped). `true` whenever the server said nothing — an unreachable
    *  or older server is not evidence that a theme is unsellable, and the
    *  checkout still fails safely if it turns out to be. */
   purchasable: boolean;
+  /** Localised store descriptions (BCP 47 tag -> plain text) from the manifest;
+   *  see `graphThemeDescription` for how one is picked. */
+  descriptions?: Record<string, string>;
 }
 
 /** Why a theme could not be made ready to apply. */
@@ -105,6 +110,10 @@ function codeOf(err: unknown): ThemePackErrorCode {
 // ── Catalog ─────────────────────────────────────────────────────────────────
 
 let remote = $state<CatalogThemeDto[]>([]);
+/** DEV BUILDS ONLY: the catalogue came from `VITE_DEV_THEMES_DIR`, so its
+ *  themes count as owned. Rust only ever sets this in a debug build; the
+ *  `import.meta.env.DEV` guard keeps the frontend honest even if it were set. */
+let devOwned = $state(false);
 let loading = $state(false);
 /** True once a catalog load has completed, however it went. */
 let loaded = $state(false);
@@ -130,7 +139,9 @@ export function catalogLoaded(): boolean {
 export async function loadCatalog(force = false): Promise<void> {
   loading = true;
   try {
-    remote = (await themeCatalog(force)).themes;
+    const cat = await themeCatalog(force);
+    remote = cat.themes;
+    devOwned = import.meta.env.DEV && cat.devOwned === true;
   } catch {
     // A hard IPC failure (rather than a network one, which Rust absorbs) still
     // must not break the dialog — fall back to whatever we already listed.
@@ -139,70 +150,21 @@ export async function loadCatalog(force = false): Promise<void> {
     loading = false;
     loaded = true;
   }
+  // A refresh is a good moment to retry a saved theme that could not be fetched.
+  void retryUnresolvedThemes();
 }
 
 /**
- * The store listing: built-ins first, then remote entries that don't collide
- * with one. Built-ins are listed from the bundled catalog so they keep working
- * with no server at all.
+ * The store listing, straight from the remote catalogue. With an empty or
+ * unreachable catalogue the store is simply empty: the free built-ins are not
+ * for sale, and a paid theme cannot be sold from a server we cannot reach.
+ *
+ * `purchasable` defaults to `true` when the server says nothing (see
+ * `asset-delivery.md`): an older server is not evidence a theme is unsellable.
  */
 export function storeListings(): StoreListing[] {
-  // Purchasability is a property of the *server deployment*, not of where the
-  // pack came from — a bundled theme is sold by the same Polar product as a
-  // remote one — so a built-in row inherits the server's verdict.
-  //
-  // Absence has to be read two different ways, and conflating them is what let
-  // an unsellable theme keep a live Buy button:
-  //
-  //   • An EMPTY catalog carries no verdict at all — offline, not yet loaded,
-  //     or the IPC call failed. Everything stays sellable: a shop that greys
-  //     itself out the moment the network blinks is worse than one whose
-  //     checkout fails safely and says so.
-  //   • A catalog that DID arrive lists every theme the deployment serves,
-  //     sellable or not (`GET /themes/catalog` reports `purchasable` per row
-  //     rather than hiding the ones it can't charge for). So an id missing from
-  //     a non-empty catalog is positive evidence that this deployment cannot
-  //     sell it — a newly bundled theme against a server that predates it,
-  //     which is exactly how Hero shipped: the desktop listed it, the deployed
-  //     server had never heard of it, and Buy stayed lit until `/checkout`
-  //     failed with the generic "checkout isn't available right now".
-  //
-  // That second case is the whole reason the `purchasable` flag exists: Buy has
-  // to be disabled *before* the click, not after.
-  const sellable = (id: string): boolean => {
-    if (remote.length === 0) return true;
-    const row = remote.find((r) => r.id === id);
-    return row ? row.purchasable !== false : false;
-  };
-
-  const builtIn: StoreListing[] = catalog().map((c) => ({
-    id: c.id,
-    kind: "app" as const,
-    name: c.name,
-    priceUsd: c.priceUsd,
-    swatches: swatchesOf(c.pack),
-    builtIn: true,
-    purchasable: sellable(c.id),
-  }));
-
-  const builtInGraph: StoreListing[] = graphThemes()
-    .filter((g) => g.priceUsd != null)
-    .map((g) => ({
-      id: g.id,
-      kind: "graph" as const,
-      name: g.name,
-      priceUsd: g.priceUsd!,
-      swatches: (g.lanes ?? []).slice(0, 5),
-      nodeUrl: g.node?.normal.url,
-      builtIn: true,
-      purchasable: sellable(g.id),
-    }));
-
-  const local = [...builtIn, ...builtInGraph];
-  const localIds = new Set(local.map((l) => l.id));
-
-  const fromServer: StoreListing[] = remote
-    .filter((r) => !localIds.has(r.id))
+  return remote
+    .filter((r) => !isBuiltInId(r.id, r.kind))
     .map((r) => ({
       id: r.id,
       kind: r.kind,
@@ -210,20 +172,27 @@ export function storeListings(): StoreListing[] {
       priceUsd: r.priceUsd,
       swatches: r.preview.swatches ?? [],
       nodeUrl: r.preview.nodeUrl,
-      builtIn: false,
       purchasable: r.purchasable !== false,
+      updateAvailable: r.updateAvailable === true,
+      descriptions: r.descriptions,
     }));
-
-  return [...local, ...fromServer];
 }
 
-/** Pull a few representative colours out of a CSS-var pack for the preview. */
-function swatchesOf(pack: ThemePack): string[] {
-  const prefer = ["topbar-bg", "workspace-bg", "select-ring", "fg", "panel-bg"];
-  const picked = prefer
-    .map((k) => pack.vars[k])
-    .filter((v): v is string => typeof v === "string");
-  return picked.slice(0, 5);
+/**
+ * Whether `id` is owned only because the dev catalogue (`VITE_DEV_THEMES_DIR`)
+ * lists it: the developer pointed the debug build at a directory of manifests,
+ * and the packs are served from there without a licence. Always `false` in a
+ * release build and whenever the catalogue came from the network.
+ */
+export function isDevCatalogueTheme(id: string): boolean {
+  return devOwned && remote.some((r) => r.id === id);
+}
+
+/** A free bundled theme: never listed from, nor shadowed by, the network. */
+function isBuiltInId(id: string, kind: "app" | "graph"): boolean {
+  return kind === "graph"
+    ? graphThemes().some((g) => g.id === id)
+    : THEMES.some((t) => t.id === id);
 }
 
 // ── Pack resolution ─────────────────────────────────────────────────────────
@@ -255,9 +224,16 @@ export async function ensureThemePack(
     throw new ThemeLoadError(code, messageKeyFor(code), id);
   }
 
-  // The pack body is the shape the engines already consume; the delivery layer
-  // adds no format of its own. Stamp the id/name from the envelope so a pack
-  // always registers under the id it was requested by.
+  registerPayload(payload);
+}
+
+/** Register a verified pack with the engine of its kind. The pack body is the
+ *  shape the engines already consume; the delivery layer adds no format of its
+ *  own. The id/name are stamped from the envelope so a pack always registers
+ *  under the id it was requested by. Registering an id again replaces it (an
+ *  update), and the engines' registries are reactive, so whatever is showing
+ *  that theme re-renders. */
+function registerPayload(payload: ThemePackPayloadDto): void {
   const body = (payload.pack ?? {}) as Record<string, unknown>;
   const withIdentity = { ...body, id: payload.id, name: payload.name };
 
@@ -268,9 +244,89 @@ export async function ensureThemePack(
   }
 }
 
+/**
+ * The "Update" action: re-download an owned, cached theme and swap it in.
+ *
+ * On success the new pack replaces the registered one and the listing's
+ * `updateAvailable` flag is cleared locally (Rust already stopped reporting it;
+ * this avoids a catalogue round trip). On failure nothing changes — the current
+ * pack stays registered and in use — and a {@link ThemeLoadError} says why.
+ */
+export async function updateThemePack(id: string): Promise<void> {
+  let payload;
+  try {
+    payload = await themePackUpdate(id);
+  } catch (err) {
+    const code = codeOf(err);
+    throw new ThemeLoadError(code, messageKeyFor(code), id);
+  }
+  registerPayload(payload);
+  remote = remote.map((r) =>
+    r.id === id
+      ? { ...r, checksum: payload.checksum, updateAvailable: false }
+      : r,
+  );
+}
+
+// ── Launch: resolve a persisted choice that is not bundled ──────────────────
+
+/** Persisted theme ids (by kind) whose pack could not be obtained yet — retried
+ *  after the next catalogue refresh or sign-in. Never written to settings. */
+const unresolved = new Map<string, "app" | "graph">();
+const inFlight = new Set<string>();
+
+/**
+ * Make a *persisted* theme choice renderable, without ever touching the saved
+ * choice. Used at launch (and whenever the effective selection changes) for
+ * someone whose settings name a non-built-in theme this install has no pack for
+ * — typically an upgrade from a build that bundled it.
+ *
+ * Built-ins and already-registered packs return immediately (no IPC). Otherwise
+ * it asks Rust, which serves the cache or downloads (licence-gated). Success
+ * registers the pack, and the reactive registries re-render the app in the
+ * theme. Failure (offline, signed out, not owned…) is swallowed: the engines
+ * keep rendering the default theme, the settings are left exactly as they were,
+ * and the id is remembered so {@link retryUnresolvedThemes} can try again.
+ */
+export async function restorePersistedTheme(
+  id: string,
+  kind: "app" | "graph",
+): Promise<void> {
+  const key = `${kind}:${id}`;
+  if (inFlight.has(key)) return;
+  const available =
+    kind === "graph" ? graphThemePackAvailable(id) : themePackAvailable(id);
+  if (available) {
+    unresolved.delete(key);
+    return;
+  }
+  inFlight.add(key);
+  try {
+    await ensureThemePack(id, kind);
+    unresolved.delete(key);
+  } catch {
+    unresolved.set(key, kind);
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+/** Retry every persisted theme that is still unresolved. Called after a
+ *  catalogue refresh and after sign-in. */
+export function retryUnresolvedThemes(): Promise<void[]> {
+  return Promise.all(
+    [...unresolved].map(([key, kind]) =>
+      restorePersistedTheme(key.slice(kind.length + 1), kind),
+    ),
+  );
+}
+
 /** TEST-ONLY: clear the cached catalog state. */
 export function __resetRemoteCatalog(): void {
   remote = [];
+  devOwned = false;
   loading = false;
   loaded = false;
+  unresolved.clear();
+  inFlight.clear();
 }

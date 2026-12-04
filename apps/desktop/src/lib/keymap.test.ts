@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   comboFromEvent,
   effectiveKeymap,
@@ -7,8 +7,16 @@ import {
   dispatchKey,
   DEFAULT_KEYMAP,
   KEY_ACTIONS,
+  formatCombo,
+  modLabel,
+  isModKey,
 } from "./keymap";
+import { setPlatformOverride } from "./platform";
 import { catalogs, LOCALES } from "./i18n/messages";
+
+// Mod is ⌘ on macOS and Ctrl elsewhere, so pin a platform for each test.
+beforeEach(() => setPlatformOverride("macos"));
+afterEach(() => setPlatformOverride(null));
 
 const ev = (over: Partial<KeyboardEvent>): KeyboardEvent =>
   ({
@@ -72,10 +80,26 @@ describe("every shortcut action is labelled in every catalog", () => {
 });
 
 describe("comboFromEvent", () => {
-  it("maps ⌘ and Ctrl both to Mod", () => {
+  it("macOS: Mod is Meta only; Ctrl is a distinct modifier", () => {
     expect(comboFromEvent(ev({ key: "p", metaKey: true }))).toBe("Mod+P");
-    expect(comboFromEvent(ev({ key: "p", ctrlKey: true }))).toBe("Mod+P");
+    expect(comboFromEvent(ev({ key: "p", ctrlKey: true }))).toBe("Ctrl+P");
+    expect(isModKey(ev({ ctrlKey: true }))).toBe(false);
   });
+
+  it.each(["windows", "linux"] as const)(
+    "%s: Mod is Ctrl only; Win/Super is not Mod",
+    (p) => {
+      setPlatformOverride(p);
+      expect(comboFromEvent(ev({ key: "p", ctrlKey: true }))).toBe("Mod+P");
+      expect(comboFromEvent(ev({ key: "p", metaKey: true }))).toBe("Meta+P");
+      expect(isModKey(ev({ metaKey: true }))).toBe(false);
+      expect(
+        dispatchKey(ev({ key: "p", metaKey: true }), DEFAULT_KEYMAP, {
+          push: vi.fn(),
+        }),
+      ).toBeNull();
+    },
+  );
 
   it("orders Mod+Alt+Shift then the key, and names Space", () => {
     expect(
@@ -135,5 +159,29 @@ describe("dispatchKey", () => {
     });
     expect(id).toBeNull();
     expect(h).not.toHaveBeenCalled();
+  });
+});
+
+describe("formatCombo", () => {
+  const cases: [string, string, string][] = [
+    ["Mod+P", "⌘P", "Ctrl+P"],
+    ["Mod+Shift+P", "⇧⌘P", "Ctrl+Shift+P"],
+    ["Mod+,", "⌘,", "Ctrl+,"],
+    ["Mod+1", "⌘1", "Ctrl+1"],
+    ["Mod+Alt+Shift+Space", "⌥⇧⌘Space", "Ctrl+Alt+Shift+Space"],
+    ["Ctrl+Alt+Shift+Mod+K", "⌃⌥⇧⌘K", "Ctrl+Alt+Shift+Ctrl+K"],
+  ];
+  it.each(cases)("%s", (combo, mac, other) => {
+    expect(formatCombo(combo, "macos")).toBe(mac);
+    expect(formatCombo(combo, "windows")).toBe(other);
+    expect(formatCombo(combo, "linux")).toBe(other);
+  });
+
+  it("handles a literal + key and uses the active platform by default", () => {
+    expect(formatCombo("Mod++", "linux")).toBe("Ctrl++");
+    expect(formatCombo("Mod+P")).toBe("⌘P");
+    expect(modLabel()).toBe("⌘");
+    setPlatformOverride("linux");
+    expect(modLabel()).toBe("Ctrl");
   });
 });

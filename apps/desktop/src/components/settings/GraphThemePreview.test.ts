@@ -2,6 +2,10 @@ import { describe, it, expect, afterEach } from "vitest";
 import { mount, unmount, flushSync } from "svelte";
 import GraphThemePreview from "./GraphThemePreview.svelte";
 import { resolveGraphThemePack } from "../../lib/graphTheme";
+import {
+  registerFixturePacks,
+  resetFixturePacks,
+} from "../../test/fixturePacks";
 
 let host: HTMLDivElement;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -11,6 +15,7 @@ afterEach(() => {
   if (app) unmount(app);
   host?.remove();
   app = undefined;
+  resetFixturePacks();
 });
 
 function render(themeId: string) {
@@ -57,5 +62,21 @@ describe("GraphThemePreview", () => {
       return /^M[\d.-]+ [\d.-]+ H/.test(d);
     });
     expect(hasMergeTurn).toBe(true);
+  });
+
+  it("renders a tintable pack with currentColor-tinted inline-SVG node/crown groups", () => {
+    // A downloaded pack (the synthetic neon fixture): tintable `svg` marks, a
+    // gradient background and a decor sprite.
+    registerFixturePacks();
+    const h = render("fx-neon");
+    const svg = h.querySelector("svg.gtp-svg")!;
+    // Tintable nodes/crown are inline <g style="color:…">{@html svg}</g>.
+    const tinted = svg.querySelectorAll("g[style]");
+    expect(tinted.length).toBeGreaterThan(0);
+    // Its background gradient + decor (sun sprite) render.
+    expect((h.querySelector(".gtp") as HTMLElement).style.background).toContain(
+      "gradient",
+    );
+    expect(h.querySelector(".decor img")).not.toBeNull();
   });
 });

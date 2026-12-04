@@ -1,6 +1,6 @@
 <!--
   Plan panel. Read-only comparison matrix of Free/Basic/Advance/
-  Enterprise, highlighting the current plan from the
+  Team/Enterprise, highlighting the current plan from the
   entitlement store. Upgrade creates a Polar checkout server-side and opens the
   hosted URL in the system browser. "Refresh entitlement" re-verifies the license
   so a plan change unlocks without a restart (the instant-unlock path).
@@ -24,23 +24,35 @@
   import {
     startCheckout,
     startSubscriptionPortal,
-    nextPlanAbove,
+    inAppUpgradeTarget,
     checkoutNotice,
     isNotSignedIn,
     signInFirst,
   } from '../../lib/checkoutFlow';
-  import { trialStatus, startTrial, type TrialStatusDto } from '../../lib/ipc';
+  import {
+    trialStatus,
+    startTrial,
+    type BillingInterval,
+    type TrialStatusDto,
+  } from '../../lib/ipc';
   import { authState } from '../../lib/auth.svelte';
   import { t, getLocale } from '../../lib/i18n/index.svelte';
   import Icon from '../../lib/icons/Icon.svelte';
   import type { MessageKey } from '../../lib/i18n/messages';
   import CheckoutReturnNotice from '../CheckoutReturnNotice.svelte';
 
-  const PLANS: readonly Plan[] = ['free', 'basic', 'advance', 'enterprise'];
+  const PLANS: readonly Plan[] = [
+    'free',
+    'basic',
+    'advance',
+    'team',
+    'enterprise',
+  ];
   const PLAN_LABEL: Record<Plan, MessageKey> = {
     free: 'plan.free',
     basic: 'plan.basic',
     advance: 'plan.advance',
+    team: 'plan.team',
     enterprise: 'plan.enterprise',
   };
 
@@ -52,22 +64,26 @@
   const NONE = '–';
 
   /**
-   * Team seats included with Enterprise. Mirrors the license server's
-   * `db::entitlement::seats_for` (`Plan::Enterprise => Some(5)`), which is the
-   * authority; this is display text. Extra seats beyond these five are a
-   * purchasable add-on — hence `plan.seatsAddOn` rather than a bare number —
-   * but the *purchase* is not provisioned yet (it needs a Polar product id).
+   * Team seats included with Team (5) and Enterprise (15). Mirrors the license
+   * server's `db::entitlement::seats_for`, which is the authority; this is
+   * display text. Extra seats are a purchasable add-on — hence
+   * `plan.seatsAddOn` rather than a bare number.
    */
-  const ENTERPRISE_SEATS = 5;
+  const TEAM_SEATS = 5;
+  const ENTERPRISE_SEATS = 15;
 
   // A cell is a boolean (✓/✗) or literal display text (counts, seat text).
   type Cell = boolean | string;
   const rows = $derived<{ label: MessageKey; cells: Cell[] }[]>([
-    { label: 'plan.feat.noAd', cells: [false, true, true, true] },
-    { label: 'plan.feat.applyTheme', cells: [true, true, true, true] },
-    { label: 'plan.feat.logBackground', cells: [false, false, true, true] },
-    { label: 'plan.feat.tickets', cells: [false, true, true, true] },
-    // Concurrent signed-in devices (1 / 2 / 3 / 3). Read from `deviceLimit()`
+    { label: 'plan.feat.noAd', cells: [false, true, true, true, true] },
+    { label: 'plan.feat.applyTheme', cells: [true, true, true, true, true] },
+    {
+      label: 'plan.feat.logBackground',
+      cells: [false, false, true, true, true],
+    },
+    { label: 'plan.feat.tickets', cells: [false, false, true, true, true] },
+    { label: 'plan.feat.multiWindow', cells: [false, false, true, true, true] },
+    // Concurrent signed-in devices (1 / 2 / 3 / 3 / 3). Read from `deviceLimit()`
     // rather than written out here, so this row cannot drift from the number
     // the Devices panel shows — and `deviceLimit()` is itself checked against
     // the server's `device_limit_for` by `license.svelte.test.ts`. One table,
@@ -76,7 +92,7 @@
       label: 'plan.feat.devices',
       cells: PLANS.map((p) => String(deviceLimit(p))),
     },
-    // Team seats: Enterprise only, and finite. This row used to read
+    // Team seats: Team and Enterprise only, and finite. This row used to read
     // `['–', '–', '3', 'Unlimited']`, which was wrong twice over — Advance has
     // no team seats, and no tier is unlimited.
     {
@@ -85,6 +101,7 @@
         NONE,
         NONE,
         NONE,
+        t('plan.seatsAddOn', { seats: TEAM_SEATS }),
         t('plan.seatsAddOn', { seats: ENTERPRISE_SEATS }),
       ],
     },
@@ -105,9 +122,13 @@
   // disagree about what "upgrade" means.
   // On a trial the thing to buy is the plan being tried, not the one above it.
   const nextUp = $derived<Plan | null>(
-    trialing ? current : nextPlanAbove(current),
+    trialing ? current : inAppUpgradeTarget(current),
   );
   const maxed = $derived(nextUp === null);
+
+  // Monthly / Yearly choice for the buy button (yearly = 11 months' price).
+  // Not persisted: it is a per-visit choice, default Monthly.
+  let interval = $state<BillingInterval>('month');
 
   // Below the top tier this opens a Polar checkout for the NEXT tier, created
   // server-side from the licence; at the top it opens Polar's customer portal
@@ -122,7 +143,7 @@
     try {
       upgradeNotice = checkoutNotice(
         nextUp
-          ? await startCheckout('plan', nextUp)
+          ? await startCheckout('plan', nextUp, { interval })
           : await startSubscriptionPortal(),
       );
     } finally {
@@ -277,6 +298,32 @@
       >{t('plan.refresh')}</button
     >
     <div class="upgrade-wrap">
+      {#if !maxed}
+        <div
+          class="interval"
+          role="radiogroup"
+          aria-label={t('plan.interval.label')}
+        >
+          <label class:on={interval === 'month'}>
+            <input
+              type="radio"
+              name="plan-interval"
+              value="month"
+              bind:group={interval}
+            />
+            {t('plan.interval.month')}
+          </label>
+          <label class:on={interval === 'year'}>
+            <input
+              type="radio"
+              name="plan-interval"
+              value="year"
+              bind:group={interval}
+            />
+            {t('plan.interval.year')}
+          </label>
+        </div>
+      {/if}
       <!-- One button, two jobs: it sells the next tier until there is none, and
            then becomes the way into the subscription itself. Enabled at every
            tier — a top-tier subscriber still needs somewhere to cancel. -->
@@ -354,6 +401,27 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .interval {
+    display: flex;
+    border: 1px solid var(--panel-border);
+    border-radius: 7px;
+    overflow: hidden;
+    font-size: 12px;
+  }
+  .interval label {
+    padding: 5px 10px;
+    cursor: pointer;
+    color: var(--fg-muted);
+  }
+  .interval label.on {
+    background: var(--row-hover);
+    color: var(--fg);
+  }
+  .interval input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
   }
   .hint {
     font-size: 11px;

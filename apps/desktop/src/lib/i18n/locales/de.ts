@@ -8,8 +8,8 @@ export const de: Catalog = {
   "common.ok": "OK",
   "common.create": "Erstellen",
   "common.reset": "Zurücksetzen",
-  "common.dismiss": "Verwerfen",
-  "topbar.repoFallback": "Repository_name",
+  "common.dismiss": "Schließen",
+  "topbar.repoFallback": "Repository",
   "topbar.searchScope": "dieses Projekt",
   "topbar.settings": "Einstellungen",
   "topbar.account": "Konto",
@@ -33,40 +33,40 @@ export const de: Catalog = {
   "search.placeholder.tag": "Tags durchsuchen…",
   "logAnytime.enable": "Log Anytime aktivieren",
   "logAnytime.desc":
-    "Während die App geöffnet ist, wird dein Arbeitsverzeichnis in regelmäßigen Abständen auf einem dedizierten Branch gesichert — ein Sicherheitsnetz, zu dem du zurückkehren kannst.",
+    "Solange ADGitter geöffnet ist, werden in festen Abständen Snapshots deines Arbeitsverzeichnisses auf einem eigenen Branch gespeichert.",
   "logAnytime.branch": "Log-Branch",
   "logAnytime.interval": "Snapshot alle",
   "logAnytime.minutes": "Minuten",
-  "logAnytime.paidSection": "Hintergrundausführung & Komprimierung (Advance+)",
+  "logAnytime.paidSection": "Hintergrund & Snapshot-Konsolidierung (Advance+)",
   "logAnytime.background": "Im Hintergrund ausführen",
-  "logAnytime.periodicSquash": "Periodische Komprimierung",
+  "logAnytime.periodicSquash": "Regelmäßige Snapshot-Konsolidierung",
   "logAnytime.autoPush": "Auto-Push",
   "logAnytime.locked": "Erfordert den Advance-Plan",
-  "logAnytime.compactNow": "Jetzt komprimieren",
-  "logAnytime.compacting": "Wird komprimiert…",
-  "logAnytime.compactDone": "Log-Historie komprimiert.",
-  "logAnytime.compactNoop": "Bereits komprimiert.",
-  "logAnytime.compactFailed": "Komprimierung ist nicht verfügbar.",
-  "logAnytime.noRepo":
-    "Öffnen Sie ein Repository, um Log Anytime zu konfigurieren.",
+  "logAnytime.compactNow": "Jetzt konsolidieren",
+  "logAnytime.compacting": "Wird konsolidiert…",
+  "logAnytime.compactDone": "Snapshots konsolidiert.",
+  "logAnytime.compactNoop": "Nichts zu konsolidieren.",
+  "logAnytime.compactFailed":
+    "Snapshots konnten nicht konsolidiert werden. Versuche es später erneut.",
+  "logAnytime.noRepo": "Öffne ein Repository, um Log Anytime zu konfigurieren.",
   "crash.title": "Etwas ist schiefgelaufen",
   "crash.body":
-    "ADGitter ist auf einen unerwarteten Fehler gestoßen. Dein Repository ist sicher auf der Festplatte.",
+    "ADGitter ist auf einen unerwarteten Fehler gestoßen. Dein Repository ist nicht betroffen. Lade neu, um fortzufahren.",
   "crash.reported": "Ein Diagnosebericht wurde gesendet.",
   "crash.reload": "Neu laden",
-  "crash.dismiss": "Verwerfen",
+  "crash.dismiss": "Schließen",
   "user.language": "Sprache",
   "user.upgrade": "Upgrade",
   "user.logout": "Abmelden",
-  "user.replayTutorial": "Tour erneut ansehen",
+  "user.replayTutorial": "Tutorial erneut ansehen",
   "user.signIn": "Anmelden",
   "user.signingIn": "Im Browser fortfahren…",
   "user.signedOut": "Nicht angemeldet",
-  "user.signInUnavailable": "Anmeldung nicht konfiguriert",
-  "user.planCurrent": "Aktueller Tarif: {plan}",
+  "user.signInUnavailable": "Anmeldung nicht verfügbar",
+  "user.planCurrent": "Aktueller Plan: {plan}",
   "user.manageSubscription": "Abo verwalten",
   "user.manageSubscriptionTitle":
-    "Höchster Tarif — kündigen, Zahlungsmethode ändern oder Rechnungen ansehen",
+    "Öffnet im Browser: kündigen, Zahlungsmethode ändern oder Rechnungen ansehen",
   "portal.noSubscription": "Für dieses Konto wurde kein Abo gefunden.",
   "welcome.greeting": "Willkommen",
   "welcome.greetingName": "Willkommen {name}",
@@ -80,7 +80,7 @@ export const de: Catalog = {
   "tutorialUi.retry": "Erneut versuchen",
   "tutorialUi.working": "Wird bearbeitet…",
   "tutorialUi.blockedHint":
-    "Im Moment ist nur der hervorgehobene Bereich aktiv. Folge den Anweisungen auf dieser Karte.",
+    "Nur der hervorgehobene Bereich ist aktiv. Folge den Schritten in dieser Karte.",
   "tutorialUi.exit": "Tutorial beenden",
   "tutorialUi.exitConfirmTitle": "Tutorial beenden?",
   "tutorialUi.exitConfirmBody":
@@ -95,19 +95,19 @@ export const de: Catalog = {
     "Dein gesamter Verlauf als übersichtliche Karte, Spur für Spur. Klicken, per Rahmen markieren und ziehen – direkt im Graphen.",
   "welcomeTour.drag.title": "Zusammenführen, Rebase und Cherry-Pick per Ziehen",
   "welcomeTour.drag.body":
-    "Ziehe einen Branch oder Commit auf einen anderen, und ADGitter stellt dir nur die eine Frage, auf die es ankommt.",
+    "Zieh einen Branch oder Commit auf einen anderen und bestätige.",
   "welcomeTour.undo.title": "Rückgängig mit einem Klick",
   "welcomeTour.undo.body":
-    "Du hast es dir bei einem Zusammenführen, Rebase oder Reset anders überlegt? Mach es rückgängig und arbeite einfach weiter.",
+    "Merge, Rebase oder Reset mit einem Klick rückgängig machen.",
   "welcomeTour.surgery.title": "Eingriffe in den Verlauf",
   "welcomeTour.surgery.body":
     "Entferne eine Datei, die nie hätte committet werden dürfen, füge eine vergessene hinzu oder korrigiere eine alte Commit-Nachricht.",
-  "welcomeTour.logAnytime.title": "Log Anytime als Zeitmaschine",
+  "welcomeTour.logAnytime.title": "Log Anytime",
   "welcomeTour.logAnytime.body":
-    "Erstellt im Hintergrund Snapshots deiner Arbeit, sodass du zu jedem beliebigen Zeitpunkt zurückspulen kannst.",
+    "Erstellt automatisch Snapshots deiner Arbeit, sodass du zu jedem Zeitpunkt zurückkehren kannst.",
   "welcomeTour.themes.title": "Themen",
   "welcomeTour.themes.body":
-    "Gib dem Graphen deine eigene Note mit Farben und Stilen aus dem Theme-Store.",
+    "Ändere Farben und Stil des Graphen im Theme-Store.",
   "welcomeTour.issues.title": "Integrierter Issue-Tracker",
   "welcomeTour.issues.body":
     "Verbinde Jira, Asana, GitLab oder GitHub, erstelle einen Branch aus einem Issue und aktualisiere es während der Arbeit.",
@@ -117,7 +117,7 @@ export const de: Catalog = {
   "welcomeTour.choiceTitle": "Wie möchtest du starten?",
   "welcomeTour.startTitle": "Interaktives Tutorial starten",
   "welcomeTour.startBody":
-    "Übe jede Geste an einem Wegwerf-Demo-Repository. Deine eigenen Projekte bleiben unberührt.",
+    "Übe jede Geste in einem Demo-Repository. Deine eigenen Projekte bleiben unberührt.",
   "welcomeTour.directTitle": "ADGitter direkt verwenden",
   "welcomeTour.directBody":
     "Überspringe das Tutorial. Du kannst es jederzeit über das Kontomenü erneut abspielen.",
@@ -128,13 +128,13 @@ export const de: Catalog = {
   "firstUse.close": "Schließen",
   "firstUse.repo.title": "Mit einem Repository starten",
   "firstUse.repo.intro":
-    "ADGitter arbeitet mit einem Git-Repository in einem Ordner auf deinem Computer. Beide Wege beginnen auf dem Willkommensbildschirm.",
+    "ADGitter arbeitet mit Git-Repositorys in lokalen Ordnern. Beginne auf dem Startbildschirm.",
   "firstUse.repo.createTitle": "Ein leeres Repository erstellen",
   "firstUse.repo.createBody":
-    "Klicke auf Neu / Öffnen, wähle einen Ordner, der noch kein Git-Projekt ist, und bestätige mit Erstellen. ADGitter führt git init für dich aus.",
+    "Klicke auf „Neu / Öffnen“, wähle einen Ordner, der noch kein Git-Repository ist, und klicke auf „Erstellen“.",
   "firstUse.repo.openTitle": "Ein bestehendes Repository öffnen",
   "firstUse.repo.openBody":
-    "Klicke auf Neu / Öffnen und wähle einen Ordner, der bereits ein Git-Projekt enthält, oder klicke auf den Avatar eines zuletzt verwendeten Projekts, um direkt dorthin zurückzukehren.",
+    "Klicke auf „Neu / Öffnen“ und wähle einen Ordner mit einem Git-Repository, oder klicke auf ein zuletzt verwendetes Projekt.",
   "firstUse.remote.title": "Ein Remote verbinden",
   "firstUse.remote.intro":
     "Ein Remote-Repository bei GitHub, GitLab, Bitbucket oder Azure DevOps ist der Ort, an dem du deine Commits sicherst und teilst.",
@@ -149,7 +149,7 @@ export const de: Catalog = {
     "Lieber SSH? Lass die Remote-URL leer, dann verbindet sich ADGitter mit deinem SSH-Schlüssel.",
   "firstUse.tokens.title": "Persönliche Zugriffstoken",
   "firstUse.tokens.intro":
-    "Ein persönliches Zugriffstoken (PAT) ist ein passwortähnlicher Schlüssel, mit dem ADGitter für dich pushen, pullen oder Issues lesen kann – ohne dein echtes Passwort. Erstelle es auf der Website des Anbieters, kopiere es sofort und füge es in ADGitter ein.",
+    "Mit einem Personal Access Token (PAT) kann ADGitter ohne dein Passwort pushen, pullen und Issues lesen. Erstelle es auf der Website des Anbieters und füge es in ADGitter ein.",
   "firstUse.tokens.where":
     "Git-Token gehören unter Einstellungen → Allgemein → Zugriffstoken. Issue-Tracker-Token gehören unter Einstellungen → Issue-Panel.",
   "firstUse.tokens.safety":
@@ -190,9 +190,9 @@ export const de: Catalog = {
   "firstUse.issue.github.steps":
     "Öffne Settings → Developer settings → Fine-grained tokens und wähle Generate new token.\nWähle die Repositories und setze Issues: Read and write.\nErzeuge es und kopiere das Token.",
   "firstUse.done.title": "Alles bereit",
-  "firstUse.done.body":
-    "Öffne oder erstelle ein Repository, um loszulegen. Du kannst das Tutorial jederzeit über das Kontomenü erneut abspielen.",
-  "window.lockedUpsell": "Mehrere Fenster sind eine kostenpflichtige Funktion.",
+  "firstUse.done.body": "Öffne oder erstelle ein Repository, um loszulegen.",
+  "window.lockedUpsell":
+    "Mehrere Fenster erfordern einen kostenpflichtigen Plan. Upgrade unter Einstellungen → Plan.",
   "toolbar.branches": "Branches & Tags",
   "toolbar.files": "Geänderte Dateien",
   "toolbar.push": "Push",
@@ -206,26 +206,26 @@ export const de: Catalog = {
   "status.ahead": "Voraus",
   "status.behind": "Zurück",
   "status.signedOut": "Nicht angemeldet",
-  "status.configUnreadable": "Repo-Einstellungen nicht lesbar",
+  "status.configUnreadable": "Repository-Einstellungen nicht lesbar",
   "status.configUnreadableHint":
-    "adgitter.config.json konnte nicht gelesen werden, daher verwendet dieses Repository die Standardeinstellungen. Die Originaldatei wurde nach {file} kopiert — nichts wurde überschrieben.",
+    "adgitter.config.json konnte nicht gelesen werden, daher gelten die Standardeinstellungen. Die Originaldatei wurde nach {file} gesichert.",
   "status.configUnsavableHint":
-    "adgitter.config.json konnte weder gelesen noch beiseitekopiert werden. Für dieses Repository werden KEINE Einstellungsänderungen gespeichert, bis du die Datei reparierst oder verschiebst — überschrieben wird nichts.",
+    "adgitter.config.json konnte weder gelesen noch gesichert werden. Änderungen an den Einstellungen werden erst gespeichert, wenn du die Datei reparierst oder verschiebst.",
   "time.today": "Heute",
   "time.yesterday": "Gestern",
   "empty.openRepo": "Repository öffnen",
-  "empty.openHint": "Wähle ein lokales Git-Projekt zur Visualisierung.",
+  "empty.openHint": "Wähle ein lokales Git-Repository, um loszulegen.",
   "empty.firstBranch": "Erstelle deinen ersten Branch",
   "clone.gitUrl": "Remote-URL",
+  "clone.pat": "Persönliches Zugriffstoken (PAT)",
+  "clone.patHint":
+    "Für private HTTPS-Repositorys erforderlich. Für öffentliche Repositorys oder SSH-URLs leer lassen.",
   "clone.cloning": "Wird geklont…",
   "clone.recursive": "Rekursiv klonen (inkl. Submodule)",
   "clone.patToggle": "Persönliches Zugriffstoken (optional)",
-  "clone.pat": "Persönliches Zugriffstoken (PAT)",
-  "clone.patHint":
-    "Optional: Private HTTPS-Repositories benötigen ein Token (GitHub PAT / GitLab-Zugriffstoken / Bitbucket-Zugriffstoken). Für öffentliche Repositories oder ssh://-URLs leer lassen (es werden die SSH-Schlüssel des Systems verwendet).",
   "welcome.cloneRemote": "Von Remote klonen",
   "confirm.createRepo":
-    "Das ausgewählte Verzeichnis enthält kein Git-Projekt. Hier eins erstellen?",
+    "Dieser Ordner ist kein Git-Repository. Hier eines erstellen?",
   "common.close": "Schließen",
   "files.title": "Änderungen",
   "files.conflicted": "Konflikt",
@@ -234,21 +234,21 @@ export const de: Catalog = {
   "files.untracked": "Nicht verfolgt",
   "files.ignored": "Ignoriert",
   "files.loading": "Wird geladen…",
-  "files.clean": "Arbeitsverzeichnis ist sauber.",
+  "files.clean": "Keine Änderungen im Arbeitsverzeichnis.",
   "files.stage": "Bereitstellen",
   "files.unstage": "Aus Staging entfernen",
   "files.discard": "Änderungen verwerfen",
   "files.openFile": "Im Standardeditor öffnen",
   "commit.message": "Commit-Nachricht",
   "commit.usingAccountEmail":
-    "Hier ist keine git user.email gesetzt — dieser Commit wird als {email} verfasst.",
+    "Keine Git-user.email gesetzt. Dieser Commit verwendet {email} als Autor.",
   "commit.usingAccountEmailHow":
-    "Setze git config user.email, um unter einer anderen Adresse zu committen.",
+    "Um eine andere E-Mail zu verwenden, lege sie unter Einstellungen → Allgemein → Git-Identität fest.",
   "commit.title": "Neuer Commit",
   "commit.create": "Commit {n}",
   "commit.creating": "Wird committet…",
-  "commit.commitStaged": "{count} vorgemerkte committen",
-  "commit.nothingStaged": "Nichts vorgemerkt",
+  "commit.commitStaged": "{count} bereitgestellte committen",
+  "commit.nothingStaged": "Nichts bereitgestellt",
   "commitDetails.filter": "Filter",
   "commitDetails.loading": "Änderungen werden geladen…",
   "commitDetails.noChanges": "Keine Dateiänderungen.",
@@ -263,8 +263,7 @@ export const de: Catalog = {
   "commitDetails.purgeFile": "Datei aus Verlauf entfernen",
   "commitDetails.linkedIssue": "Verknüpftes Issue öffnen",
   "commitDetails.addFile": "Datei hinzufügen",
-  "commitDetails.addFilePickerTitle":
-    "Eine Datei aus dem Arbeitsverzeichnis hinzufügen",
+  "commitDetails.addFilePickerTitle": "Datei aus dem Arbeitsverzeichnis wählen",
   "commitDetails.addFileEmpty":
     "Keine geänderten Dateien im Arbeitsverzeichnis.",
   "diff.loading": "Diff wird geladen…",
@@ -296,56 +295,53 @@ export const de: Catalog = {
   "general.beforeCommit": "Vor Commit",
   "general.notify": "Benachrichtigen",
   "general.always": "Immer",
-  "general.autoPullSeconds": "Reaktionszeit",
+  "general.autoPullSeconds": "Countdown",
   "general.seconds": "Sekunden",
   "autoPull.title": "{before}: vom Remote pullen?",
   "autoPull.body":
-    "Pullen bringt diesen Branch auf den aktuellen Stand, bevor die Operation läuft. „Jetzt nicht“ führt sie ohne Pull aus; „Abbrechen“ verwirft sie.",
-  "autoPull.skipped":
-    "„Jetzt nicht“ gedrückt — die Operation läuft ohne Pull weiter.",
-  "autoPull.cancelled":
-    "„Abbrechen“ gedrückt — die Operation wurde abgebrochen.",
+    "„Nicht jetzt“ fährt ohne Pull fort. „Abbrechen“ stoppt den Vorgang.",
+  "autoPull.skipped": "Ohne Pull fortgefahren.",
+  "autoPull.cancelled": "Vorgang abgebrochen.",
   "autoPull.failed":
-    "{before}: der Pull ist fehlgeschlagen, daher wurde nichts ausgeführt. {reason}",
+    "{before}: Pull fehlgeschlagen, der Vorgang wurde nicht ausgeführt. {reason}",
   "autoPull.conflicted":
-    "{before}: der Pull ist an Konflikten gestoppt — löse sie zuerst auf; nichts wurde ausgeführt.",
-  "autoPull.pending": "Eine Auto-Pull-Abfrage wartet noch auf eine Antwort.",
+    "{before}: Beim Pull sind Konflikte aufgetreten, der Vorgang wurde nicht ausgeführt. Löse die Konflikte und versuche es erneut.",
+  "autoPull.pending": "Beantworte zuerst die offene Auto-Pull-Abfrage.",
   "general.unstaged": "Nicht bereitgestellte Dateien",
-  "general.undoRedo": "Rückgängig / Wiederholen",
-  "general.times": "Mal",
+  "general.undoRedo": "Rückgängig-Verlauf",
+  "general.times": "Schritte",
   "general.git": "Git",
   "general.dryRun": "Testlauf",
   "general.gitIdentity": "Git-Identität",
   "general.gitName": "Git-Name",
   "general.gitEmail": "Git-E-Mail",
   "general.useProjectEmail": "Projektidentität verwenden",
-  "general.gitEmailHintGlobal":
-    "Git-Identität gilt für alle Repositories (~/.gitconfig)",
+  "general.gitEmailHintGlobal": "Gilt für alle Repositorys (~/.gitconfig)",
   "general.gitEmailHintProject":
-    "Nur dieses Repository (.git/config); überschreibt die globale Git-Identität",
+    "Nur dieses Repository (.git/config). Überschreibt die globale Identität.",
   "general.useAccountIdentity": "Identität des angemeldeten Kontos verwenden",
   "general.accountIdentityHint":
-    "Nur dieses Repository (.git/config); überschreibt sie mit der Identität des Kontos",
+    "Nur dieses Repository (.git/config). Verwendet Name und E-Mail deines Kontos.",
   "general.accountIdentityNoAccount":
     "Anmelden, um die Identität des Kontos zu verwenden",
   "general.identityFallbackHint":
-    "Da kein Name / keine E-Mail gesetzt ist, wird der Standardwert verwendet",
+    "Kein Name oder keine E-Mail gesetzt. Der Standardwert wird verwendet.",
   "general.hideGhosts": "Unreferenzierte Commits ausblenden",
   "general.hideGhostsHint":
-    "Commits, die nur durch Rückgängig-Sicherungen nach einer Verlaufsumschreibung erhalten bleiben",
+    "Alte Commits, die nach dem Umschreiben des Verlaufs nur für Rückgängig behalten werden",
   "general.remoteHeading": "Remote & Authentifizierung",
   "general.remoteUrl": "Remote-URL",
   "general.accessToken": "Zugriffstoken",
   "general.authHint":
-    "Verwendet ein HTTPS-Zugriffstoken (PAT) für Fetch / Pull / Push. Passwort-Authentifizierung wird nicht unterstützt.",
+    "Wird für Fetch, Pull und Push über HTTPS verwendet. Passwörter werden nicht unterstützt.",
   "general.openTokenPage": "Wo erhalte ich ein Zugriffstoken?",
   "general.remoteNoRepo":
     "Öffne ein Repository, um dessen Remote-URL und Zugriffstoken zu konfigurieren.",
   "general.remoteOverrideHint":
-    "Der .git-Remote dieses Repositories ist {url}. Gib hier eine URL ein, um stattdessen diese zu verwenden (mit deinem Token); lass es leer, um den .git-Remote per SSH-Schlüssel zu verwenden.",
+    "Aktuelles Remote: {url}. Gib eine URL ein, um stattdessen diese mit deinem Token zu verwenden, oder lass das Feld leer, um das aktuelle Remote per SSH-Schlüssel zu nutzen.",
   "panel.resize": "Zum Ändern der Panelbreite ziehen",
   "remote.notHttps":
-    "Ein Zugriffstoken ist gesetzt, aber dieser Remote ist keine HTTPS-URL —— ein Token funktioniert nur über HTTPS (und würde über einfaches http offengelegt). Push, Pull und das Erstellen von Merge Requests oder Issues sind deaktiviert. Entferne das Token, um über SSH zu verbinden, oder wechsle den Remote zu einer HTTPS-URL.",
+    "Zugriffstokens funktionieren nur mit HTTPS-Remotes, daher sind Push, Pull sowie das Erstellen von Merge Requests und Issues deaktiviert. Stelle das Remote auf eine HTTPS-URL um oder entferne das Token, um SSH zu verwenden.",
   "personalize.graphTheme": "Graph-Thema",
   "personalize.textSize": "Textgröße",
   "personalize.small": "Klein",
@@ -369,15 +365,9 @@ export const de: Catalog = {
     "Der eingebaute Metro-Graph — klare Schienen und volle Knoten.",
   "graphTheme.midnight.description":
     "Eine dunkelblaue Fläche mit sanften, hellen Schienen — angenehm für die Augen bei Nacht.",
-  "graphTheme.synthwave.description":
-    "Retro-futuristischer Neon-Sonnenuntergang: leuchtende, branch-getönte Knoten, spurgefärbte Glow-Schienen, eine gestreifte Sonne und CRT-Scanlines.",
-  "graphTheme.blueprint.description":
-    "Technische-Zeichnung-Look: blaupausenblauer Hintergrund, schraffierte Schienen und Zirkel-Knoten.",
-  "graphTheme.hero.description":
-    "Pixel-Art-RPG-Welt: ein Held mit Schwert und Schild, ein Dorf und steinerne Straßenschienen, die sich über die Karte schlängeln.",
   "shortcut.pressKeys": "Tasten drücken…",
   "shortcut.conflict":
-    "Einige Tastenkombinationen stehen im Konflikt — löse sie vor dem Speichern auf.",
+    "Einige Tastenkürzel überschneiden sich. Ändere sie vor dem Speichern.",
   "shortcut.restoreDefaults": "Standardwerte wiederherstellen",
   "shortcut.action.switchHandTool": "Handwerkzeug umschalten",
   "shortcut.action.pull": "Pull",
@@ -388,7 +378,7 @@ export const de: Catalog = {
   "shortcut.action.showTagPanel": "Tag-Panel anzeigen",
   "shortcut.action.showSettingPanel": "Einstellungs-Panel anzeigen",
   "menu.cherryPickOnto": "Cherry-Pick auf {branch}",
-  "menu.revert": "Diesen Commit zurücksetzen",
+  "menu.revert": "Revert dieses Commits",
   "menu.reword": "Nachricht umformulieren…",
   "menu.squash": "Zu einem Commit zusammenfassen…",
   "menu.resetMixed": "Branch hierher zurücksetzen (mixed)",
@@ -410,11 +400,11 @@ export const de: Catalog = {
   "createBranch.placeholder": "feature/mein-branch",
   "remoteAdopt.title": "Diesen Remote-Branch verfolgen?",
   "remoteAdopt.body":
-    "{branch} existiert lokal schon, verfolgt aber nichts. Upstream auf {remote} setzen und auschecken?",
+    "Der lokale Branch {branch} hat keinen Upstream. Soll er {remote} folgen und ausgecheckt werden?",
   "remoteAdopt.confirm": "Upstream setzen & auschecken",
   "remotePull.title": "Zum Abgleichen pullen?",
   "remotePull.body":
-    "{branch} liegt {behind} Commit(s) hinter {remote}. Jetzt pullen, um vorzuspulen?",
+    "{branch} liegt {behind} Commit(s) hinter {remote}. Jetzt pullen?",
   "remotePull.confirm": "Pullen",
   "remotePull.skip": "Jetzt nicht",
   "notice.remoteInSync":
@@ -422,7 +412,7 @@ export const de: Catalog = {
   "notice.remoteLocalAhead":
     "{branch} ausgecheckt — {ahead} Commit(s) vor {remote}; es gibt nichts zu pullen.",
   "notice.remoteDiverged":
-    "{branch} ausgecheckt — {branch} und {remote} sind auseinandergelaufen ({ahead} vor, {behind} zurück); ein Pull würde mergen, das bleibt dir überlassen.",
+    "{branch} ausgecheckt. Der Branch ist von {remote} abgewichen ({ahead} voraus, {behind} zurück). Pulle manuell, um zusammenzuführen.",
   "notice.remoteUpstreamSet":
     "{branch} verfolgt jetzt {remote} und ist ausgecheckt.",
   "notice.remotePullSkipped":
@@ -434,14 +424,13 @@ export const de: Catalog = {
   "remoteCheckout.create": "Erstellen & auschecken",
   "remoteCheckout.detached": "Detached auschecken",
   "checkoutChoice.title": "Branch zum Auschecken wählen",
-  "checkoutChoice.body":
-    "Dieser Commit hat mehrere lokale Branches. Welchen möchtest du auschecken?",
-  "op.revert.title": "Commit zurücksetzen",
+  "checkoutChoice.body": "Mehrere lokale Branches zeigen auf diesen Commit.",
+  "op.revert.title": "Revert des Commits",
   "op.revert.body":
     "Erstellt einen neuen Commit, der „{subject}“ rückgängig macht.",
-  "op.revert.confirm": "Zurücksetzen",
-  "op.cherryPick.titleOne": "Commit auswählen (Cherry-Pick)",
-  "op.cherryPick.titleMany": "Commits auswählen (Cherry-Pick)",
+  "op.revert.confirm": "Revert",
+  "op.cherryPick.titleOne": "Cherry-Pick eines Commits",
+  "op.cherryPick.titleMany": "Cherry-Pick mehrerer Commits",
   "op.cherryPick.body": "{what} auf {branch} anwenden.",
   "op.cherryPick.whatOne": "„{subject}“",
   "op.cherryPick.whatMany": "{n} Commits",
@@ -449,8 +438,7 @@ export const de: Catalog = {
   "op.reset.title": "Zurücksetzen ({mode})",
   "op.reset.body": "{branch} zu {short} verschieben. {effect}",
   "op.reset.effectHard": "Änderungen im Arbeitsverzeichnis werden verworfen.",
-  "op.reset.effectSoft":
-    "Änderungen bleiben erhalten und weiterhin bereitgestellt.",
+  "op.reset.effectSoft": "Änderungen bleiben erhalten und bereitgestellt.",
   "op.reset.effectKeep": "Änderungen bleiben im Arbeitsverzeichnis erhalten.",
   "op.reset.confirm": "Zurücksetzen",
   "graph.resetTip.mixed":
@@ -463,23 +451,23 @@ export const de: Catalog = {
     "{n} Commits per Cherry-Pick auf neuen Branch bei {short}",
   "op.drop.title": "Commit verwerfen",
   "op.drop.body":
-    "Entfernt „{subject}“ und spielt die Folge-Commits ohne diesen erneut ab.",
+    "„{subject}“ aus dem Verlauf entfernen. Spätere Commits werden neu geschrieben.",
   "op.drop.confirm": "Verwerfen",
   "op.reword.title": "Commit-Nachricht umformulieren",
   "op.reword.body":
-    "Bearbeite die Nachricht dieses Commits. Folge-Commits werden darauf neu geschrieben.",
+    "Bearbeite die Nachricht unten. Spätere Commits werden neu geschrieben.",
   "op.reword.confirm": "Nachricht speichern",
   "op.squash.title": "Commits zusammenfassen",
   "op.squash.body":
-    "Fasst diese {n} Commits mit der unten stehenden Nachricht zu einem zusammen. Folge-Commits werden darauf neu geschrieben.",
+    "{n} Commits mit der Nachricht unten zu einem zusammenfassen. Spätere Commits werden neu geschrieben.",
   "op.squash.confirm": "Zusammenfassen",
   "op.purgeFile.title": "Datei aus Verlauf entfernen",
   "op.purgeFile.body":
-    "Entfernt „{path}“ aus „{subject}“ — und aus jedem nachfolgenden Commit bis zur Branch-Spitze. Dies ist eine umfangreiche Änderung: Sie schreibt diesen Commit und alle seine Folge-Commits neu.",
+    "„{path}“ aus „{subject}“ und allen späteren Commits dieses Branches entfernen. Alle diese Commits werden neu geschrieben.",
   "op.purgeFile.confirm": "Datei entfernen",
   "op.addFile.title": "Datei zu Commit hinzufügen",
   "op.addFile.body":
-    "Schreibt „{path}“ in „{subject}“ — und in jeden nachfolgenden Commit bis zur Branch-Spitze. Dies ist eine umfangreiche Änderung: Sie schreibt diesen Commit und alle seine Folge-Commits neu.",
+    "„{path}“ zu „{subject}“ und allen späteren Commits dieses Branches hinzufügen. Alle diese Commits werden neu geschrieben.",
   "op.addFile.confirm": "Datei hinzufügen",
   "op.merge.title": "Branch zusammenführen",
   "op.merge.body":
@@ -488,7 +476,7 @@ export const de: Catalog = {
   "op.mergeBranches.body":
     "{source} in {target} zusammenführen (wenn möglich Fast-Forward).",
   "op.mergeBranches.bodyCheckout":
-    "{target} auschecken und dann {source} hineinführen (wenn möglich Fast-Forward).",
+    "{target} auschecken und {source} darin zusammenführen (wenn möglich Fast-Forward).",
   "op.rebase.title": "Branch rebasen",
   "op.rebase.body":
     "Spielt die Commits von {branch} auf {onto} erneut ab. Dies schreibt diese Commits neu.",
@@ -496,7 +484,7 @@ export const de: Catalog = {
   "op.rebaseBranch.body":
     "Spielt die Commits von {branch} auf {onto} erneut ab. Dies schreibt diese Commits neu.",
   "op.rebaseBranch.bodyCheckout":
-    "Spielt die Commits von {branch} auf {onto} erneut ab, wechselt dann zurück zu deinem aktuellen Branch und stellt dein Arbeitsverzeichnis exakt so wieder her, wie es jetzt ist. Dies schreibt diese Commits neu.",
+    "Die Commits von {branch} auf {onto} neu anwenden. Dein aktueller Branch und dein Arbeitsverzeichnis bleiben unverändert. Diese Commits werden neu geschrieben.",
   "op.cherryPickNewBranch.title": "Cherry-Pick auf neuen Branch",
   "op.cherryPickNewBranch.bodyOne":
     "Erstellt einen neuen Branch bei {short} und wendet 1 Commit per Cherry-Pick darauf an.",
@@ -505,14 +493,14 @@ export const de: Catalog = {
   "op.cherryPickNewBranch.confirm": "Cherry-Pick",
   "op.removeBranch.title": "Branch entfernen",
   "op.removeBranch.body":
-    "Löscht die Branch-Bezeichnung „{name}“. Commits, die nur von ihm aus erreichbar sind, werden unerreichbar (bleiben bis zur Garbage Collection erhalten).",
+    "Branch „{name}“ löschen. Commits, die nur auf diesem Branch liegen, sind danach nicht mehr erreichbar.",
   "op.removeBranch.confirm": "Branch entfernen",
   "op.forcePush.title": "Force Push",
   "op.forcePush.body":
-    "Dies überschreibt den Remote-Branch mit deinem lokalen Verlauf. Commits, die andere gepusht haben und die nicht in deinem lokalen Verlauf enthalten sind, können dauerhaft verloren gehen.",
+    "Den Remote-Branch mit deinem lokalen Verlauf überschreiben. Commits auf dem Remote, die du lokal nicht hast, gehen verloren.",
   "op.forcePush.confirm": "Force Push",
   "resolve.banner":
-    "Konflikt bei der Anwendung von {short} ({op} auf {branch}) — löse jede konfliktbehaftete Datei auf, stelle sie bereit und fahre dann fort.",
+    "Konflikt beim Anwenden von {short} ({op} auf {branch}). Löse jede Konfliktdatei, stelle sie bereit und klicke dann auf „Fortfahren“.",
   "resolve.continue": "Fortfahren",
   "resolve.abort": "Abbrechen",
   "resolve.stageAllFirst":
@@ -521,6 +509,24 @@ export const de: Catalog = {
   "resolve.abortConfirm.body":
     "Alles wird auf den Zustand vor Beginn der Operation zurückgesetzt. Alle von dir vorgenommenen Konfliktlösungen werden verworfen.",
   "resolve.abortConfirm.confirm": "Abbrechen",
+  "resolve.bannerExternal":
+    "Ein außerhalb von ADGitter gestartetes {op} läuft ({short} auf {branch}) — schließe es ab und fahre fort, oder brich es ab.",
+  "resolve.stashedNote":
+    "Deine nicht committeten Änderungen wurden automatisch gestasht und werden beim Fortfahren oder Abbrechen wiederhergestellt.",
+  "resolve.forceDiscard": "Pausierten Zustand erzwungen verwerfen",
+  "resolve.forceDiscardConfirm.title":
+    "Pausierten Zustand erzwungen verwerfen?",
+  "resolve.forceDiscardConfirm.body":
+    "Erzwungenes Verwerfen setzt alles auf den Zustand vor Beginn der Operation zurück, einschließlich deiner nicht committeten Änderungen. Beim Auflösen vorgenommene Änderungen gehen verloren. Nutze es nur, wenn Abbrechen immer wieder fehlschlägt.",
+  "resolve.forceDiscardConfirm.confirm": "Erzwungen verwerfen",
+  "resolve.stashHint":
+    "Deine Änderungen liegen im Stash ({oid}). Führe `git stash pop` aus, um sie wiederherzustellen.",
+  "resolve.finishedWarning": "{op} wurde beendet, aber: {message}",
+  "notice.pauseDiscarded": "Pausierter Zustand verworfen.",
+  "notice.forceAborted":
+    "Zurück im Zustand vor dem {op} auf {branch}; deine nicht committeten Änderungen wurden wiederhergestellt.",
+  "resolve.forceDiscardWarning":
+    "Erzwungenes Verwerfen mit Problemen beendet: {warnings}",
   "branch.head": "HEAD",
   "notice.undid": "{op} rückgängig gemacht",
   "notice.nothingToUndo": "Nichts rückgängig zu machen",
@@ -539,7 +545,7 @@ export const de: Catalog = {
   "notice.opAborted":
     "Operation abgebrochen — vorheriger Zustand wiederhergestellt.",
   "notice.remapSkipped":
-    "Verlauf umgeschrieben, aber diese Branches konnten nicht automatisch neu gebasiert werden (ihre Änderungen stehen im Konflikt): {branches}",
+    "Verlauf umgeschrieben. Diese Branches haben Konflikte und wurden nicht rebased: {branches}. Rebase sie manuell.",
   "notice.branchCreated": "Branch {name} erstellt.",
   "notice.detachedAt": "{short} ausgecheckt (detached HEAD).",
   "notice.openFailed":
@@ -569,16 +575,17 @@ export const de: Catalog = {
   "themeStore.notForSale.hint":
     "Dieses Theme ist noch nicht käuflich. Bitte später erneut nachsehen.",
   "themeStore.downloading": "Wird heruntergeladen…",
+  "themeStore.update": "Aktualisieren",
+  "themeStore.updating": "Wird aktualisiert…",
+  "themeStore.updateAvailable": "Update verfügbar",
   "themeStore.error.offline":
-    "Dieses Thema konnte nicht heruntergeladen werden — prüfe deine Verbindung. Dein aktuelles Thema bleibt unverändert.",
-  "themeStore.error.signIn":
-    "Melde dich an, um dieses Thema herunterzuladen. Dein aktuelles Thema bleibt unverändert.",
+    "Theme konnte nicht heruntergeladen werden. Prüfe deine Verbindung und versuche es erneut.",
+  "themeStore.error.signIn": "Melde dich an, um dieses Theme herunterzuladen.",
   "themeStore.error.notOwned":
-    "Dieses Thema gehört noch nicht zu deinen Käufen. Dein aktuelles Thema bleibt unverändert.",
-  "themeStore.error.notFound":
-    "Dieses Thema ist nicht mehr verfügbar. Dein aktuelles Thema bleibt unverändert.",
+    "Du hast dieses Theme nicht gekauft. Falls doch, klicke auf „Käufe aktualisieren“.",
+  "themeStore.error.notFound": "Dieses Theme ist nicht mehr verfügbar.",
   "themeStore.error.rejected":
-    "Dieses Thema hat die Sicherheitsprüfung nicht bestanden und wurde nicht installiert. Dein aktuelles Thema bleibt unverändert.",
+    "Dieses Theme hat die Sicherheitsprüfung nicht bestanden und wurde nicht installiert.",
   "checkout.signingIn": "Warten auf die Anmeldung…",
   "checkout.signInCancelled":
     "Anmeldung abgebrochen – es wurde nichts gekauft.",
@@ -586,15 +593,17 @@ export const de: Catalog = {
     "Zeitüberschreitung bei der Anmeldung – es wurde nichts gekauft.",
   "checkout.signInFailed":
     "Anmeldung konnte nicht abgeschlossen werden – es wurde nichts gekauft.",
-  "checkout.signInUnavailable": "Anmeldung ist derzeit nicht verfügbar.",
-  "checkout.unavailable": "Checkout ist derzeit nicht verfügbar.",
+  "checkout.signInUnavailable":
+    "Anmeldung ist gerade nicht möglich. Versuche es später erneut.",
+  "checkout.unavailable":
+    "Der Bezahlvorgang ist gerade nicht verfügbar. Versuche es später erneut.",
   "checkoutReturn.processing": "Kauf wird abgeschlossen…",
   "checkoutReturn.unlockedTheme":
-    "Kauf abgeschlossen — dein neues Theme ist freigeschaltet und kann angewendet werden.",
+    "Kauf abgeschlossen. Dein Theme kann jetzt angewendet werden.",
   "checkoutReturn.unlocked":
     "Kauf abgeschlossen — dein Konto wurde aktualisiert.",
   "checkoutReturn.pending":
-    "Die Zahlungsbestätigung ist noch nicht eingetroffen. Nichts ist verloren — dein Kauf wird freigeschaltet, sobald sie ankommt. Prüfe es in ein paar Minuten erneut oder öffne ADGitter neu.",
+    "Die Zahlung wird noch bestätigt. Dein Kauf wird freigeschaltet, sobald sie bestätigt ist. Klicke in ein paar Minuten auf „Erneut prüfen“.",
   "checkoutReturn.signInNeeded":
     "Melde dich an, um deinen Kauf freizuschalten.",
   "checkoutReturn.checkAgain": "Erneut prüfen",
@@ -608,32 +617,32 @@ export const de: Catalog = {
   "account.signOut": "Abmelden",
   "account.signOutConfirm.title": "Auf diesem Gerät abmelden?",
   "account.signOutConfirm.body":
-    "Das Abmelden entfernt die auf diesem Gerät gespeicherte Lizenz: bezahlte Funktionen und gekaufte Themes werden nicht mehr verfügbar sein. Beim erneuten Anmelden kommt alles zurück.",
+    "Bezahlte Funktionen und gekaufte Themes sind auf diesem Gerät erst wieder verfügbar, wenn du dich erneut anmeldest.",
   "account.signOutConfirm.bodyOffline":
-    "Du scheinst offline zu sein. Die Anmeldung wird online geprüft, deshalb kommst du erst wieder in dieses Konto, wenn du eine Verbindung hast. Das Abmelden entfernt trotzdem die auf diesem Gerät gespeicherte Lizenz: bezahlte Funktionen und gekaufte Themes werden nicht mehr verfügbar sein. Beim erneuten Anmelden kommt alles zurück.",
+    "Du bist offline. Bezahlte Funktionen und gekaufte Themes sind auf diesem Gerät dann nicht verfügbar, und du kannst dich erst wieder anmelden, wenn du online bist.",
   "account.signOutIncomplete":
-    "Du bist abgemeldet, aber die auf diesem Gerät gespeicherte Lizenz konnte nicht entfernt werden. Bezahlte Funktionen bleiben möglicherweise entsperrt, bis du ADGitter neu startest.",
+    "Du bist abgemeldet, aber die Lizenz auf diesem Gerät konnte nicht entfernt werden. Starte ADGitter neu, um die Abmeldung abzuschließen.",
   "account.name": "Name",
   "account.email": "E-Mail",
   "account.username": "Benutzername",
-  "account.manageHint": "Diese öffnen das Kontoportal in deinem Browser.",
+  "account.manageHint": "Öffnet im Browser.",
   "account.emailCommitDefault":
-    "Wird nur als Commit-Autor verwendet, wenn git keine eigene user.email hat; eine konfigurierte user.email gewinnt immer.",
+    "Wird nur als Commit-Autor-E-Mail verwendet, wenn keine Git-user.email gesetzt ist.",
   "account.manageAccount": "Konto verwalten",
   "account.password": "Passwort & Sicherheit",
   "account.mfa": "Zwei-Faktor-Authentifizierung",
   "account.mfaNotConfigured":
-    "Die Zwei-Faktor-Authentifizierung ist für ADGitter noch nicht aktiviert — sie erscheint auf der Sicherheitsseite von Clerk erst, wenn ein Administrator sie einschaltet.",
+    "Zwei-Faktor-Authentifizierung ist noch nicht verfügbar.",
   "account.organization": "Organisation",
   "account.payment": "Zahlungsmethoden",
   "plan.currentBadge": "Aktuell",
   "plan.upgrade": "Upgrade",
-  "plan.refresh": "Berechtigung aktualisieren",
+  "plan.refresh": "Plan aktualisieren",
   "adGate.title": "Die kostenlose Version ist werbefinanziert",
   "adGate.body":
-    "In der kostenlosen Version von ADGitter wird unten im Fenster eine Anzeige eingeblendet. Die Werbeeinnahmen ermöglichen es uns, die Software weiter zu pflegen und zu entwickeln. Wenn Sie keine Werbung sehen möchten, können Sie zu einem kostenpflichtigen Plan wechseln.",
+    "Die kostenlose Version zeigt eine Anzeige am unteren Fensterrand. Anzeigen finanzieren die Entwicklung von ADGitter. Wähle einen kostenpflichtigen Plan, um Anzeigen zu entfernen.",
   "adGate.data":
-    "Die Anzeigen stammen von Carbon Ads; beim Einblenden erhält Carbon Ads Ihre IP-Adresse und Browserinformationen.",
+    "Die Anzeigen stammen von Carbon Ads; beim Einblenden erhält Carbon Ads deine IP-Adresse und Browserinformationen.",
   "adGate.privacy": "Datenschutzerklärung",
   "adGate.accept": "Werbung akzeptieren und kostenlos weiter nutzen",
   "adGate.buy": "Zu einem kostenpflichtigen Plan wechseln",
@@ -645,7 +654,7 @@ export const de: Catalog = {
   "ad.remove": "Werbung entfernen",
   "crashConsent.label": "Fehlerberichte",
   "crashConsent.message":
-    "Absturz- und Fehlerberichte senden, damit wir Probleme beheben können? Die Berichte gehen über Sentry, E-Mail-Adressen und Dateipfade werden entfernt, Ihr Code ist nie enthalten. Sie können das später unter Einstellungen → Datenschutz ändern.",
+    "Absturz- und Fehlerberichte senden, damit wir Probleme beheben können? Die Berichte gehen über Sentry, E-Mail-Adressen und Dateipfade werden entfernt, dein Code ist nie enthalten. Du kannst das unter Einstellungen → Datenschutz ändern.",
   "crashConsent.allow": "Erlauben",
   "crashConsent.deny": "Nein danke",
   "settings.privacy": "Datenschutz",
@@ -656,23 +665,23 @@ export const de: Catalog = {
   "privacy.adsPaid":
     "Kostenpflichtige Pläne zeigen keine Werbung und laden keinen Werbecode.",
   "privacy.adsWithdrawPay":
-    "Sie haben der Werbung zugestimmt. Wenn Sie widerrufen, müssen Sie erneut zustimmen oder zu einem kostenpflichtigen Plan wechseln, um die kostenlose Version weiter zu nutzen.",
+    "Du hast der Werbung zugestimmt. Wenn du die Einwilligung widerrufst, musst du erneut zustimmen oder einen kostenpflichtigen Plan wählen, um ADGitter weiter zu nutzen.",
   "privacy.adsWithdrawFree":
-    "Sie haben der Werbung zugestimmt. Wenn Sie widerrufen, wird keine Werbung mehr angezeigt.",
+    "Du hast der Werbung zugestimmt. Wenn du widerrufst, wird keine Werbung mehr angezeigt.",
   "privacy.adsNotGiven":
-    "Sie haben der Werbung nicht zugestimmt, daher wird keine geladen.",
+    "Du hast der Werbung nicht zugestimmt, daher wird keine geladen.",
   "privacy.adsWithdraw": "Einwilligung widerrufen",
   "trial.offer": "{plan} {days} Tage kostenlos testen",
   "trial.note":
-    "Keine Karte nötig, es wird nichts berechnet. Danach sind Sie automatisch wieder bei Free – kaufen Sie jederzeit, um weiterzumachen. Ein Test pro Computer und pro Konto.",
+    "Keine Karte nötig. Nach Ablauf der Testphase kehrst du zu Free zurück. Eine Testphase pro Computer und Konto.",
   "trial.start": "Kostenlosen Test starten",
   "trial.starting": "Wird gestartet…",
   "trial.active": "{plan}-Test – endet am {date}.",
-  "trial.ended": "Ihr {plan}-Test ist am {date} abgelaufen.",
+  "trial.ended": "Dein {plan}-Test ist am {date} abgelaufen.",
   "trial.used":
     "Dieser Computer oder dieses Konto hat den kostenlosen Test bereits genutzt.",
   "trial.failed":
-    "Der Test lässt sich gerade nicht starten. Bitte versuchen Sie es später erneut.",
+    "Der Test konnte nicht gestartet werden. Versuche es später erneut.",
   "trial.badge": "Test",
   "trial.buy": "{plan} kaufen",
   "plan.feature": "Funktion",
@@ -680,17 +689,22 @@ export const de: Catalog = {
   "plan.basic": "Basic",
   "plan.advance": "Advance",
   "plan.enterprise": "Enterprise",
+  "plan.team": "Team",
+  "plan.interval.label": "Abrechnungszeitraum",
+  "plan.interval.month": "Monatlich",
+  "plan.interval.year": "Jährlich – 1 Monat sparen",
   "plan.feat.noAd": "Anzeigen entfernen",
   "plan.feat.applyTheme": "Benutzerdefiniertes Thema anwenden",
   "plan.feat.logBackground":
-    "Log Anytime Hintergrundausführung + periodische Komprimierung",
+    "Log Anytime im Hintergrund + regelmäßige Snapshot-Konsolidierung",
   "plan.feat.tickets": "Priorisierte Support-Tickets",
+  "plan.feat.multiWindow": "Mehrere Fenster",
   "plan.feat.seats": "Team-Plätze",
   "plan.feat.devices": "Gleichzeitige Geräte",
   "plan.seatsAddOn": "{seats} (Zusatzplätze erhältlich)",
-  "deviceSeat.limitTitle": "Gerätelimit für die Anmeldung überschritten",
+  "deviceSeat.limitTitle": "Gerätelimit erreicht",
   "deviceSeat.limitBody":
-    "Mit OK wird das älteste Gerät abgemeldet und dieses Gerät angemeldet.",
+    "Klicke auf „OK“, um dein ältestes Gerät abzumelden und dich hier anzumelden.",
   "devices.usage": "{used} von {max} Geräten",
   "devices.thisDevice": "Dieses Gerät",
   "devices.remove": "Entfernen",
@@ -709,9 +723,9 @@ export const de: Catalog = {
   "webhook.scope.rename_branch": "Branch umbenennen",
   "webhook.scope.delete_branch": "Branch löschen",
   "issueProvider.description":
-    "Verbinde ein externes Tracking-System mit diesem Repository. Dessen Issues öffnen sich im Issue-Panel, und Bearbeitungen werden zurücksynchronisiert.",
+    "Verbinde einen Issue-Tracker mit diesem Repository. Änderungen im Issue-Panel werden dorthin synchronisiert.",
   "issueProvider.noRepo":
-    "Öffne ein Repository, um einen Issue-Anbieter zu verbinden.",
+    "Öffne ein Repository, um einen Issue-Tracker zu verbinden.",
   "issueProvider.providerLabel": "Anbieter",
   "issueProvider.deploymentLabel": "Bereitstellung",
   "issueProvider.deployment.cloud": "Cloud",
@@ -738,15 +752,15 @@ export const de: Catalog = {
   "issueProvider.connecting": "Verbindung wird hergestellt…",
   "issueProvider.disconnect": "Trennen",
   "issueProvider.invalidToken":
-    "Dieses Zugriffstoken hat die Validierung nicht bestanden.",
+    "Ungültiges Zugriffstoken. Prüfe das Token und seine Berechtigungen.",
   "issueProvider.errHostRequired":
     "Für diesen Anbieter ist eine Host-URL erforderlich.",
   "issueProvider.errEmailRequired":
     "Für Jira Cloud ist eine E-Mail-Adresse erforderlich.",
   "issueProvider.errVerifyFailed":
-    "Die Anmeldedaten konnten nicht überprüft werden.",
+    "Zugriffstoken konnte nicht überprüft werden.",
   "issueProvider.switchHint":
-    "Das Verbinden eines Anbieters ersetzt den derzeit mit diesem Repository verbundenen Anbieter.",
+    "Beim Verbinden wird der aktuell mit diesem Repository verbundene Tracker ersetzt.",
   "issueProvider.boundTo": "Verbunden mit {provider}",
   "issueProvider.state.disconnected": "Getrennt",
   "issueProvider.state.connected": "Verbunden",
@@ -757,17 +771,17 @@ export const de: Catalog = {
   "issueProvider.provider.github": "GitHub",
   "issueProvider.credentialSaved": "Zugriffstoken gespeichert {masked}",
   "issueProvider.credentialSavedHint":
-    "Im Schlüsselbund des Systems gespeichert und beim nächsten Start automatisch wiederverwendet.",
+    "Im Schlüsselbund deines Systems gespeichert.",
   "issueProvider.replaceToken": "Ersetzen",
   "issueProvider.cancelReplace": "Gespeichertes Token behalten",
   "issueProvider.reconnecting":
     "Verbindung wird mit dem gespeicherten Token wiederhergestellt…",
   "issueProvider.errCredentialRejected":
-    "Der Anbieter hat das gespeicherte Zugriffstoken abgelehnt – es wurde vermutlich widerrufen oder ist abgelaufen. Wählen Sie „Ersetzen“ und fügen Sie ein neues ein.",
+    "Das gespeicherte Token wurde abgelehnt. Es ist möglicherweise abgelaufen oder wurde widerrufen. Klicke auf „Ersetzen“ und füge ein neues ein.",
   "issueProvider.errReconnectOffline":
-    "Der Anbieter war nicht erreichbar, daher wurde das gespeicherte Token nicht erneut geprüft. Es bleibt gespeichert; versuchen Sie es erneut, sobald Sie wieder online sind.",
+    "Der Anbieter ist nicht erreichbar. Dein gespeichertes Token bleibt erhalten. Versuche es erneut, wenn du online bist.",
   "issueProvider.errTokenNotSaved":
-    "Verbunden, aber das Token konnte nicht in den Schlüsselbund des Systems geschrieben werden und ist beim nächsten Start nicht vorhanden.",
+    "Verbunden, aber das Token konnte nicht im Schlüsselbund gespeichert werden. Du musst es beim nächsten Mal erneut eingeben.",
   "issueProvider.scopeFilterPlaceholder": "Zum Filtern tippen…",
   "issueProvider.scopeNoMatches": "Kein passendes Projekt",
   "error.REPO_NOT_FOUND": "Repository nicht gefunden",
@@ -784,6 +798,10 @@ export const de: Catalog = {
   "error.NOT_SIGNED_IN": "Zum Fortfahren anmelden",
   "error.NO_SUBSCRIPTION": "Kein Abo gefunden",
   "error.CONFLICT": "Konflikt",
+  "error.OPERATION_IN_PROGRESS":
+    "Schließe das laufende {op} zuerst ab oder brich es ab",
+  "error.UNTRACKED_WOULD_BE_OVERWRITTEN":
+    "Nicht verfolgte Dateien würden überschrieben: {paths}. Verschiebe oder lösche sie oder committe sie und versuche es erneut.",
   "error.REMOTE_UPSTREAM_MISMATCH":
     "Dieser lokale Branch verfolgt einen anderen Remote-Branch",
   "error.MERGE_COMMIT_IN_RANGE":
@@ -823,12 +841,12 @@ export const de: Catalog = {
   "issue.backToList": "Zurück zur Issue-Liste",
   "issue.overflow": "Weitere Aktionen",
   "issue.refresh": "Vom Anbieter aktualisieren",
-  "issue.lockedUpsell": "Issue-Tracking ist eine Advance-Funktion.",
+  "issue.lockedUpsell": "Issue-Tracking erfordert den Advance-Plan.",
   "issue.boundBranch": "Verbundener Branch",
   "issue.linkedBranches": "Verknüpfte Branches",
   "issue.empty.title": "Issues",
   "issue.empty.pick": "Wähle ein Issue zum Öffnen.",
-  "issue.empty.none": "Das verbundene Projekt hat noch keine Issues.",
+  "issue.empty.none": "Dieses Projekt hat noch keine Issues.",
   "issue.empty.projectsFailed": "Projekte konnten nicht geladen werden.",
   "issue.empty.retryProjects": "Erneut versuchen",
   "issue.empty.pickProject": "Wähle ein Projekt, um seine Issues anzuzeigen.",
@@ -838,7 +856,7 @@ export const de: Catalog = {
   "issue.empty.credentialMissing":
     "Das Zugriffstoken für den Issue-Tracker dieses Repositorys fehlt. Gib es unter [[Einstellungen → Issue-Panel]] erneut ein.",
   "issue.empty.loadFailed":
-    "Issues konnten nicht vom Tracker geladen werden. Prüfe deine Verbindung und danach das Token unter [[Einstellungen → Issue-Panel]].",
+    "Issues konnten nicht geladen werden. Prüfe deine Verbindung oder das Token unter [[Einstellungen → Issue-Panel]].",
   "issue.hoursUnit": "Std",
   "issue.status.created": "Erstellt",
   "issue.status.in_progress": "In Bearbeitung",
@@ -859,7 +877,7 @@ export const de: Catalog = {
   "issue.noMilestone": "Kein Meilenstein",
   "issue.noProject": "Kein Projekt",
   "issue.addLabel": "Label hinzufügen",
-  "issue.spendLockedHint": "Bearbeitbar während der Bearbeitung",
+  "issue.spendLockedHint": "Nur im Status „In Bearbeitung“ bearbeitbar",
   "issue.field.unsupportedHint":
     "Von diesem Tracker nicht unterstützt: {reason}",
   "issue.field.caveatHint": "Hinweis: {reason}",
@@ -869,23 +887,23 @@ export const de: Catalog = {
   "issue.error.refreshFailed":
     "Dieses Issue konnte nicht aktualisiert werden: {reason}",
   "issue.error.actionFailed":
-    "Diese Aktion wurde nicht abgeschlossen: {reason}",
+    "Die Aktion wurde nicht vollständig abgeschlossen: {reason}",
   "issue.action.new": "Neu…",
   "issue.action.reject": "Ablehnen",
   "issue.action.start": "Starten",
-  "issue.action.startNewBranch": "Neuer Branch & Los",
-  "issue.action.startJustGo": "Einfach loslegen",
+  "issue.action.startNewBranch": "Neuer Branch & starten",
+  "issue.action.startJustGo": "Ohne Branch starten",
   "issue.action.withdraw": "Zurückziehen",
   "issue.action.done": "Erledigt",
-  "issue.action.doneUpdateSpent": "Aufwand aktualisieren & schließen",
-  "issue.action.doneJustClose": "Einfach schließen",
+  "issue.action.doneUpdateSpent": "Aufwand erfassen & schließen",
+  "issue.action.doneJustClose": "Ohne Aufwand schließen",
   "issue.action.reopen": "Wieder öffnen",
   "issue.rejectedReason": "Abgelehnt: {reason}",
   "issue.comments.title": "Kommentare",
   "issue.comments.empty": "Noch keine Kommentare.",
   "issue.comments.placeholder": "Kommentar schreiben…",
   "issue.comments.send": "Senden",
-  "issue.composer.title": "Neuer Branch & Los",
+  "issue.composer.title": "Neuer Branch & starten",
   "issue.composer.type": "Typ",
   "issue.composer.desc": "Kurzbeschreibung",
   "issue.composer.preview": "Branch-Name",
@@ -893,8 +911,7 @@ export const de: Catalog = {
   "issue.composer.invalid":
     "Gib eine Beschreibung ein, um einen gültigen Branch-Namen zu erstellen.",
   "issue.reject.title": "Issue ablehnen",
-  "issue.reject.prompt":
-    "Gib einen Grund für die Ablehnung dieses Issues an. Er wird beim Issue gespeichert.",
+  "issue.reject.prompt": "Gib einen Grund ein. Er wird im Issue gespeichert.",
   "issue.reject.placeholder": "Grund…",
   "issue.reject.confirm": "Ablehnen",
   "issue.reject.required": "Ein Grund ist erforderlich.",
@@ -906,7 +923,7 @@ export const de: Catalog = {
   "integration.createMr": "Merge Request erstellen",
   "integration.createIssue": "Issue erstellen",
   "integration.noToken":
-    "Füge ein GitHub- oder GitLab-Token in den Webhook-Einstellungen hinzu, um Merge Requests oder Issues zu öffnen.",
+    "Um Merge Requests oder Issues zu erstellen, lege unter Einstellungen → Allgemein eine HTTPS-Remote-URL und ein Zugriffstoken fest.",
   "integration.composeMr": "Neuer Merge Request",
   "integration.composeIssue": "Neues Issue",
   "integration.titleField": "Titel",
@@ -915,9 +932,8 @@ export const de: Catalog = {
   "integration.creating": "Wird erstellt…",
   "integration.created": "Erstellt:",
   "integration.authError":
-    "Authentifizierung fehlgeschlagen — überprüfe das Token in den Webhook-Einstellungen.",
-  "integration.failed":
-    "Die Anfrage konnte nicht abgeschlossen werden. Bitte versuche es erneut.",
+    "Authentifizierung fehlgeschlagen. Prüfe das Zugriffstoken unter Einstellungen → Allgemein.",
+  "integration.failed": "Anfrage fehlgeschlagen. Versuche es erneut.",
   "branchEdit.title": "Branch bearbeiten",
   "search.scopeLabel": "Suchbereich",
   "graph.commitLabel": "Commit {sha} auswählen oder ziehen",
@@ -926,7 +942,7 @@ export const de: Catalog = {
   "graph.mergeHint":
     "Auf einen anderen Branch-Kopf ziehen, um zusammenzuführen",
   "graph.crownHint":
-    "Klicken, um HEAD auszuwählen · auf einen Commit ziehen, um zurückzusetzen (Shift = harter Reset, Cmd/Ctrl = weicher Reset)",
+    "Klicken, um HEAD auszuwählen · auf einen Commit ziehen, um zurückzusetzen (Shift = harter Reset, {mod} = weicher Reset)",
   "graph.crownLabel": "HEAD auswählen oder verschieben",
   "graph.newCommit": "Neuer Commit",
   "menu.dismiss": "Menü schließen",
@@ -936,7 +952,7 @@ export const de: Catalog = {
   "clone.title": "Repository klonen",
   "diff.close": "Diff schließen",
   "diff.title": "Datei-Diff",
-  "branchesPanel.filter": "filtern",
+  "branchesPanel.filter": "Filter",
   "branchesPanel.localHint":
     "Klicken zum Auswählen, Doppelklick für Checkout von {name}",
   "branchesPanel.cannotDeleteCurrent":
@@ -951,61 +967,61 @@ export const de: Catalog = {
   "branchesPanel.tagsHeading": "Tags",
   "themeStore.previewSubject": "Commit-Betreff",
   "tutorial.hint.info": "Klicke auf Weiter, um fortzufahren.",
-  "tutorial.hint.busy": "Einen Moment, ADGitter richtet alles ein…",
+  "tutorial.hint.busy": "Wird vorbereitet…",
   "tutorial.welcome.title": "Willkommen bei ADGitter",
   "tutorial.welcome.body":
-    "ADGitter macht aus Git etwas, das du sehen und anfassen kannst: einen lebendigen Commit-Graphen, in dem du per Ziehen zusammenführst, rebast, Cherry-Picks durchführst und zurücksetzt. Diese kurze Tour nutzt ein Wegwerf-Übungs-Repository, deine echten Projekte bleiben also unberührt.",
+    "Merge, Rebase, Cherry-Pick und Reset per Ziehen im Commit-Graphen. Die Tour nutzt ein Übungs-Repository, deine Projekte bleiben unberührt.",
   "tutorial.choose.title": "Tour starten?",
   "tutorial.choose.body":
-    "Das geführte Tutorial zeigt dir jede Geste an einem Übungs-Repository und dauert etwa zehn Minuten. Du kannst es auch überspringen und ADGitter direkt verwenden. Über das Kontomenü kannst du es jederzeit erneut abspielen.",
+    "Lerne jede Geste an einem Übungs-Repository (etwa 10 Minuten) oder überspringe das Tutorial und leg direkt los. Du kannst es über das Kontomenü erneut abspielen.",
   "tutorial.createDemo.title": "Ein Übungs-Repository erstellen",
   "tutorial.createDemo.body":
-    "ADGitter erstellt ein kleines Demo-Repository mit eigenem lokalem Remote im Datenordner der App. Es berührt nie deine Repositories, dein Netzwerk oder dein Konto. Klicke auf Demo erstellen, um zu beginnen.",
+    "ADGitter erstellt ein kleines Demo-Repository im App-Datenordner. Deine Repositorys und dein Konto bleiben unberührt. Klicke auf „Demo erstellen“, um zu beginnen.",
   "tutorial.createDemo.hint": "Klicke auf Demo erstellen, um fortzufahren.",
   "tutorial.createDemo.primary": "Demo erstellen",
   "tutorial.tourGraph.title": "Den Graphen lesen",
   "tutorial.tourGraph.body":
-    "Jede Zeile ist ein Commit, der neueste steht oben. Farbige Spuren zeigen, wie sich Branches teilen und wieder zusammenlaufen – der Verlauf liest sich wie ein U-Bahn-Plan. Dieses Übungs-Repository hat schon etwas Verlauf: einen Seiten-Branch, der in main zurückgeführt wurde, und ein getaggtes Release.",
+    "Jede Zeile ist ein Commit, der neueste steht oben. Farbige Spuren zeigen, wo Branches sich teilen und zusammenführen. Dieses Repository hat bereits einen gemergten Seiten-Branch und ein getaggtes Release.",
   "tutorial.tourCommit.title": "Ein Commit",
   "tutorial.tourCommit.body":
-    "Jeder Kreis ist ein Commit; dieser hier heißt „Write getting-started guide“. Laufen zwei Spuren in einem Commit zusammen, ist er ein Merge: direkt darüber siehst du „Merge branch 'docs/intro'“. Klicke auf einen Commit, um ihn auszuwählen und seine Details zu öffnen; später ziehst du von ihm aus, um zusammenzuführen, zu rebasen oder per Cherry-Pick zu übernehmen.",
+    "Jeder Kreis ist ein Commit. Wo zwei Spuren zusammenlaufen, ist der Commit ein Merge, zum Beispiel „Merge branch 'docs/intro'“. Klicke auf einen Commit, um ihn auszuwählen und Details zu sehen.",
   "tutorial.tourBranch.title": "Branch-Chips",
   "tutorial.tourBranch.body":
-    "Der farbige Chip neben einem Commit ist ein Branch, der darauf zeigt. Klicke auf einen Chip, um den Branch auszuwählen, doppelklicke ihn, um ihn auszuchecken, oder ziehe ihn auf den Branch, auf dem du gerade bist, um ihn zusammenzuführen. Hier sind main und docs/intro zwei Branches; das kleine Tag v0.0.1 markiert ein Release auf dem Merge-Commit.",
+    "Der farbige Chip neben einem Commit ist ein Branch. Klicke, um ihn auszuwählen, doppelklicke, um ihn auszuchecken, oder zieh ihn auf deinen aktuellen Branch, um zu mergen. Das kleine v0.0.1 ist ein Tag.",
   "tutorial.tourHead.title": "Die HEAD-Krone",
   "tutorial.tourHead.body":
-    "Die Krone markiert HEAD, den Commit, an dem du arbeitest. Ziehst du sie auf einen älteren Commit, wird dein Branch auf diesen Commit zurückgesetzt – das probierst du gleich aus.",
+    "Die Krone markiert HEAD, den Commit, auf dem du bist. Zieh sie auf einen älteren Commit, um deinen Branch darauf zurückzusetzen.",
   "tutorial.tourHandle.title": "Der Merge-Griff",
   "tutorial.tourHandle.body":
     "Fahre mit der Maus über die Spitze eines Branches, dann erscheint darüber ein kleiner runder Griff. Ziehe diesen Griff auf die Spitze eines anderen Branches, um die beiden zusammenzuführen.",
   "tutorial.firstCommit.title": "Deinen ersten Commit erstellen",
   "tutorial.firstCommit.body":
-    "ADGitter hat in der Demo gerade ein paar neue Dateien angelegt. Öffne das Panel „Geänderte Dateien“, stelle sie bereit, gib eine Commit-Nachricht ein und committe. Dein Commit erscheint sofort im Graphen.",
+    "ADGitter hat der Demo ein paar neue Dateien hinzugefügt. Öffne das Panel „Geänderte Dateien“, stelle die Dateien bereit, gib eine Nachricht ein und committe.",
   "tutorial.firstCommit.hint":
     "Öffne das Panel „Geänderte Dateien“, stelle die Dateien bereit und committe dann.",
   "tutorial.seedHistory.title": "Ein belebterer Verlauf",
   "tutorial.seedHistory.body":
-    "Damit du an etwas Realistischem üben kannst, hat ADGitter weitere Commits, drei Branches (feature/login, feature/theme und experiment) und zwei Tags hinzugefügt. Sieh dich im Graphen um und klicke dann auf Weiter.",
+    "ADGitter hat zum Üben weitere Commits, drei Branches und zwei Tags hinzugefügt. Sieh dich um und klicke dann auf „Weiter“.",
   "tutorial.selectCommit.title": "Einen Commit auswählen",
   "tutorial.selectCommit.body":
-    "Klicke auf einen beliebigen Commit, um ihn auszuwählen. Dabei öffnen sich auch seine Details, und so beginnen die meisten Gesten.",
+    "Klicke auf einen Commit, um ihn auszuwählen und seine Details zu öffnen. Die meisten Gesten beginnen mit einer Auswahl.",
   "tutorial.selectCommit.hint": "Klicke im Graphen auf einen Commit.",
   "tutorial.selectMany.title": "Mehrere Commits auswählen",
   "tutorial.selectMany.body":
-    "Ziehe in einem leeren Bereich des Graphen einen Rahmen um zwei oder mehr Commits oder halte Strg (⌘ auf dem Mac) gedrückt und klicke weitere Commits an. Eine Mehrfachauswahl lässt sich als Gruppe verschieben oder kopieren.",
+    "Zieh von einer freien Stelle aus einen Rahmen um zwei oder mehr Commits, oder halte {mod} gedrückt und klicke auf Commits. Ausgewählte Commits werden gemeinsam verschoben oder kopiert.",
   "tutorial.selectMany.hint": "Markiere mindestens zwei Commits per Rahmen.",
   "tutorial.mergeDrag.title": "Per Ziehen zusammenführen",
   "tutorial.mergeDrag.body":
-    "Fahre mit der Maus über die Spitze von feature/login, bis der runde Griff erscheint, und ziehe ihn dann auf main. Bestätige die Rückfrage, und ADGitter führt den Branch in main zusammen.",
+    "Fahre über die Spitze von feature/login, bis der runde Griff erscheint, zieh ihn auf main und bestätige.",
   "tutorial.mergeDrag.hint":
     "Ziehe den runden Griff von feature/login auf main.",
   "tutorial.branchSelect.title": "Einen Branch auswählen",
   "tutorial.branchSelect.body":
-    "Klicke auf den Chip feature/theme, um den gesamten Branch auszuwählen. Ein ausgewählter Branch wird als eine Einheit verschoben – genau das brauchst du als Nächstes zum Rebasen.",
+    "Klicke auf den Chip feature/theme, um den ganzen Branch auszuwählen. Im nächsten Schritt rebast du ihn.",
   "tutorial.branchSelect.hint": "Klicke auf den Chip feature/theme.",
   "tutorial.rebase.title": "Einen Branch rebasen",
   "tutorial.rebase.body":
-    "Ziehe den ausgewählten Branch feature/theme auf main, um seine Commits auf der neuesten Arbeit von main erneut anzuwenden. Dabei wird der Verlauf umgeschrieben, deshalb bittet ADGitter dich zuerst um Bestätigung.",
+    "Zieh feature/theme auf main, um seine Commits auf main neu anzuwenden, und bestätige.",
   "tutorial.rebase.hint": "Ziehe feature/theme auf den Chip main.",
   "tutorial.cherryPick.title": "Einen Commit per Cherry-Pick übernehmen",
   "tutorial.cherryPick.body":
@@ -1014,33 +1030,33 @@ export const de: Catalog = {
     "Ziehe „Try faster render“ bei gedrückter Alt-Taste auf den Chip main.",
   "tutorial.undo.title": "Den letzten Vorgang rückgängig machen",
   "tutorial.undo.body":
-    "Doch anders überlegt? Klicke in der Symbolleiste auf Rückgängig, um den letzten Vorgang zurückzunehmen – hier den Cherry-Pick. Es gibt kein Wiederholen, also geh vorsichtig vor.",
+    "Klicke in der Symbolleiste auf „Rückgängig“, um den letzten Vorgang (den Cherry-Pick) aufzuheben. Es gibt kein Wiederholen.",
   "tutorial.undo.hint":
     "Klicke in der Symbolleiste auf die Schaltfläche Rückgängig.",
   "tutorial.reset.title": "Mit der HEAD-Krone zurücksetzen",
   "tutorial.reset.body":
-    "Ziehe die HEAD-Krone auf einen älteren Commit auf main, um main dorthin zurückzusetzen. Normales Ziehen ist ein Mixed-Reset; mit Shift wird es ein Hard-Reset (verwirft Änderungen), mit Strg/⌘ ein Soft-Reset. Bestätige, um fortzufahren.",
+    "Zieh die HEAD-Krone auf einen älteren Commit auf main und bestätige. Normales Ziehen macht einen Mixed-Reset; halte Shift für Hard (verwirft Änderungen) oder {mod} für Soft.",
   "tutorial.reset.hint": "Ziehe die Krone auf einen älteren Commit auf main.",
   "tutorial.undoReset.title": "Den Reset rückgängig machen",
   "tutorial.undoReset.body":
-    "Resets lassen sich leicht zurücknehmen. Klicke auf Rückgängig, damit main wieder genau dort steht, wo es war.",
+    "Klicke auf „Rückgängig“, um main an seine vorherige Stelle zurückzusetzen.",
   "tutorial.undoReset.hint":
     "Klicke in der Symbolleiste auf die Schaltfläche Rückgängig.",
   "tutorial.checkout.title": "Einen Branch auschecken",
   "tutorial.checkout.body":
-    "Doppelklicke auf den Chip feature/theme, um zu ihm zu wechseln. Die Krone wandert und zeigt den Branch, auf dem du jetzt bist.",
+    "Doppelklicke auf den Chip feature/theme, um zu wechseln. Die Krone springt zu diesem Branch.",
   "tutorial.checkout.hint": "Doppelklicke auf den Chip feature/theme.",
   "tutorial.openDetail.title": "Commit-Details öffnen",
   "tutorial.openDetail.body":
-    "Klicke auf den Commit „Add config“. Sein Detailbereich listet jede Datei auf, die dieser Commit geändert hat – darunter eine Secrets-Datei, die nie hätte committet werden dürfen.",
+    "Klicke auf den Commit „Add config“. Seine Details listen die geänderten Dateien auf, darunter secrets.env, die nie hätte committet werden dürfen.",
   "tutorial.openDetail.hint": "Klicke auf den Commit „Add config“.",
   "tutorial.purge.title": "Eine Datei aus dem Verlauf entfernen",
   "tutorial.purge.body":
-    "secrets.env darf nicht im Verlauf bleiben. Verwende im Detailbereich bei secrets.env „Datei aus Verlauf entfernen“. ADGitter schreibt diesen Commit und jeden späteren neu und bittet dich um Bestätigung.",
+    "Wähle im Detail-Panel bei secrets.env „Datei aus Verlauf entfernen“ und bestätige. Dieser Commit und alle späteren werden neu geschrieben.",
   "tutorial.purge.hint": "Entferne secrets.env aus dem Verlauf.",
   "tutorial.addFile.title": "Eine Datei zu einem früheren Commit hinzufügen",
   "tutorial.addFile.body":
-    "Wir haben eine sichere Vorlage, secrets.example.env, in deinem Arbeitsordner abgelegt. Wähle im Detailbereich „Datei hinzufügen“ und füge sie zum Commit „Add config“ hinzu, damit der Verlauf ein harmloses Beispiel behält.",
+    "In deinem Arbeitsordner liegt jetzt eine sichere Vorlage, secrets.example.env. Wähle im Detail-Panel „Datei hinzufügen“ und füge sie dem Commit „Add config“ hinzu.",
   "tutorial.addFile.hint":
     "Füge secrets.example.env zum Commit „Add config“ hinzu.",
   "tutorial.reword.title": "Eine Commit-Nachricht korrigieren",
@@ -1049,34 +1065,34 @@ export const de: Catalog = {
   "tutorial.reword.hint": "Bearbeite die Nachricht von „Add drak theme“.",
   "tutorial.pushRejected.title": "Deine Arbeit pushen",
   "tutorial.pushRejected.body":
-    "Klicke auf Push. Git wird ablehnen: Du hast Verlauf umgeschrieben, der bereits im Remote existiert, daher baut dein Branch nicht mehr darauf auf, und ein normaler Push wird als Non-Fast-Forward zurückgewiesen.",
+    "Klicke auf „Push“. Der Push wird abgelehnt, weil du Verlauf umgeschrieben hast, der schon auf dem Remote liegt.",
   "tutorial.pushRejected.hint": "Klicke in der Symbolleiste auf Push.",
   "tutorial.forcePush.title": "Force Push",
   "tutorial.forcePush.body":
-    "Wenn das Umschreiben des Verlaufs Absicht ist, ersetzt ein Force Push den Remote-Branch durch deinen. Öffne das Menü „Weitere Push-Optionen“, wähle Force Push und bestätige. Verwende ihn bei gemeinsam genutzten Branches mit Vorsicht.",
+    "Ein Force Push ersetzt den Remote-Branch durch deinen. Öffne das Menü mit den Push-Optionen, wähle „Force Push“ und bestätige. Auf geteilten Branches mit Vorsicht verwenden.",
   "tutorial.forcePush.hint": "Öffne die Push-Optionen und wähle Force Push.",
   "tutorial.logIntro.title": "Log Anytime",
   "tutorial.logIntro.body":
-    "Log Anytime sichert still und leise Snapshots deines Arbeitsordners auf einem eigenen Branch, solange ADGitter geöffnet ist – ein Sicherheitsnetz für Arbeit, die du nie committen konntest. Als Nächstes schaltest du es ein.",
+    "Solange ADGitter geöffnet ist, speichert Log Anytime Snapshots deines Arbeitsordners auf einem eigenen Branch, damit nicht committete Arbeit nicht verloren geht.",
   "tutorial.logOn.title": "Log Anytime einschalten",
   "tutorial.logOn.body":
     "Klicke in der Symbolleiste auf die Schaltfläche Log Anytime. Ein blinkender roter Punkt zeigt, dass aufgezeichnet wird.",
   "tutorial.logOn.hint": "Klicke auf die Schaltfläche Log Anytime.",
   "tutorial.logSim.title": "Snapshots erscheinen",
   "tutorial.logSim.body":
-    "Damit du nicht warten musst, hat ADGitter ein paar Snapshots simuliert. Du findest sie im Graphen auf dem Branch adgitter-log; echte Snapshots landen dort im von dir gewählten Intervall.",
+    "ADGitter hat ein paar Beispiel-Snapshots hinzugefügt. Sie erscheinen im Graphen auf dem Branch adgitter-log.",
   "tutorial.logOff.title": "Wieder ausschalten",
   "tutorial.logOff.body":
     "Klicke noch einmal auf die Schaltfläche Log Anytime, um die Aufzeichnung zu beenden. Der rote Punkt verschwindet.",
   "tutorial.logOff.hint": "Klicke erneut auf die Schaltfläche Log Anytime.",
   "tutorial.theme.title": "Ein Thema auswählen",
   "tutorial.theme.body":
-    "Öffne die Einstellungen (das Zahnrad), gehe zu Personalisieren, wende ein Graph-Thema an, das dir gefällt, und klicke auf OK. Kostenlose Themen funktionieren offline.",
+    "Öffne Einstellungen (Zahnrad) → Personalisieren, wende ein Graph-Theme an und klicke auf „OK“.",
   "tutorial.theme.hint":
     "Öffne die Einstellungen, wende ein anderes Thema an und klicke dann auf OK.",
   "tutorial.issueBranch.title": "Einen Branch aus einem Issue erstellen",
   "tutorial.issueBranch.body":
-    "Öffne das Issues-Panel und erstelle einen Branch für ein Issue; ADGitter benennt den Branch für dich und verknüpft beide. In diesem Tutorial sind die Issues Beispiele – es wird nichts irgendwohin gesendet.",
+    "Öffne das Issues-Panel und erstelle einen Branch aus einem Issue. ADGitter benennt und verknüpft den Branch für dich. Diese Beispiel-Issues werden nirgendwohin gesendet.",
   "tutorial.issueBranch.hint":
     "Öffne Issues und erstelle einen Branch für ein Issue.",
   "tutorial.issueStatus.title": "Das Issue aktuell halten",
@@ -1085,6 +1101,6 @@ export const de: Catalog = {
   "tutorial.issueStatus.hint": "Ändere den Status des Issues im Panel.",
   "tutorial.finish.title": "Alles bereit",
   "tutorial.finish.body":
-    "Das war die Tour. Das Demo-Repository wird jetzt entfernt. Danach zeigt dir eine kurze Anleitung, wie du dein eigenes Repository öffnest, ein Remote einrichtest und Zugriffstoken erstellst. Du kannst dieses Tutorial jederzeit über das Kontomenü erneut abspielen.",
+    "Das Demo-Repository wird jetzt entfernt. Als Nächstes zeigt eine kurze Anleitung, wie du dein Repository öffnest, ein Remote verbindest und Zugriffstokens erstellst.",
   "tutorial.finish.primary": "ADGitter verwenden",
 };

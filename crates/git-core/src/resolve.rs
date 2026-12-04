@@ -37,23 +37,60 @@
 //! the running head, committer freshly stamped, message per the meld rule" is
 //! identical whichever path built the tree.
 
+//!
+//! # Never stranded: every stopped state has an in-app exit
+//! * **Managed pauses** (`merge`, the rebase-engine family — which now includes
+//!   `cherry_pick`) persist a pause record. [`continue_op`] finishes it,
+//!   [`abort_op`] restores the exact pre-op state, and a last-resort
+//!   [`discard_pause`] ("force abort") does the same best-effort and
+//!   failure-tolerant: it drops the bookkeeping first, hard-resets to the
+//!   pre-op state (destroying edits made DURING the pause) and pops the
+//!   autostash, reporting any failed step as a warning.
+//! * **Autostash** parks the user's tracked uncommitted edits for the whole life
+//!   of a pause. The stash is identified by its commit oid (recorded in the
+//!   pause), never by position, so a stash the user makes meanwhile is never
+//!   popped by mistake. `continue`/`abort` finish ALL bookkeeping (pause file,
+//!   backup) BEFORE popping, so a failed pop can never leave a half-finished
+//!   op — it is reported with the stash's location and the op still ends.
+//! * **External states** (a merge/cherry-pick/revert/rebase started outside the
+//!   app, or orphaned from a pause file) are reported by [`conflict_state`] with
+//!   `external: true`; [`abort_op`] restores them like `git reset --merge`
+//!   (only conflicted/index-staged paths are reset — other unstaged edits stay)
+//!   and [`continue_op`] commits a resolved merge/cherry-pick/revert from git's
+//!   own `MERGE_MSG`/`*_HEAD`. `rebase-apply`/`am` states cannot be driven by
+//!   libgit2, so those return the exact git command to run.
+//! * [`ensure_not_paused`] guards every other mutating entry point (checkout,
+//!   reset, revert, commit, pull, branch delete/rename, …) with the typed
+//!   `OPERATION_IN_PROGRESS` error, because e.g. a checkout re-attaches HEAD and
+//!   would silently orphan a rebase pause.
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use git2::{build::CheckoutBuilder, CherrypickOptions, Oid, Repository, RepositoryState};
+use git2::{
+    build::CheckoutBuilder, CherrypickOptions, ErrorCode, Oid, Repository, RepositoryState,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AdgitterError, AdgitterResult};
 use crate::git::open_repo;
 use crate::history::{abort_to, drop_backup, resolve_commit, signature};
 use crate::mutate::{lock_mutations, Backup};
-use crate::rebase::{finish_step, run_replay, RebaseStep, ReplayCursor, ReplayRun};
+use crate::rebase::{
+    finish_graft, finish_step, graft_index, graft_parents, run_replay, RebaseStep, ReplayCursor,
+    ReplayRun,
+};
 use crate::remap::{remap_descendants, RemapOutcome};
 
 /// Name of the paused-state file, written inside `.git/` (never the
 /// worktree) so it never shows up as an untracked file and survives exactly
 /// as long as the repository itself.
 const PAUSED_FILE: &str = "adgitter-resolve.json";
+
+/// An autostash parked for a paused op. Outer `None` = nothing parked; inner
+/// `None` = parked by a build that predates recording the stash oid (pop by
+/// index 0, the legacy behaviour).
+pub(crate) type Parked = Option<Option<Oid>>;
 
 /// Everything needed to resume — or abandon — a paused conflict, persisted as
 /// pretty JSON to `.git/adgitter-resolve.json` (see [`write_paused`]).
@@ -82,13 +119,22 @@ pub enum PausedOp {
         /// (a branch/rev name), reused verbatim for the `"Merge {label}"`
         /// commit message on continue.
         theirs_label: String,
+        /// Whether `merge` parked an autostash of the user's tracked
+        /// uncommitted edits (popped by `continue_op`/`abort_op`).
+        /// `#[serde(default)]` so older pause files still parse.
+        #[serde(default)]
+        restore_stashed: bool,
+        /// The autostash's commit oid, so it is popped by identity, not
+        /// position. `None` with `restore_stashed: true` = legacy file → index 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stash_oid: Option<String>,
     },
     /// A rebase-engine run (`rebase`/`rebase_onto`/`rebase_branch`/
-    /// `drop_commit`/`squash_range`/`reword`-of-an-older-commit) that hit a
-    /// content conflict partway through its plan.
+    /// `drop_commit`/`squash_range`/`reword`-of-an-older-commit/`cherry_pick`)
+    /// that hit a content conflict partway through its plan.
     Rebase {
-        /// Backup label (`"rebase"` or `"squash"` — whatever `execute`'s
-        /// caller passed as `op`).
+        /// Backup label (`"rebase"`, `"squash"`, `"cherry-pick"` — whatever
+        /// `execute`'s caller passed as `op`).
         op: String,
         /// FULL ref name of the branch being rewritten. Never moved until
         /// the WHOLE plan finishes — a pause leaves it exactly where it was.
@@ -119,31 +165,33 @@ pub enum PausedOp {
         /// stripped) to restore once the WHOLE plan finishes, when this
         /// rebase was started by [`crate::rebase::rebase_branch`] on a
         /// branch other than the one checked out at the time. `None` for a
-        /// same-branch rebase (`rebase`, `rebase_onto`, `drop_commit`,
-        /// `squash_range`, `reword`) or a `rebase_branch` call that targeted
-        /// the already-checked-out branch — those never move HEAD away from
-        /// `branch` in the first place. [`materialize_pause`] always writes
-        /// `None` here (it has no knowledge of an outer wrapper);
-        /// `rebase_branch` patches it onto the just-written pause via
-        /// [`PausedOp::set_rebase_restore`] before returning the conflict to
-        /// its caller. `#[serde(default)]` so a pause file written by a
-        /// build predating this field still parses instead of being
-        /// silently discarded by [`read_paused`].
+        /// same-branch rebase or a `rebase_branch` call that targeted the
+        /// already-checked-out branch. `rebase_branch` patches it onto the
+        /// just-written pause via [`PausedOp::set_rebase_restore`].
+        /// `#[serde(default)]` so a pause file written by a build predating
+        /// this field still parses.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         restore_branch: Option<String>,
         /// Whether an autostash is parked for this run — either
         /// `rebase_branch`'s (it stashed the wrapper's original dirty worktree
         /// before switching branches) or `rebase::execute`'s own same-branch
-        /// one (`autostash.rs`; a pause must keep it, since popping onto the
-        /// materialized conflict would destroy what the user has to resolve).
-        /// When true, [`continue_op`] (on full completion) and [`abort_op`]
-        /// pop it — after checking `restore_branch` back out if there is one.
-        /// Independent of `restore_branch`: a same-branch rewrite stashes with
-        /// nothing to check back out. `#[serde(default)]` for the same
-        /// forward-compat reason as `restore_branch`.
+        /// one. When true, [`continue_op`] (on full completion) and
+        /// [`abort_op`] pop it — after checking `restore_branch` back out if
+        /// there is one. `#[serde(default)]` for forward-compat.
         #[serde(default)]
         restore_stashed: bool,
+        /// The autostash's commit oid (see `Merge::stash_oid`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stash_oid: Option<String>,
     },
+}
+
+/// Persisted form of a [`Parked`] stash.
+fn parked_fields(parked: Parked) -> (bool, Option<String>) {
+    match parked {
+        None => (false, None),
+        Some(oid) => (true, oid.map(|o| o.to_string())),
+    }
 }
 
 impl PausedOp {
@@ -159,6 +207,12 @@ impl PausedOp {
         }
     }
 
+    fn pre_tip(&self) -> &str {
+        match self {
+            Self::Merge { pre_tip, .. } | Self::Rebase { pre_tip, .. } => pre_tip,
+        }
+    }
+
     fn conflict_sha(&self) -> &str {
         match self {
             Self::Merge { conflict_sha, .. } | Self::Rebase { conflict_sha, .. } => conflict_sha,
@@ -171,42 +225,81 @@ impl PausedOp {
         }
     }
 
-    /// Record the calling wrapper's original branch (and whether it
-    /// autostashed) onto an already-materialized `Rebase` pause, so
-    /// [`continue_op`]/[`abort_op`] can restore them once resolved. See
-    /// `restore_branch`'s doc comment for why this exists as a post-write
-    /// patch rather than a [`materialize_pause`] parameter. No-op on
-    /// `Merge` (a merge pause never moves HEAD off the branch it started
-    /// on, so there is nothing to restore).
-    pub(crate) fn set_rebase_restore(&mut self, restore_branch: Option<String>, stashed: bool) {
+    /// The autostash this pause is holding, if any.
+    pub(crate) fn parked_stash(&self) -> Parked {
+        let (restore, oid) = match self {
+            Self::Merge {
+                restore_stashed,
+                stash_oid,
+                ..
+            }
+            | Self::Rebase {
+                restore_stashed,
+                stash_oid,
+                ..
+            } => (*restore_stashed, stash_oid),
+        };
+        let parsed = oid.as_deref().and_then(|s| Oid::from_str(s).ok());
+        if restore || parsed.is_some() {
+            Some(parsed)
+        } else {
+            None
+        }
+    }
+
+    /// Record the calling wrapper's original branch (and the autostash it
+    /// took, if any) onto an already-materialized `Rebase` pause, so
+    /// [`continue_op`]/[`abort_op`] can restore them once resolved. No-op on
+    /// `Merge`.
+    pub(crate) fn set_rebase_restore(
+        &mut self,
+        restore_branch: Option<String>,
+        stash: Option<Oid>,
+    ) {
         if let Self::Rebase {
             restore_branch: rb,
             restore_stashed: rs,
+            stash_oid: so,
             ..
         } = self
         {
             *rb = restore_branch;
-            // OR, never overwrite: `rebase::execute` may already have recorded
-            // its own same-branch autostash here. In practice the two can't
-            // co-occur (an outer `rebase_branch` stash leaves a clean tree, so
-            // the inner one finds nothing to stash), but losing a `true` here
-            // would strand the user's changes in a stash nobody pops.
-            *rs = *rs || stashed;
+            // Never overwrite an existing stash record: `rebase::execute` may
+            // already have recorded its own same-branch autostash here (in
+            // practice the two can't co-occur — an outer `rebase_branch` stash
+            // leaves a clean tree — but losing one would strand the user's
+            // changes in a stash nobody pops).
+            if let Some(oid) = stash {
+                if !*rs {
+                    *rs = true;
+                    *so = Some(oid.to_string());
+                }
+            }
         }
     }
 }
 
 /// Wire shape for the frontend: what op paused, which branch, and which
-/// commit failed to apply. Serialized camelCase — `{ op, branch, sha }`.
+/// commit failed to apply. Serialized camelCase —
+/// `{ op, branch, sha, stashed, external }`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolveState {
-    /// Backup label: `"merge"` | `"rebase"` | `"squash"` | `"reword"`.
+    /// `"merge"` | `"rebase"` | `"squash"` | `"reword"` | `"cherry-pick"` for
+    /// an app-managed pause; for an `external` state the kind git itself is
+    /// in: `"merge"` | `"cherry-pick"` | `"revert"` | `"rebase"` | `"am"` |
+    /// `"other"`.
     pub op: String,
-    /// SHORT branch name (`refs/heads/` stripped) for display.
+    /// SHORT branch name (`refs/heads/` stripped) for display (`""` when HEAD
+    /// is detached/unborn and the state is external).
     pub branch: String,
-    /// The commit being applied when the conflict hit.
+    /// The commit being applied when the conflict hit (`""` when unknown).
     pub sha: String,
+    /// An autostash is parked and will be restored on continue/abort.
+    pub stashed: bool,
+    /// The state was NOT created by a live app pause (started outside the app,
+    /// or orphaned from its pause file).
+    pub external: bool,
 }
 
 fn to_dto(paused: &PausedOp) -> ResolveState {
@@ -218,6 +311,8 @@ fn to_dto(paused: &PausedOp) -> ResolveState {
             .unwrap_or(branch)
             .to_string(),
         sha: paused.conflict_sha().to_string(),
+        stashed: paused.parked_stash().is_some(),
+        external: false,
     }
 }
 
@@ -263,6 +358,21 @@ impl HistoryOpResult {
     }
 }
 
+/// What [`discard_pause`] (force abort) hands back. Serialized camelCase.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscardOutcome {
+    /// SHORT name of the branch HEAD ended on (empty when detached).
+    pub branch: String,
+    /// Commit oid of the autostash, `Some` ONLY when it is still parked
+    /// because restoring it failed.
+    pub stash_oid: Option<String>,
+    /// `true` iff every step succeeded.
+    pub restored: bool,
+    /// Human-readable notes for each step that failed.
+    pub warnings: Vec<String>,
+}
+
 fn paused_path(repo: &Repository) -> PathBuf {
     repo.path().join(PAUSED_FILE)
 }
@@ -282,52 +392,164 @@ pub(crate) fn clear_paused(repo: &Repository) {
     let _ = std::fs::remove_file(paused_path(repo));
 }
 
-/// Read back a paused state, validating it is still plausible. Returns `None`
-/// (deleting the file) when: it doesn't exist, fails to parse, is a `Merge`
-/// pause but the repo's `state()` is already `Clean` (the user resolved and
-/// finished — or aborted — outside the app), or is a `Rebase` pause but HEAD
-/// is no longer detached (materializing a pause always detaches HEAD, so a
-/// re-attached HEAD means the pause was already resolved externally).
-pub(crate) fn read_paused(repo: &Repository) -> Option<PausedOp> {
+/// Parse the pause file without judging staleness. An unparsable file is
+/// deleted (nothing can be done with it).
+fn parse_paused(repo: &Repository) -> Option<PausedOp> {
     let contents = std::fs::read_to_string(paused_path(repo)).ok()?;
-    let paused: PausedOp = match serde_json::from_str(&contents) {
-        Ok(p) => p,
+    match serde_json::from_str(&contents) {
+        Ok(p) => Some(p),
         Err(_) => {
             clear_paused(repo);
-            return None;
+            None
         }
-    };
-    let stale = match &paused {
+    }
+}
+
+/// A pause is stale when the repository no longer looks like it: a `Merge`
+/// pause but `state()` is `Clean` (resolved/aborted outside the app), or a
+/// `Rebase` pause but HEAD is no longer detached (materializing a pause always
+/// detaches HEAD).
+fn is_stale(repo: &Repository, paused: &PausedOp) -> bool {
+    match paused {
         PausedOp::Merge { .. } => repo.state() == RepositoryState::Clean,
         PausedOp::Rebase { .. } => !repo.head_detached().unwrap_or(false),
-    };
-    if stale {
+    }
+}
+
+/// Read back a paused state, validating it is still plausible. A stale pause
+/// (see [`is_stale`]) is deleted and `None` returned — after a best-effort
+/// restore of the autostash it was holding, so the user's uncommitted edits
+/// are not left parked in a stash nobody tracks any more. MUST be called with
+/// the mutation lock held (it can write); [`conflict_state`], the lock-free
+/// probe, uses [`peek_paused`] instead.
+pub(crate) fn read_paused(repo: &Repository) -> Option<PausedOp> {
+    let paused = parse_paused(repo)?;
+    if is_stale(repo, &paused) {
         clear_paused(repo);
+        if let Some(oid) = paused.parked_stash() {
+            let _ = crate::autostash::pop(repo, oid);
+        }
         return None;
     }
     Some(paused)
 }
 
-/// Error out with a clear message if an operation is already paused. Called
-/// at the top of every history-rewriting entry point (`merge`, the
-/// rebase-engine family via `rebase::execute`, `purge_path`,
-/// `add_file_to_commit`, `undo_last`) so a second mutation can't run — or
-/// silently clobber the paused index/worktree — while one is waiting for
-/// resolution.
+/// Side-effect-free [`read_paused`] for the lock-free probe.
+fn peek_paused(repo: &Repository) -> Option<PausedOp> {
+    let paused = std::fs::read_to_string(paused_path(repo))
+        .ok()
+        .and_then(|c| serde_json::from_str::<PausedOp>(&c).ok())?;
+    (!is_stale(repo, &paused)).then_some(paused)
+}
+
+/// A git operation stopped in the repository that the app has no pause record
+/// for (started outside the app, or orphaned from its pause file).
+struct ExternalState {
+    /// `"merge"` | `"cherry-pick"` | `"revert"` | `"rebase"` | `"am"`.
+    op: &'static str,
+    /// The `MERGE_HEAD`/`CHERRY_PICK_HEAD`/`REVERT_HEAD` oid, or `""`.
+    sha: String,
+}
+
+/// Classify `repo.state()`. `Bisect` is deliberately NOT a stopped operation —
+/// it holds no index/worktree conflict, nothing is half-applied, and blocking
+/// every other action (or offering an "abort") for it would be wrong.
+fn external_state(repo: &Repository) -> Option<ExternalState> {
+    let head_file = |name: &str| -> String {
+        std::fs::read_to_string(repo.path().join(name))
+            .ok()
+            .and_then(|s| s.lines().next().map(|l| l.trim().to_string()))
+            .unwrap_or_default()
+    };
+    let (op, sha) = match repo.state() {
+        RepositoryState::Clean | RepositoryState::Bisect => return None,
+        RepositoryState::Merge => ("merge", head_file("MERGE_HEAD")),
+        RepositoryState::Revert | RepositoryState::RevertSequence => {
+            ("revert", head_file("REVERT_HEAD"))
+        }
+        RepositoryState::CherryPick | RepositoryState::CherryPickSequence => {
+            ("cherry-pick", head_file("CHERRY_PICK_HEAD"))
+        }
+        RepositoryState::Rebase
+        | RepositoryState::RebaseInteractive
+        | RepositoryState::RebaseMerge => ("rebase", String::new()),
+        RepositoryState::ApplyMailbox | RepositoryState::ApplyMailboxOrRebase => {
+            ("am", String::new())
+        }
+    };
+    Some(ExternalState { op, sha })
+}
+
+/// Error out with the typed `OPERATION_IN_PROGRESS` error if an operation is
+/// stopped — either an app-managed pause or an external merge/cherry-pick/
+/// revert/rebase/am state. Called at the top of every history-rewriting or
+/// ref-moving entry point (`merge`, the rebase-engine family via
+/// `rebase::execute`, `cherry_pick`, `revert`, `reset`, `checkout`, `commit`,
+/// `pull`, branch delete/rename, `purge_path`, `add_file_to_commit`,
+/// `undo_last`) so a second mutation can't run — or silently orphan the pause
+/// (a checkout re-attaches HEAD, which makes a rebase pause look "stale") —
+/// while one is waiting for resolution. Staging/unstaging/discarding and every
+/// read-only op are deliberately NOT guarded: resolving a conflict needs them.
 pub(crate) fn ensure_not_paused(repo: &Repository) -> AdgitterResult<()> {
-    if read_paused(repo).is_some() {
-        return Err(AdgitterError::InvalidOperation(
-            "an operation is waiting for conflict resolution".into(),
-        ));
+    if let Some(paused) = read_paused(repo) {
+        return Err(AdgitterError::OperationInProgress {
+            op: paused.op().to_string(),
+        });
+    }
+    if let Some(ext) = external_state(repo) {
+        return Err(AdgitterError::OperationInProgress {
+            op: ext.op.to_string(),
+        });
     }
     Ok(())
 }
 
-/// Probe whether `repo_path` has a paused conflict resolution waiting, for
-/// the frontend to poll on load/focus (and after an app restart).
+/// Probe whether `repo_path` has a stopped operation waiting, for the
+/// frontend to poll on load/focus (and after an app restart). An app-managed
+/// pause is reported as-is; otherwise any externally-created (or orphaned)
+/// merge/cherry-pick/revert/rebase/am state is reported with `external: true`.
+/// Lock-free and side-effect-free.
 pub fn conflict_state(repo_path: PathBuf) -> AdgitterResult<Option<ResolveState>> {
     let repo = open_repo(&repo_path)?;
-    Ok(read_paused(&repo).as_ref().map(to_dto))
+    if let Some(paused) = peek_paused(&repo) {
+        return Ok(Some(to_dto(&paused)));
+    }
+    Ok(external_state(&repo).map(|ext| ResolveState {
+        op: ext.op.to_string(),
+        branch: current_short_branch(&repo),
+        sha: ext.sha,
+        stashed: false,
+        external: true,
+    }))
+}
+
+fn current_short_branch(repo: &Repository) -> String {
+    if repo.head_detached().unwrap_or(false) {
+        return String::new();
+    }
+    repo.head()
+        .ok()
+        .and_then(|h| h.shorthand().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// Recreate `branch` at `tip` if the ref has gone missing (deleted/renamed
+/// outside the app while paused), so abort/continue can still point HEAD at it.
+fn ensure_branch_ref(repo: &Repository, branch: &str, tip: Oid) -> AdgitterResult<()> {
+    if repo.find_reference(branch).is_err() {
+        repo.reference(branch, tip, false, "adgitter: recreate branch for resolve")?;
+    }
+    Ok(())
+}
+
+/// Pop a parked autostash, mapping failure to the "op finished but your
+/// changes are still in the stash" error. `what` e.g. "the merge was aborted".
+fn pop_parked(repo: &Repository, what: &str, parked: Parked) -> AdgitterResult<()> {
+    if let Some(oid) = parked {
+        crate::autostash::pop(repo, oid)
+            .map_err(|e| crate::autostash::pop_failed(repo, what, oid, e))?;
+    }
+    Ok(())
 }
 
 /// Materialize a rebase-engine pause: detach HEAD at the partial chain's tip,
@@ -336,6 +558,11 @@ pub fn conflict_state(repo_path: PathBuf) -> AdgitterResult<Option<ResolveState>
 /// rebase` would leave — and persist everything needed to resume. See this
 /// module's doc comment for why a real cherry-pick is required and why it is
 /// expected to reproduce the identical conflict.
+///
+/// `restore_branch`/`parked` are recorded on the pause directly (they are the
+/// caller's bookkeeping). On `Err` the repo may be left half-materialized
+/// (HEAD detached, partial index) with NO pause file written — callers MUST
+/// roll back (see `rebase::execute` and `continue_rebase`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn materialize_pause(
     repo: &Repository,
@@ -347,19 +574,47 @@ pub(crate) fn materialize_pause(
     cursor: ReplayCursor<'_>,
     current_step: RebaseStep,
     remaining_steps: Vec<RebaseStep>,
+    restore_branch: Option<String>,
+    parked: Parked,
 ) -> AdgitterResult<HistoryOpResult> {
+    // The running head BEFORE the paused step — what `continue_op` resumes
+    // from. For an ordinary step it is also where HEAD is detached.
     let head_id = cursor.head.id();
-    repo.set_head_detached(head_id)?;
-    let mut checkout_head = CheckoutBuilder::new();
-    checkout_head.force();
-    repo.checkout_head(Some(&mut checkout_head))?;
-
     let conflicting = resolve_commit(repo, &current_step.commit)?;
-    let mut cherrypick_checkout = CheckoutBuilder::new();
-    cherrypick_checkout.force();
-    let mut opts = CherrypickOptions::new();
-    opts.checkout_builder(cherrypick_checkout);
-    repo.cherrypick(&conflicting, Some(&mut opts))?;
+    if let Some(graft) = &current_step.graft {
+        // A structure-preserving pick: its parents are not the running head.
+        // Detach at the first parent and write the conflicted index the engine
+        // computed (a 3-way merge of the new parents, or the pick replayed on
+        // its single parent) with conflict markers in the worktree.
+        let parents = graft_parents(repo, &cursor.rewritten, graft)?;
+        repo.set_head_detached(parents[0].1)?;
+        let mut checkout_head = CheckoutBuilder::new();
+        checkout_head.force();
+        repo.checkout_head(Some(&mut checkout_head))?;
+        let conflicted = graft_index(repo, &conflicting, &parents)?;
+        // Copy every entry (conflict stages included) into the repository's
+        // own on-disk index, then check it out so the worktree gets the merged
+        // files and the conflict markers.
+        let mut index = repo.index()?;
+        index.clear()?;
+        for entry in conflicted.iter() {
+            index.add(&entry)?;
+        }
+        index.write()?;
+        let mut co = CheckoutBuilder::new();
+        co.force().allow_conflicts(true);
+        repo.checkout_index(Some(&mut index), Some(&mut co))?;
+    } else {
+        repo.set_head_detached(head_id)?;
+        let mut checkout_head = CheckoutBuilder::new();
+        checkout_head.force();
+        repo.checkout_head(Some(&mut checkout_head))?;
+        let mut cherrypick_checkout = CheckoutBuilder::new();
+        cherrypick_checkout.force();
+        let mut opts = CherrypickOptions::new();
+        opts.checkout_builder(cherrypick_checkout);
+        repo.cherrypick(&conflicting, Some(&mut opts))?;
+    }
 
     if !repo.index()?.has_conflicts() {
         // The in-memory cherry-pick (`cherrypick_commit`) that triggered this
@@ -372,6 +627,7 @@ pub(crate) fn materialize_pause(
         ));
     }
 
+    let (restore_stashed, stash_oid) = parked_fields(parked);
     let paused = PausedOp::Rebase {
         op: op.to_string(),
         branch: branch.to_string(),
@@ -388,12 +644,9 @@ pub(crate) fn materialize_pause(
             .collect(),
         current_step,
         remaining_steps,
-        // Unknown at this layer — `rebase_branch` patches these onto the
-        // just-written pause via `PausedOp::set_rebase_restore` if it
-        // called through a non-current-branch wrapper. See `restore_branch`'s
-        // doc comment.
-        restore_branch: None,
-        restore_stashed: false,
+        restore_branch,
+        restore_stashed,
+        stash_oid,
     };
     write_paused(repo, &paused)?;
     Ok(HistoryOpResult::conflict(&paused))
@@ -402,68 +655,50 @@ pub(crate) fn materialize_pause(
 /// Finish a paused op once the user has staged every conflicted file: builds
 /// the real commit(s) from the staged resolution and, for a rebase, resumes
 /// replaying whatever was still queued (which may pause again on a LATER
-/// conflicting step — see [`HistoryOpResult::Conflict`]).
+/// conflicting step — see [`HistoryOpResult::Conflict`]). Also finishes an
+/// external (non-app) merge/cherry-pick/revert once its conflicts are staged.
 pub fn continue_op(repo_path: PathBuf) -> AdgitterResult<HistoryOpResult> {
     let _lock = lock_mutations();
     let repo = open_repo(&repo_path)?;
-    let paused = read_paused(&repo).ok_or_else(|| {
-        AdgitterError::InvalidOperation("no operation is waiting for conflict resolution".into())
-    })?;
+    let Some(paused) = read_paused(&repo) else {
+        let ext = external_state(&repo).ok_or_else(no_op_error)?;
+        return continue_external(&repo, &ext);
+    };
     if repo.index()?.has_conflicts() {
-        return Err(AdgitterError::InvalidOperation(
-            "unresolved conflicts remain — stage every conflicted file first".into(),
-        ));
+        return Err(unresolved_error());
     }
-
-    match paused {
-        PausedOp::Merge {
-            pre_tip,
-            backup,
-            theirs,
-            theirs_label,
-            ..
-        } => continue_merge(&repo, &pre_tip, &backup, &theirs, &theirs_label),
-        PausedOp::Rebase {
-            op,
-            branch,
-            pre_tip,
-            backup,
-            onto,
-            head,
-            head_group,
-            rewritten,
-            current_step,
-            remaining_steps,
-            restore_branch,
-            restore_stashed,
-            ..
-        } => continue_rebase(
-            &repo,
-            &op,
-            &branch,
-            &pre_tip,
-            &backup,
-            &onto,
-            &head,
-            &head_group,
-            &rewritten,
-            &current_step,
-            remaining_steps,
-            restore_branch,
-            restore_stashed,
-        ),
+    match &paused {
+        PausedOp::Merge { .. } => continue_merge(&repo, &paused),
+        PausedOp::Rebase { .. } => continue_rebase(&repo, &paused),
     }
 }
 
+fn no_op_error() -> AdgitterError {
+    AdgitterError::InvalidOperation("no operation is waiting for conflict resolution".into())
+}
+
+fn unresolved_error() -> AdgitterError {
+    AdgitterError::InvalidOperation(
+        "unresolved conflicts remain — stage every conflicted file first".into(),
+    )
+}
+
 /// The merge's branch is still checked out (a merge pause never moves HEAD),
-/// so committing via `"HEAD"` lands the merge commit on it directly.
-fn continue_merge(
-    repo: &Repository,
-    pre_tip: &str,
-    backup: &Backup,
-    theirs: &str,
-    theirs_label: &str,
-) -> AdgitterResult<HistoryOpResult> {
+/// so committing via `"HEAD"` lands the merge commit on it directly. All
+/// bookkeeping (pause file, backup seal) completes BEFORE the autostash pop,
+/// so a failed pop reports "merge completed, changes still in the stash" and
+/// never leaves the merge half-finished.
+fn continue_merge(repo: &Repository, paused: &PausedOp) -> AdgitterResult<HistoryOpResult> {
+    let PausedOp::Merge {
+        pre_tip,
+        backup,
+        theirs,
+        theirs_label,
+        ..
+    } = paused
+    else {
+        unreachable!("continue_merge is only called for a Merge pause");
+    };
     let ours = repo.find_commit(Oid::from_str(pre_tip)?)?;
     let theirs_commit = repo.find_commit(Oid::from_str(theirs)?)?;
     let sig = signature(repo)?;
@@ -481,27 +716,32 @@ fn continue_merge(
     // The op only lands here — the pause kept its backup, so this is the first
     // point at which "where the app left the branch" is known.
     crate::undo::seal(repo, backup)?;
+    pop_parked(repo, "the merge completed", paused.parked_stash())?;
     // A merge never remaps descendant branches (matches `history::merge`'s
     // success path).
     Ok(HistoryOpResult::completed(RemapOutcome::default()))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn continue_rebase(
-    repo: &Repository,
-    op: &str,
-    branch: &str,
-    pre_tip: &str,
-    backup: &Backup,
-    onto: &str,
-    head: &str,
-    head_group: &[String],
-    rewritten: &[(String, String)],
-    current_step: &RebaseStep,
-    remaining_steps: Vec<RebaseStep>,
-    restore_branch: Option<String>,
-    restore_stashed: bool,
-) -> AdgitterResult<HistoryOpResult> {
+fn continue_rebase(repo: &Repository, paused: &PausedOp) -> AdgitterResult<HistoryOpResult> {
+    let PausedOp::Rebase {
+        op,
+        branch,
+        pre_tip,
+        backup,
+        onto,
+        head,
+        head_group,
+        rewritten,
+        current_step,
+        remaining_steps,
+        restore_branch,
+        ..
+    } = paused
+    else {
+        unreachable!("continue_rebase is only called for a Rebase pause");
+    };
+    let parked = paused.parked_stash();
+    let pre_tip_oid = Oid::from_str(pre_tip)?;
     let head_commit = repo.find_commit(Oid::from_str(head)?)?;
     let head_group_oids: Vec<Oid> = head_group
         .iter()
@@ -524,47 +764,70 @@ fn continue_rebase(
     let committer = signature(repo)?;
     let commit = resolve_commit(repo, &current_step.commit)?;
     let tree = repo.find_tree(repo.index()?.write_tree()?)?;
-    finish_step(repo, &mut cursor, &committer, current_step, &commit, tree)?;
+    if let Some(graft) = &current_step.graft {
+        let parents = graft_parents(repo, &cursor.rewritten, graft)?;
+        finish_graft(repo, &mut cursor, &committer, &commit, tree, &parents)?;
+    } else {
+        finish_step(repo, &mut cursor, &committer, current_step, &commit, tree)?;
+    }
     // Clears CHERRY_PICK_HEAD (and any other partial-op markers) now that the
     // step's commit is built — mirrors every other rewrite op's cleanup.
     repo.cleanup_state()?;
 
-    let replay = run_replay(repo, cursor, &remaining_steps)?;
-    let result = match replay {
+    match run_replay(repo, cursor, remaining_steps)? {
         ReplayRun::Completed(new_head, rewritten_final) => {
+            ensure_branch_ref(repo, branch, pre_tip_oid)?;
             let mut reference = repo.find_reference(branch)?;
-            reference.set_target(new_head, "rebase")?;
+            reference.set_target(
+                new_head,
+                if op == "cherry-pick" {
+                    "cherry-pick"
+                } else {
+                    "rebase"
+                },
+            )?;
             repo.set_head(branch)?;
             let mut co = CheckoutBuilder::new();
             co.force();
             repo.checkout_head(Some(&mut co))?;
             clear_paused(repo);
-            let outcome = remap_descendants(repo, &rewritten_final, branch, op, backup);
+            // A cherry-pick COPIES commits — it never rewrites the originals, so
+            // other branches that descend from them must not move.
+            let outcome = if op == "cherry-pick" {
+                RemapOutcome::default()
+            } else {
+                remap_descendants(repo, &rewritten_final, branch, op, backup)
+            };
             // Same as `continue_merge`: a resumed rebase only reaches its final
             // ref positions here, so this is where the batch gets sealed.
             crate::undo::seal(repo, backup)?;
             // The WHOLE plan just finished — if this rebase was started by
             // `rebase_branch` on a branch other than the one checked out at
-            // the time, restore that original branch (and pop its
-            // autostash) now, exactly like `rebase_branch`'s own
-            // uninterrupted success path does. See `restore_branch`'s doc
-            // comment on `PausedOp::Rebase`.
+            // the time, restore that original branch (and pop its autostash)
+            // now, exactly like `rebase_branch`'s own uninterrupted success
+            // path does.
             if let Some(orig) = restore_branch {
                 let full = format!("refs/heads/{orig}");
-                repo.set_head(&full)?;
-                let mut co = CheckoutBuilder::new();
-                co.force();
-                repo.checkout_head(Some(&mut co))?;
+                let back = repo.set_head(&full).and_then(|()| {
+                    let mut co = CheckoutBuilder::new();
+                    co.force();
+                    repo.checkout_head(Some(&mut co))
+                });
+                if let Err(e) = back {
+                    return Err(AdgitterError::Internal(format!(
+                        "the {op} completed, but checking '{orig}' back out failed: {e}{}",
+                        if parked.is_some() {
+                            " — your stashed changes are still saved; run `git stash pop` manually"
+                        } else {
+                            ""
+                        }
+                    )));
+                }
             }
             // Pop whatever autostash this run parked — `rebase_branch`'s (only
             // now that its original branch is back) or `rebase::execute`'s
-            // same-branch one, which has no branch to restore first.
-            // `autostash::pop` uses a second handle because `Repository::
-            // stash_pop` needs `&mut self` while `repo` here still carries
-            // borrows from the replay.
-            if restore_stashed {
-                crate::autostash::pop(repo)?;
-            }
+            // same-branch one. Last, after ALL bookkeeping.
+            pop_parked(repo, &format!("the {op} completed"), parked)?;
             Ok(HistoryOpResult::completed(outcome))
         }
         ReplayRun::Paused {
@@ -572,52 +835,137 @@ fn continue_rebase(
             current_step,
             remaining_steps,
         } => {
-            let result = materialize_pause(
+            let resolved_head = cursor.head.id();
+            // Re-paused on a LATER step: carry this run's restore bookkeeping
+            // forward onto the new pause.
+            match materialize_pause(
                 repo,
                 branch,
-                Oid::from_str(pre_tip)?,
+                pre_tip_oid,
                 onto,
                 backup,
                 op,
                 cursor,
                 current_step,
                 remaining_steps,
-            )?;
-            // Re-paused on a LATER step: `materialize_pause` always writes
-            // fresh `restore_branch: None`/`restore_stashed: false` (it has
-            // no knowledge of an outer wrapper) — carry this run's restore
-            // bookkeeping forward onto the new pause so it isn't lost.
-            if restore_branch.is_some() || restore_stashed {
-                if let Some(mut p) = read_paused(repo) {
-                    p.set_rebase_restore(restore_branch, restore_stashed);
-                    write_paused(repo, &p)?;
+                restore_branch.clone(),
+                parked,
+            ) {
+                Ok(result) => Ok(result),
+                Err(e) => {
+                    // The next conflict could not be put on disk (e.g. an
+                    // untracked file blocks the checkout). The user's
+                    // resolution of the previous step is already committed
+                    // into `resolved_head`, but the old pause record (which
+                    // points BEFORE that step) is no longer valid, and there is
+                    // no conflict to show. Safest: abort the whole op — branch,
+                    // worktree and autostash all restored — and say why, naming
+                    // the commit that keeps the resolved work.
+                    abort_paused(repo, paused)?;
+                    Err(AdgitterError::Internal(format!(
+                        "the {op} could not stop at the next conflict ({e}) and was aborted; your \
+                         branch and uncommitted changes were restored. Your resolution so far is \
+                         kept as commit {resolved_head}. If an untracked file is in the way, move \
+                         it and retry"
+                    )))
                 }
             }
-            Ok(result)
         }
+    }
+}
+
+/// Finish an externally-created merge/cherry-pick/revert whose conflicts the
+/// user has staged: commit from git's own `MERGE_MSG` and `*_HEAD`, then clear
+/// the state. A cherry-pick keeps the picked commit's author.
+fn continue_external(repo: &Repository, ext: &ExternalState) -> AdgitterResult<HistoryOpResult> {
+    if repo.index()?.has_conflicts() {
+        return Err(unresolved_error());
+    }
+    let sha_oid = || {
+        Oid::from_str(&ext.sha).map_err(|_| {
+            AdgitterError::Internal(format!(
+                "cannot read the commit this {} is applying — run `git {} --continue` or \
+                 `git {} --abort`",
+                ext.op, ext.op, ext.op
+            ))
+        })
     };
-    result
+    let head = repo.head()?.peel_to_commit()?;
+    let sig = signature(repo)?;
+    let tree = repo.find_tree(repo.index()?.write_tree()?)?;
+    let message = repo.message().ok().filter(|m| !m.trim().is_empty());
+    match ext.op {
+        "merge" => {
+            let theirs = repo.find_commit(sha_oid()?)?;
+            let msg = message.unwrap_or_else(|| format!("Merge commit '{}'", theirs.id()));
+            repo.commit(Some("HEAD"), &sig, &sig, &msg, &tree, &[&head, &theirs])?;
+        }
+        "cherry-pick" => {
+            let pick = repo.find_commit(sha_oid()?)?;
+            let msg =
+                message.unwrap_or_else(|| pick.message().unwrap_or("cherry-pick").to_string());
+            repo.commit(Some("HEAD"), &pick.author(), &sig, &msg, &tree, &[&head])?;
+        }
+        "revert" => {
+            let target = repo.find_commit(sha_oid()?)?;
+            let msg =
+                message.unwrap_or_else(|| format!("Revert \"{}\"", target.summary().unwrap_or("")));
+            repo.commit(Some("HEAD"), &sig, &sig, &msg, &tree, &[&head])?;
+        }
+        other => return Err(external_command_error(other, "--continue")),
+    }
+    repo.cleanup_state()?;
+    Ok(HistoryOpResult::completed(RemapOutcome::default()))
+}
+
+/// The exact git command to run for a state libgit2 cannot drive.
+fn external_command_error(op: &str, flag: &str) -> AdgitterError {
+    let cmd = match op {
+        "am" => format!("git am {flag}"),
+        other => format!("git {other} {flag}"),
+    };
+    AdgitterError::Internal(format!(
+        "this {op} was started outside ADGitter and cannot be driven from here — run `{cmd}` in \
+         a terminal"
+    ))
 }
 
 /// Abandon a paused op: restore the pre-op state exactly like today's
-/// abort-on-conflict behaviour did, and drop the backup (nothing to undo — a
-/// discarded pause never happened as far as the reflog-undo stack is
-/// concerned).
+/// abort-on-conflict behaviour did (including the user's uncommitted work,
+/// popped back from the autostash by oid), and drop the backup (nothing to
+/// undo — a discarded pause never happened as far as the reflog-undo stack is
+/// concerned). An external state (no pause record) is restored like
+/// `git reset --merge` — see [`abort_external`].
 pub fn abort_op(repo_path: PathBuf) -> AdgitterResult<()> {
     let _lock = lock_mutations();
     let repo = open_repo(&repo_path)?;
-    let paused = read_paused(&repo).ok_or_else(|| {
-        AdgitterError::InvalidOperation("no operation is waiting for conflict resolution".into())
-    })?;
+    match read_paused(&repo) {
+        Some(paused) => abort_paused(&repo, &paused),
+        None => {
+            let ext = external_state(&repo).ok_or_else(no_op_error)?;
+            abort_external(&repo, &ext)
+        }
+    }
+}
+
+/// Abort an app-managed pause. Order matters: (1) put refs/worktree back,
+/// (2) finish ALL bookkeeping (backup, pause file), (3) only then pop the
+/// autostash — so a failed pop reports "aborted, changes still in stash"
+/// instead of leaving a half-aborted op. If the paused branch ref has gone
+/// missing it is recreated at `pre_tip` first (also held by the backup ref),
+/// so a deleted/renamed branch cannot make abort fail forever.
+fn abort_paused(repo: &Repository, paused: &PausedOp) -> AdgitterResult<()> {
     repo.cleanup_state()?;
-    match &paused {
-        PausedOp::Merge { pre_tip, .. } => {
-            abort_to(&repo, Oid::from_str(pre_tip)?)?;
+    let pre_tip = Oid::from_str(paused.pre_tip())?;
+    ensure_branch_ref(repo, paused.branch(), pre_tip)?;
+    match paused {
+        PausedOp::Merge { branch, .. } => {
+            repo.set_head(branch)?;
+            abort_to(repo, pre_tip)?;
         }
         PausedOp::Rebase {
             branch,
             restore_branch,
-            restore_stashed,
             ..
         } => {
             // The branch ref was never moved (materialize_pause only
@@ -629,25 +977,352 @@ pub fn abort_op(repo_path: PathBuf) -> AdgitterResult<()> {
             repo.checkout_head(Some(&mut co))?;
             // If this rebase was started by `rebase_branch` on a branch
             // other than the one checked out at the time, finish undoing
-            // its checkout/autostash dance too — see `restore_branch`'s doc
-            // comment on `PausedOp::Rebase`.
+            // its checkout dance too (skipped if that branch has vanished).
             if let Some(orig) = restore_branch {
                 let full = format!("refs/heads/{orig}");
-                repo.set_head(&full)?;
-                let mut co = CheckoutBuilder::new();
-                co.force();
-                repo.checkout_head(Some(&mut co))?;
-            }
-            // …then restore the autostash, whoever parked it — see the
-            // matching comment in `continue_rebase`.
-            if *restore_stashed {
-                crate::autostash::pop(&repo)?;
+                if repo.find_reference(&full).is_ok() {
+                    repo.set_head(&full)?;
+                    let mut co = CheckoutBuilder::new();
+                    co.force();
+                    repo.checkout_head(Some(&mut co))?;
+                }
             }
         }
     }
-    drop_backup(&repo, paused.backup());
-    clear_paused(&repo);
+    drop_backup(repo, paused.backup());
+    clear_paused(repo);
+    pop_parked(
+        repo,
+        &format!("the {} was aborted", paused.op()),
+        paused.parked_stash(),
+    )
+}
+
+/// Abort a state git (or an orphaned pause) left behind, WITHOUT destroying
+/// unrelated uncommitted edits.
+/// * merge / cherry-pick / revert: emulate `git reset --merge` — clear the
+///   state, then restore to HEAD only the paths that are conflicted or whose
+///   index entry differs from HEAD (index + worktree). Unstaged edits to other
+///   files, and untracked files, are left alone.
+/// * `rebase-merge`: libgit2's `open_rebase().abort()` when it can read it.
+/// * `rebase-apply` / `am` / anything else: a clear error naming the git
+///   command, since libgit2 cannot drive it.
+fn abort_external(repo: &Repository, ext: &ExternalState) -> AdgitterResult<()> {
+    match ext.op {
+        "merge" | "cherry-pick" | "revert" => reset_merge(repo),
+        "rebase" => {
+            let mut rebase = repo
+                .open_rebase(None)
+                .map_err(|_| external_command_error("rebase", "--abort"))?;
+            rebase
+                .abort()
+                .map_err(|_| external_command_error("rebase", "--abort"))
+        }
+        other => Err(external_command_error(other, "--abort")),
+    }
+}
+
+/// `git reset --merge` against HEAD.
+fn reset_merge(repo: &Repository) -> AdgitterResult<()> {
+    let head_tree = match repo.head() {
+        Ok(h) => Some(h.peel_to_tree()?),
+        Err(e) if e.code() == ErrorCode::UnbornBranch => None,
+        Err(e) => return Err(e.into()),
+    };
+    let mut index = repo.index()?;
+    let mut paths: Vec<String> = Vec::new();
+    // Conflicted paths (stages 1-3 present, no stage 0).
+    for conflict in index.conflicts()? {
+        let c = conflict?;
+        for entry in [&c.our, &c.their, &c.ancestor].into_iter().flatten() {
+            if let Ok(p) = String::from_utf8(entry.path.clone()) {
+                if !paths.contains(&p) {
+                    paths.push(p);
+                }
+            }
+        }
+    }
+    // Stage-0 entries that differ from HEAD (merge-staged changes), and HEAD
+    // entries missing from the index (staged deletions).
+    if let Some(tree) = &head_tree {
+        for entry in index.iter() {
+            if (entry.flags >> 12) & 0x3 != 0 {
+                continue;
+            }
+            let Ok(p) = String::from_utf8(entry.path.clone()) else {
+                continue;
+            };
+            let same = tree
+                .get_path(std::path::Path::new(&p))
+                .map(|t| t.id() == entry.id && t.filemode() as u32 == entry.mode)
+                .unwrap_or(false);
+            if !same && !paths.contains(&p) {
+                paths.push(p);
+            }
+        }
+        let diff = repo.diff_tree_to_index(Some(tree), Some(&index), None)?;
+        for delta in diff.deltas() {
+            for f in [delta.old_file(), delta.new_file()] {
+                if let Some(p) = f.path().and_then(|p| p.to_str()) {
+                    if !paths.iter().any(|x| x == p) {
+                        paths.push(p.to_string());
+                    }
+                }
+            }
+        }
+    } else {
+        for entry in index.iter() {
+            if let Ok(p) = String::from_utf8(entry.path.clone()) {
+                if !paths.contains(&p) {
+                    paths.push(p);
+                }
+            }
+        }
+    }
+
+    repo.cleanup_state()?;
+    for p in &paths {
+        let _ = index.remove_path(std::path::Path::new(p));
+    }
+    index.write()?;
+    let Some(tree) = head_tree else {
+        // Unborn branch: nothing to restore to; just drop the paths.
+        for p in &paths {
+            let _ = index.remove_path(std::path::Path::new(p));
+        }
+        index.write()?;
+        return Ok(());
+    };
+    let head_obj = repo.head()?.peel(git2::ObjectType::Commit)?;
+    let path_strs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    repo.reset_default(Some(&head_obj), path_strs.iter().copied())?;
+    let workdir = repo.workdir().map(|p| p.to_path_buf());
+    let mut co = CheckoutBuilder::new();
+    co.force();
+    let mut any_in_head = false;
+    for p in &paths {
+        if tree.get_path(std::path::Path::new(p)).is_ok() {
+            co.path(p);
+            any_in_head = true;
+        } else if let Some(w) = &workdir {
+            // Added by the stopped op, absent from HEAD: remove it.
+            let _ = std::fs::remove_file(w.join(p));
+        }
+    }
+    if any_in_head {
+        repo.checkout_tree(tree.as_object(), Some(&mut co))?;
+    }
+    // Re-read in case checkout touched the index on another handle path.
+    let mut index = repo.index()?;
+    index.read(true)?;
     Ok(())
+}
+
+/// Record a failed step as a warning and keep going; `true` when it succeeded.
+fn note<T, E: std::fmt::Display>(
+    warnings: &mut Vec<String>,
+    what: &str,
+    result: Result<T, E>,
+) -> bool {
+    match result {
+        Ok(_) => true,
+        Err(e) => {
+            warnings.push(format!("{what}: {e}"));
+            false
+        }
+    }
+}
+
+/// Force abort — the last resort when [`abort_op`] cannot succeed. Returns the
+/// repository COMPLETELY to the state before the operation started, including
+/// the autostash (the user's pre-op uncommitted tracked edits). It is
+/// destructive to anything edited DURING the pause (index and worktree are
+/// hard-reset), and it is best-effort and failure-tolerant: every step that
+/// fails is reported as a warning and the remaining steps still run.
+///
+/// Order: (1) delete the pause file and `cleanup_state` FIRST, so the user can
+/// never be stuck again whatever fails later; (2) managed pause — make sure the
+/// paused branch exists at `pre_tip` (recreated if deleted, reset for a merge
+/// that moved it), attach HEAD and hard-reset index+worktree to it, then switch
+/// to `restore_branch` (where the user was, if it still exists); (3) drop the
+/// backup ref exactly like [`abort_op`] (the op never happened); (4) pop the
+/// autostash by oid with the safe [`crate::autostash::pop`] — if that fails the
+/// stash stays parked and its oid is returned. External states (no pause file)
+/// are aborted too: merge/cherry-pick/revert by `cleanup_state` plus a hard
+/// reset to HEAD, a rebase by libgit2's abort or, failing that, by hand from
+/// git's `head-name`/`orig-head`; they carry no autostash.
+///
+/// `Ok` with `restored == false` and `warnings` for partial failures; `Err`
+/// only when the repository cannot even be opened.
+pub fn discard_pause(repo_path: PathBuf) -> AdgitterResult<DiscardOutcome> {
+    let _lock = lock_mutations();
+    let repo = open_repo(&repo_path)?;
+    let mut warnings = Vec::new();
+    let mut stash_oid = None;
+    match read_paused(&repo) {
+        Some(paused) => {
+            clear_paused(&repo);
+            force_abort_paused(&repo, &paused, &mut warnings, &mut stash_oid);
+        }
+        None => {
+            clear_paused(&repo);
+            if let Some(ext) = external_state(&repo) {
+                force_abort_external(&repo, &ext, &mut warnings);
+            }
+        }
+    }
+    Ok(DiscardOutcome {
+        branch: current_short_branch(&repo),
+        stash_oid,
+        restored: warnings.is_empty(),
+        warnings,
+    })
+}
+
+fn force_abort_paused(
+    repo: &Repository,
+    paused: &PausedOp,
+    warnings: &mut Vec<String>,
+    stash_oid: &mut Option<String>,
+) {
+    note(
+        warnings,
+        "clearing the operation state failed",
+        repo.cleanup_state(),
+    );
+    match Oid::from_str(paused.pre_tip()) {
+        Err(e) => warnings.push(format!("the recorded starting commit is invalid: {e}")),
+        Ok(pre_tip) => {
+            let moved = matches!(paused, PausedOp::Merge { .. })
+                && repo
+                    .find_reference(paused.branch())
+                    .ok()
+                    .and_then(|r| r.target())
+                    .is_some_and(|t| t != pre_tip);
+            let branch_ok = if moved {
+                note(
+                    warnings,
+                    "resetting the branch failed",
+                    repo.reference(paused.branch(), pre_tip, true, "adgitter: force abort"),
+                )
+            } else {
+                note(
+                    warnings,
+                    "recreating the branch failed",
+                    ensure_branch_ref(repo, paused.branch(), pre_tip),
+                )
+            };
+            if branch_ok {
+                note(
+                    warnings,
+                    "switching back to the branch failed",
+                    repo.set_head(paused.branch()),
+                );
+            }
+            note(
+                warnings,
+                "restoring the files failed",
+                abort_to(repo, pre_tip),
+            );
+            if let PausedOp::Rebase {
+                restore_branch: Some(orig),
+                ..
+            } = paused
+            {
+                let full = format!("refs/heads/{orig}");
+                if repo.find_reference(&full).is_ok() {
+                    let mut co = CheckoutBuilder::new();
+                    co.force();
+                    note(
+                        warnings,
+                        &format!("switching back to `{orig}` failed"),
+                        repo.set_head(&full)
+                            .and_then(|()| repo.checkout_head(Some(&mut co))),
+                    );
+                }
+            }
+        }
+    }
+    drop_backup(repo, paused.backup());
+    if let Some(parked) = paused.parked_stash() {
+        if let Err(e) = crate::autostash::pop(repo, parked) {
+            let oid = parked.or_else(|| crate::autostash::top_stash_oid(repo));
+            // Only report a stash that is actually still parked.
+            *stash_oid = oid
+                .filter(|o| crate::autostash::exists(repo, *o))
+                .map(|o| o.to_string());
+            warnings.push(format!(
+                "restoring your uncommitted changes failed: {e} — they are still saved in the stash ({})",
+                crate::autostash::describe(repo, oid)
+            ));
+        }
+    }
+}
+
+fn force_abort_external(repo: &Repository, ext: &ExternalState, warnings: &mut Vec<String>) {
+    let reset_head = |repo: &Repository| -> AdgitterResult<()> {
+        let head = repo.head()?.peel(git2::ObjectType::Commit)?.id();
+        abort_to(repo, head)
+    };
+    match ext.op {
+        "merge" | "cherry-pick" | "revert" => {
+            note(
+                warnings,
+                "resetting to HEAD failed",
+                repo.cleanup_state()
+                    .map_err(AdgitterError::from)
+                    .and_then(|()| reset_head(repo)),
+            );
+        }
+        _ => {
+            if let Ok(mut rebase) = repo.open_rebase(None) {
+                if rebase.abort().is_ok() {
+                    return;
+                }
+            }
+            // libgit2 cannot drive it: undo by hand from git's own files.
+            let dir = ["rebase-merge", "rebase-apply"]
+                .iter()
+                .map(|d| repo.path().join(d))
+                .find(|d| d.is_dir());
+            let Some(dir) = dir else {
+                note(
+                    warnings,
+                    "clearing the operation state failed",
+                    repo.cleanup_state(),
+                );
+                return;
+            };
+            let field = |name: &str| {
+                std::fs::read_to_string(dir.join(name))
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            };
+            let head_name = field("head-name");
+            let orig_head = field("orig-head").and_then(|s| Oid::from_str(&s).ok());
+            note(
+                warnings,
+                "removing the rebase state failed",
+                std::fs::remove_dir_all(&dir),
+            );
+            if let Some(name) = head_name.filter(|n| n.starts_with("refs/heads/")) {
+                note(
+                    warnings,
+                    "switching back to the branch failed",
+                    repo.set_head(&name),
+                );
+            }
+            note(
+                warnings,
+                "restoring the files failed",
+                match orig_head {
+                    Some(oid) => abort_to(repo, oid),
+                    None => reset_head(repo),
+                },
+            );
+        }
+    }
 }
 
 #[cfg(test)]
@@ -662,7 +1337,7 @@ mod tests {
     use std::path::Path;
 
     fn init_repo(dir: &Path) -> Repository {
-        let repo = Repository::init(dir).unwrap();
+        let repo = crate::test_support::init(dir);
         let mut cfg = repo.config().unwrap();
         cfg.set_str("user.name", "Tester").unwrap();
         cfg.set_str("user.email", "t@example.com").unwrap();
@@ -686,13 +1361,15 @@ mod tests {
                 op: "merge".into(),
                 branch: "main".into(),
                 sha: "abc123".into(),
+                stashed: true,
+                external: false,
             },
         };
         assert_eq!(
             serde_json::to_value(&conflict).unwrap(),
             serde_json::json!({
                 "status": "conflict",
-                "state": { "op": "merge", "branch": "main", "sha": "abc123" }
+                "state": { "op": "merge", "branch": "main", "sha": "abc123", "stashed": true, "external": false }
             })
         );
     }
@@ -1082,28 +1759,34 @@ mod tests {
         let repo = init_repo(p);
         let (_main, _feature_tip, pre) = merge_conflict_fixture(p, &repo);
 
-        let expect_blocked = |r: AdgitterResult<HistoryOpResult>| match r {
-            Err(AdgitterError::InvalidOperation(msg)) => {
-                assert!(msg.contains("waiting for conflict resolution"), "{msg}")
+        fn blocked<T: std::fmt::Debug>(r: AdgitterResult<T>) {
+            match r {
+                Err(AdgitterError::OperationInProgress { op }) => assert_eq!(op, "merge"),
+                other => panic!("expected the paused-op guard, got {other:?}"),
             }
-            other => panic!("expected the paused-op guard, got {other:?}"),
-        };
-        expect_blocked(merge(p.into(), "feature".into()));
-        expect_blocked(crate::rebase::drop_commit(p.into(), pre.clone()));
-        expect_blocked(crate::history::reword(p.into(), pre.clone(), "x".into()));
-
-        match crate::purge::purge_path(p.into(), pre.clone(), "a.txt".into()) {
-            Err(AdgitterError::InvalidOperation(msg)) => {
-                assert!(msg.contains("waiting for conflict resolution"), "{msg}")
-            }
-            other => panic!("expected the paused-op guard, got {other:?}"),
         }
-        match undo_last(p.into()) {
-            Err(AdgitterError::InvalidOperation(msg)) => {
-                assert!(msg.contains("waiting for conflict resolution"), "{msg}")
-            }
-            other => panic!("expected the paused-op guard, got {other:?}"),
-        }
+        blocked(merge(p.into(), "feature".into()));
+        blocked(crate::rebase::drop_commit(p.into(), pre.clone()));
+        blocked(crate::history::reword(p.into(), pre.clone(), "x".into()));
+        blocked(crate::purge::purge_path(
+            p.into(),
+            pre.clone(),
+            "a.txt".into(),
+        ));
+        blocked(undo_last(p.into()));
+        blocked(crate::history::cherry_pick(p.into(), vec![pre.clone()]));
+        blocked(crate::history::revert(p.into(), pre.clone()));
+        blocked(crate::history::reset(p.into(), pre.clone(), "hard".into()));
+        blocked(checkout(p.into(), "feature".into()));
+        blocked(workdir::commit(p.into(), "x".into(), false));
+        blocked(crate::branch::delete_branch(p.into(), "feature".into()));
+        blocked(crate::branch::rename_branch(
+            p.into(),
+            "feature".into(),
+            "f2".into(),
+        ));
+        // Staging is what resolving needs — it must NOT be guarded.
+        workdir::stage(p.into(), vec!["a.txt".into()]).unwrap();
         // The pause itself is untouched by the rejected attempts.
         assert!(conflict_state(p.into()).unwrap().is_some());
     }
@@ -1130,11 +1813,13 @@ mod tests {
                 commit: c1,
                 action: RebaseAction::Pick,
                 message: None,
+                graft: None,
             },
             RebaseStep {
                 commit: c2.clone(),
                 action: RebaseAction::Squash,
                 message: Some("melded".into()),
+                graft: None,
             },
         ];
         // Same core `squash_range` funnels into, with its "squash" op label.
@@ -1197,6 +1882,7 @@ mod tests {
             commit: tip_sha.clone(),
             action: RebaseAction::Reword,
             message: Some("renamed".into()),
+            graft: None,
         }];
         let state = crate::rebase::execute(&repo, &s1, &steps, "reword")
             .unwrap()
@@ -1226,5 +1912,854 @@ mod tests {
                 other => panic!("expected InvalidOperation, got {other:?}"),
             }
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Never-stranded battery: cherry-pick on the engine, autostash through
+    // pauses, externally created states, escape hatches.
+    // ------------------------------------------------------------------
+
+    fn stash_messages(p: &Path) -> Vec<String> {
+        let mut r = Repository::open(p).unwrap();
+        let mut v = Vec::new();
+        r.stash_foreach(|_, m, _| {
+            v.push(m.to_string());
+            true
+        })
+        .unwrap();
+        v
+    }
+
+    fn write(p: &Path, name: &str, content: &str) {
+        std::fs::write(p.join(name), content).unwrap();
+    }
+
+    fn read(p: &Path, name: &str) -> String {
+        std::fs::read_to_string(p.join(name)).unwrap()
+    }
+
+    fn assert_pristine(repo: &Repository) {
+        assert_eq!(repo.state(), RepositoryState::Clean);
+        let mut index = repo.index().unwrap();
+        index.read(true).unwrap(); // other handles wrote it
+        assert!(!index.has_conflicts());
+        assert!(!repo.head_detached().unwrap());
+        assert!(list_backups(repo).unwrap().is_empty(), "no backup leaked");
+    }
+
+    /// base(a.txt, other.txt) on main; `topic` edits a.txt (t1) and a
+    /// descendant branch `descend` sits on t1; main then edits a.txt too, so
+    /// picking t1 onto main conflicts. Returns (main, t1, main_pre_tip).
+    fn pick_fixture(p: &Path, repo: &Repository) -> (String, String, String) {
+        commit(p, "a.txt", "base\n");
+        commit(p, "other.txt", "o1\n");
+        let main = repo.head().unwrap().shorthand().unwrap().to_string();
+        create_branch(p.into(), "topic".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "topic".into()).unwrap();
+        let t1 = commit(p, "a.txt", "topic\n");
+        create_branch(p.into(), "descend".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "descend".into()).unwrap();
+        commit(p, "d.txt", "d\n");
+        checkout(p.into(), main.clone()).unwrap();
+        let pre = commit(p, "a.txt", "main\n");
+        (main, t1, pre)
+    }
+
+    #[test]
+    fn cherry_pick_conflict_with_dirty_edit_pauses_aborts_and_restores_everything() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main, t1, pre) = pick_fixture(p, &repo);
+        write(p, "other.txt", "dirty\n");
+
+        let state = crate::history::cherry_pick(p.into(), vec![t1.clone()])
+            .unwrap()
+            .unwrap_conflict();
+        assert_eq!(state.op, "cherry-pick");
+        assert_eq!(state.sha, t1);
+        assert!(state.stashed && !state.external);
+        assert!(repo.head_detached().unwrap(), "paused on the engine");
+        assert_eq!(
+            read(p, "other.txt"),
+            "o1\n",
+            "dirty edit parked in the stash"
+        );
+        assert_eq!(stash_messages(p).len(), 1);
+
+        abort_op(p.into()).unwrap();
+
+        assert_pristine(&repo);
+        assert_eq!(
+            tip(&repo, &main).to_string(),
+            pre,
+            "branch exactly where it was"
+        );
+        assert_eq!(read(p, "other.txt"), "dirty\n", "the dirty edit is back");
+        assert_eq!(read(p, "a.txt"), "main\n");
+        assert!(stash_messages(p).is_empty(), "autostash consumed");
+        assert!(conflict_state(p.into()).unwrap().is_none());
+    }
+
+    #[test]
+    fn cherry_pick_continue_applies_in_order_without_remapping_other_branches() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main, t1, pre) = pick_fixture(p, &repo);
+        let descend_before = tip(&repo, "descend");
+        let topic_before = tip(&repo, "topic");
+        write(p, "other.txt", "dirty\n");
+
+        crate::history::cherry_pick(p.into(), vec![t1.clone()])
+            .unwrap()
+            .unwrap_conflict();
+        resolve_file(p, "a.txt", "resolved\n");
+        let outcome = continue_op(p.into()).unwrap().unwrap_completed();
+        assert_eq!(
+            outcome,
+            RemapOutcome::default(),
+            "cherry-pick copies; no remap"
+        );
+
+        assert!(!repo.head_detached().unwrap());
+        let new_tip = repo.find_commit(tip(&repo, &main)).unwrap();
+        assert_eq!(
+            new_tip.parent_id(0).unwrap().to_string(),
+            pre,
+            "on top of the old tip"
+        );
+        assert_ne!(new_tip.id().to_string(), t1, "a copy, not the original");
+        assert_eq!(
+            new_tip.author().name(),
+            repo.find_commit(Oid::from_str(&t1).unwrap())
+                .unwrap()
+                .author()
+                .name()
+        );
+        assert_eq!(read(p, "a.txt"), "resolved\n");
+        assert_eq!(read(p, "other.txt"), "dirty\n", "dirty edit restored");
+        assert_eq!(
+            tip(&repo, "descend"),
+            descend_before,
+            "descendants NOT remapped"
+        );
+        assert_eq!(tip(&repo, "topic"), topic_before);
+        assert!(stash_messages(p).is_empty());
+        assert_eq!(repo.state(), RepositoryState::Clean);
+        let backups = list_backups(&repo).unwrap();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(backups[0].op, "cherry-pick");
+        // One undo puts the branch back.
+        undo_last(p.into()).unwrap().expect("a cherry-pick backup");
+        assert_eq!(tip(&repo, &main).to_string(), pre);
+    }
+
+    #[test]
+    fn multi_commit_cherry_pick_conflicting_on_the_second_is_atomic_on_abort() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        commit(p, "a.txt", "base\n");
+        let main = repo.head().unwrap().shorthand().unwrap().to_string();
+        create_branch(p.into(), "topic".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "topic".into()).unwrap();
+        let c1 = commit(p, "x.txt", "x\n"); // applies cleanly
+        let c2 = commit(p, "a.txt", "topic\n"); // conflicts
+        checkout(p.into(), main.clone()).unwrap();
+        let pre = commit(p, "a.txt", "main\n");
+
+        let state = crate::history::cherry_pick(p.into(), vec![c1, c2.clone()])
+            .unwrap()
+            .unwrap_conflict();
+        assert_eq!(state.sha, c2, "pauses on the second commit");
+        assert!(
+            p.join("x.txt").exists(),
+            "first pick is part of the paused chain"
+        );
+
+        abort_op(p.into()).unwrap();
+        assert_pristine(&repo);
+        assert_eq!(
+            tip(&repo, &main).to_string(),
+            pre,
+            "nothing from the pick survives"
+        );
+        assert!(!p.join("x.txt").exists());
+    }
+
+    #[test]
+    fn merge_fast_forward_preserves_a_dirty_tracked_edit() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        commit(p, "a.txt", "base\n");
+        commit(p, "other.txt", "o1\n");
+        let main = repo.head().unwrap().shorthand().unwrap().to_string();
+        create_branch(p.into(), "feature".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "feature".into()).unwrap();
+        let ft = commit(p, "b.txt", "b\n");
+        checkout(p.into(), main.clone()).unwrap();
+        write(p, "other.txt", "dirty\n");
+
+        merge(p.into(), "feature".into())
+            .unwrap()
+            .unwrap_completed();
+        assert_eq!(tip(&repo, &main).to_string(), ft);
+        assert!(p.join("b.txt").exists());
+        assert_eq!(
+            read(p, "other.txt"),
+            "dirty\n",
+            "the FF did not clobber the edit"
+        );
+        assert!(stash_messages(p).is_empty());
+    }
+
+    /// The same-file variant: the dirty edit is on a file the FF changes. libgit2's
+    /// own `stash_pop` would write conflict markers and DROP the stash; ours
+    /// resets the worktree back, keeps the stash and reports where the
+    /// changes are — the merge itself stays completed.
+    #[test]
+    fn merge_fast_forward_over_a_conflicting_dirty_file_keeps_the_stash_and_says_so() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        commit(p, "a.txt", "base\n");
+        let main = repo.head().unwrap().shorthand().unwrap().to_string();
+        create_branch(p.into(), "feature".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "feature".into()).unwrap();
+        let ft = commit(p, "a.txt", "feature\n");
+        checkout(p.into(), main.clone()).unwrap();
+        write(p, "a.txt", "dirty\n");
+
+        let err = merge(p.into(), "feature".into()).unwrap_err();
+        assert!(err.to_string().contains("stash"), "{err}");
+        assert_eq!(
+            tip(&repo, &main).to_string(),
+            ft,
+            "the merge itself completed"
+        );
+        assert_eq!(stash_messages(p).len(), 1, "edit still parked");
+        assert!(
+            !repo.index().unwrap().has_conflicts(),
+            "pop refused, not half-applied"
+        );
+        assert_eq!(read(p, "a.txt"), "feature\n");
+    }
+
+    fn dirty_merge_conflict_fixture(p: &Path, repo: &Repository) -> (String, String) {
+        commit(p, "a.txt", "base\n");
+        commit(p, "other.txt", "o1\n");
+        let main = repo.head().unwrap().shorthand().unwrap().to_string();
+        create_branch(p.into(), "feature".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "feature".into()).unwrap();
+        commit(p, "a.txt", "feature\n");
+        checkout(p.into(), main).unwrap();
+        let pre = commit(p, "a.txt", "main\n");
+        write(p, "other.txt", "dirty\n");
+        let state = merge(p.into(), "feature".into()).unwrap().unwrap_conflict();
+        assert!(state.stashed);
+        assert_eq!(read(p, "other.txt"), "o1\n", "edit parked during the pause");
+        (state.branch, pre)
+    }
+
+    #[test]
+    fn merge_conflict_abort_restores_an_unrelated_dirty_edit() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main, pre) = dirty_merge_conflict_fixture(p, &repo);
+
+        abort_op(p.into()).unwrap();
+        assert_pristine(&repo);
+        assert_eq!(tip(&repo, &main).to_string(), pre);
+        assert_eq!(read(p, "other.txt"), "dirty\n");
+        assert_eq!(read(p, "a.txt"), "main\n");
+        assert!(stash_messages(p).is_empty());
+    }
+
+    #[test]
+    fn merge_conflict_continue_restores_the_dirty_edit_too() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let _ = dirty_merge_conflict_fixture(p, &repo);
+
+        resolve_file(p, "a.txt", "resolved\n");
+        continue_op(p.into()).unwrap().unwrap_completed();
+        assert_eq!(
+            repo.head()
+                .unwrap()
+                .peel_to_commit()
+                .unwrap()
+                .parent_count(),
+            2
+        );
+        assert_eq!(read(p, "other.txt"), "dirty\n");
+        assert!(stash_messages(p).is_empty());
+        assert_eq!(repo.state(), RepositoryState::Clean);
+    }
+
+    #[test]
+    fn revert_conflict_keeps_the_dirty_edit_and_leaves_nothing_behind() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        commit(p, "a.txt", "1\n");
+        commit(p, "other.txt", "o1\n");
+        let c2 = commit(p, "a.txt", "2\n");
+        let c3 = commit(p, "a.txt", "3\n");
+        write(p, "other.txt", "dirty\n");
+
+        let err = crate::history::revert(p.into(), c2).unwrap_err();
+        assert!(matches!(err, AdgitterError::Conflict { .. }), "{err:?}");
+        assert_eq!(
+            read(p, "other.txt"),
+            "dirty\n",
+            "dirty edit survives the abort"
+        );
+        assert_eq!(read(p, "a.txt"), "3\n");
+        assert_eq!(repo.head().unwrap().target().unwrap().to_string(), c3);
+        assert_pristine(&repo);
+        assert!(stash_messages(p).is_empty());
+
+        // The success path preserves it as well.
+        crate::history::revert(p.into(), c3).unwrap();
+        assert_eq!(read(p, "a.txt"), "2\n");
+        assert_eq!(read(p, "other.txt"), "dirty\n");
+    }
+
+    /// While a rebase is paused the user stashes something of their own: abort
+    /// must pop the AUTOSTASH (by oid), not whatever sits at stash@{0}.
+    #[test]
+    fn abort_pops_the_autostash_by_oid_not_the_users_own_stash() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        commit(p, "shared.txt", "base\n");
+        commit(p, "other.txt", "o1\n");
+        let main = repo.head().unwrap().shorthand().unwrap().to_string();
+        create_branch(p.into(), "feature".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "feature".into()).unwrap();
+        commit(p, "extra.txt", "one\n");
+        commit(p, "shared.txt", "feature\n");
+        checkout(p.into(), main.clone()).unwrap();
+        commit(p, "shared.txt", "main\n");
+        checkout(p.into(), "feature".into()).unwrap();
+        let pre = tip(&repo, "feature");
+        write(p, "other.txt", "dirty\n");
+
+        rebase_onto(p.into(), main).unwrap().unwrap_conflict();
+        // The user's own stash, taken while paused (git itself refuses to stash
+        // a conflicted index, so they stage their resolution first).
+        resolve_file(p, "shared.txt", "resolved\n");
+        write(p, "extra.txt", "mine\n");
+        let mut other = Repository::open(p).unwrap();
+        let sig = other.signature().unwrap();
+        other.stash_save(&sig, "my own work", None).unwrap();
+        assert_eq!(stash_messages(p).len(), 2);
+
+        abort_op(p.into()).unwrap();
+        assert_eq!(tip(&repo, "feature"), pre);
+        assert_eq!(read(p, "other.txt"), "dirty\n", "the AUTOSTASH came back");
+        assert_eq!(
+            read(p, "extra.txt"),
+            "one\n",
+            "the user's stash was left alone"
+        );
+        let left = stash_messages(p);
+        assert_eq!(left.len(), 1);
+        assert!(left[0].contains("my own work"), "{left:?}");
+        assert_pristine(&repo);
+    }
+
+    #[test]
+    fn checkout_during_a_rebase_pause_is_refused_and_the_pause_survives() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (_main_tip, _f2, _f3) = rebase_conflict_fixture(p, &repo);
+
+        match checkout(p.into(), "feature".into()) {
+            Err(AdgitterError::OperationInProgress { op }) => assert_eq!(op, "rebase"),
+            other => panic!("expected OPERATION_IN_PROGRESS, got {other:?}"),
+        }
+        assert!(repo.head_detached().unwrap(), "HEAD stays detached");
+        let state = conflict_state(p.into()).unwrap().expect("pause intact");
+        assert!(!state.external);
+        abort_op(p.into()).unwrap();
+        assert_pristine(&repo);
+    }
+
+    #[test]
+    fn an_untracked_file_in_the_way_is_refused_up_front_and_nothing_changes() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        commit(p, "a.txt", "base\n");
+        let main = repo.head().unwrap().shorthand().unwrap().to_string();
+        create_branch(p.into(), "topic".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "topic".into()).unwrap();
+        let t1 = commit(p, "new.txt", "from topic\n");
+        checkout(p.into(), main.clone()).unwrap();
+        let pre = commit(p, "b.txt", "b\n");
+        write(p, "new.txt", "my precious untracked work\n");
+        write(p, "a.txt", "dirty\n");
+
+        for result in [
+            crate::history::cherry_pick(p.into(), vec![t1.clone()]).map(|_| ()),
+            merge(p.into(), "topic".into()).map(|_| ()),
+            rebase_onto(p.into(), "topic".into()).map(|_| ()),
+        ] {
+            match result {
+                Err(AdgitterError::UntrackedWouldBeOverwritten { paths }) => {
+                    assert_eq!(paths, vec!["new.txt".to_string()])
+                }
+                other => panic!("expected UNTRACKED_WOULD_BE_OVERWRITTEN, got {other:?}"),
+            }
+            assert_pristine(&repo);
+            assert_eq!(tip(&repo, &main).to_string(), pre);
+            assert_eq!(read(p, "new.txt"), "my precious untracked work\n");
+            assert_eq!(
+                read(p, "a.txt"),
+                "dirty\n",
+                "tracked edit untouched, not even stashed"
+            );
+            assert!(stash_messages(p).is_empty());
+        }
+    }
+
+    /// Item 6: materializing the pause fails midway (here: the pause file
+    /// cannot be written) — everything is rolled back, nothing leaks.
+    #[test]
+    fn a_failed_pause_materialization_rolls_back_completely() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main, t1, pre) = pick_fixture(p, &repo);
+        write(p, "other.txt", "dirty\n");
+        // A directory squatting on the pause file's path makes write_paused fail.
+        std::fs::create_dir(repo.path().join(PAUSED_FILE)).unwrap();
+
+        let err = crate::history::cherry_pick(p.into(), vec![t1]).unwrap_err();
+        assert!(err.to_string().contains("nothing was changed"), "{err}");
+        assert_pristine(&repo);
+        assert_eq!(tip(&repo, &main).to_string(), pre);
+        assert_eq!(read(p, "other.txt"), "dirty\n", "autostash popped");
+        assert_eq!(read(p, "a.txt"), "main\n");
+        assert!(stash_messages(p).is_empty());
+    }
+
+    // ---- externally created states ----
+
+    fn external_pick_conflict(_p: &Path, repo: &Repository, t1: &str) {
+        let commit = repo.find_commit(Oid::from_str(t1).unwrap()).unwrap();
+        repo.cherrypick(&commit, None).unwrap();
+        assert!(repo.index().unwrap().has_conflicts());
+    }
+
+    #[test]
+    fn an_external_cherry_pick_conflict_is_reported_aborted_safely_and_continuable() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main, t1, pre) = pick_fixture(p, &repo);
+        write(p, "other.txt", "dirty\n");
+
+        external_pick_conflict(p, &repo, &t1);
+        let state = conflict_state(p.into())
+            .unwrap()
+            .expect("external state reported");
+        assert!(state.external && !state.stashed);
+        assert_eq!(state.op, "cherry-pick");
+        assert_eq!(state.branch, main);
+        assert_eq!(state.sha, t1);
+        // Everything else refuses while it is stopped.
+        assert!(matches!(
+            checkout(p.into(), "topic".into()),
+            Err(AdgitterError::OperationInProgress { .. })
+        ));
+
+        abort_op(p.into()).unwrap();
+        assert_eq!(repo.state(), RepositoryState::Clean);
+        assert_pristine(&repo);
+        assert_eq!(read(p, "a.txt"), "main\n", "conflicted file restored");
+        assert_eq!(read(p, "other.txt"), "dirty\n", "unrelated edit preserved");
+        assert_eq!(tip(&repo, &main).to_string(), pre);
+        assert!(conflict_state(p.into()).unwrap().is_none());
+
+        // Again, but resolve and continue: the commit keeps the picked author.
+        write(p, "other.txt", "o1\n");
+        external_pick_conflict(p, &repo, &t1);
+        // Unresolved: continue refuses.
+        assert!(continue_op(p.into()).is_err());
+        resolve_file(p, "a.txt", "resolved\n");
+        continue_op(p.into()).unwrap().unwrap_completed();
+        let c = repo.find_commit(tip(&repo, &main)).unwrap();
+        assert_eq!(c.parent_id(0).unwrap().to_string(), pre);
+        assert_eq!(read(p, "a.txt"), "resolved\n");
+        assert_eq!(repo.state(), RepositoryState::Clean);
+    }
+
+    #[test]
+    fn an_external_merge_conflict_continues_into_a_two_parent_commit() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main, t1, pre) = pick_fixture(p, &repo);
+        let theirs = repo.find_commit(Oid::from_str(&t1).unwrap()).unwrap();
+        let annotated = repo.find_annotated_commit(theirs.id()).unwrap();
+        repo.merge(&[&annotated], None, None).unwrap();
+
+        let state = conflict_state(p.into()).unwrap().unwrap();
+        assert!(state.external);
+        assert_eq!(state.op, "merge");
+        assert_eq!(state.sha, t1);
+
+        resolve_file(p, "a.txt", "resolved\n");
+        continue_op(p.into()).unwrap().unwrap_completed();
+        let c = repo.find_commit(tip(&repo, &main)).unwrap();
+        assert_eq!(c.parent_count(), 2);
+        assert_eq!(c.parent_id(0).unwrap().to_string(), pre);
+        assert_eq!(c.parent_id(1).unwrap().to_string(), t1);
+        assert_eq!(repo.state(), RepositoryState::Clean);
+    }
+
+    #[test]
+    fn external_rebase_apply_states_name_the_git_command() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        commit(p, "a.txt", "1\n");
+        std::fs::create_dir(repo.path().join("rebase-apply")).unwrap();
+        std::fs::write(repo.path().join("rebase-apply").join("applying"), "").unwrap();
+        assert_eq!(repo.state(), RepositoryState::ApplyMailbox);
+        let state = conflict_state(p.into()).unwrap().unwrap();
+        assert!(state.external);
+        assert_eq!(state.op, "am");
+        let err = abort_op(p.into()).unwrap_err();
+        assert!(err.to_string().contains("git am --abort"), "{err}");
+    }
+
+    // ---- escape hatches & bookkeeping ----
+
+    #[test]
+    fn abort_recreates_a_deleted_paused_branch_and_still_succeeds() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (_main_tip, _f2, feature_pre) = rebase_conflict_fixture(p, &repo);
+        // Deleted behind the app's back while paused (HEAD is detached, so git allows it).
+        repo.find_reference("refs/heads/feature")
+            .unwrap()
+            .delete()
+            .unwrap();
+
+        abort_op(p.into()).unwrap();
+        assert_pristine(&repo);
+        assert_eq!(repo.head().unwrap().shorthand().unwrap(), "feature");
+        assert_eq!(tip(&repo, "feature").to_string(), feature_pre);
+    }
+
+    /// feature(extra.txt, shared.txt) with a pre-op dirty tracked edit to
+    /// `extra.txt`, then a conflicting `rebase_onto(main)`. Returns feature's
+    /// pre-op tip.
+    fn dirty_rebase_fixture(p: &Path, repo: &Repository) -> String {
+        commit(p, "shared.txt", "base\n");
+        let main = repo.head().unwrap().shorthand().unwrap().to_string();
+        create_branch(p.into(), "feature".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "feature".into()).unwrap();
+        commit(p, "extra.txt", "one\n");
+        commit(p, "shared.txt", "feature\n");
+        let pre = commit(p, "later.txt", "three\n");
+        checkout(p.into(), main.clone()).unwrap();
+        commit(p, "shared.txt", "main\n");
+        checkout(p.into(), "feature".into()).unwrap();
+        write(p, "extra.txt", "dirty\n");
+        rebase_onto(p.into(), main).unwrap().unwrap_conflict();
+        assert!(repo.head_detached().unwrap());
+        pre
+    }
+
+    #[test]
+    fn force_discard_rebase_pause_restores_pre_op_state_and_autostash() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let pre = dirty_rebase_fixture(p, &repo);
+        assert_eq!(stash_messages(p).len(), 1);
+        write(p, "shared.txt", "edited during pause\n");
+        write(p, "extra.txt", "during pause\n");
+
+        let out = discard_pause(p.into()).unwrap();
+        assert!(out.restored, "{:?}", out.warnings);
+        assert!(out.warnings.is_empty() && out.stash_oid.is_none());
+        assert_eq!(out.branch, "feature");
+        assert!(!repo.head_detached().unwrap());
+        assert_eq!(tip(&repo, "feature").to_string(), pre);
+        assert_pristine(&repo);
+        assert_eq!(read(p, "shared.txt"), "feature\n", "during-pause edit gone");
+        assert_eq!(read(p, "extra.txt"), "dirty\n", "pre-op edit restored");
+        assert_eq!(read(p, "later.txt"), "three\n");
+        assert!(stash_messages(p).is_empty(), "stash back to pre-op length");
+        assert!(!repo.path().join(PAUSED_FILE).exists());
+        assert!(conflict_state(p.into()).unwrap().is_none());
+    }
+
+    #[test]
+    fn force_discard_rebase_branch_pause_lands_on_original_branch_with_its_changes() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        commit(p, "shared.txt", "base");
+        let main = repo.head().unwrap().shorthand().unwrap().to_string();
+        create_branch(p.into(), "feature".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "feature".into()).unwrap();
+        let feature_pre = commit(p, "shared.txt", "feature-change");
+        checkout(p.into(), main.clone()).unwrap();
+        let main_tip = commit(p, "shared.txt", "main-change");
+        write(p, "shared.txt", "dirty on main\n");
+
+        crate::rebase::rebase_branch(p.into(), "feature".into(), main.clone())
+            .unwrap()
+            .unwrap_conflict();
+        assert!(repo.head_detached().unwrap());
+        write(p, "shared.txt", "edited during pause\n");
+
+        let out = discard_pause(p.into()).unwrap();
+        assert!(out.restored, "{:?}", out.warnings);
+        assert_eq!(out.branch, main);
+        assert_eq!(repo.head().unwrap().shorthand().unwrap(), main);
+        assert_eq!(tip(&repo, &main).to_string(), main_tip);
+        assert_eq!(tip(&repo, "feature").to_string(), feature_pre);
+        assert_pristine(&repo);
+        assert_eq!(read(p, "shared.txt"), "dirty on main\n");
+        assert!(stash_messages(p).is_empty());
+    }
+
+    #[test]
+    fn force_discard_recreates_a_deleted_paused_branch() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (_main_tip, _f2, feature_pre) = rebase_conflict_fixture(p, &repo);
+        repo.find_reference("refs/heads/feature")
+            .unwrap()
+            .delete()
+            .unwrap();
+
+        let out = discard_pause(p.into()).unwrap();
+        assert!(out.restored, "{:?}", out.warnings);
+        assert_eq!(out.branch, "feature");
+        assert_eq!(repo.head().unwrap().shorthand().unwrap(), "feature");
+        assert_eq!(tip(&repo, "feature").to_string(), feature_pre);
+        assert_pristine(&repo);
+    }
+
+    #[test]
+    fn force_discard_merge_pause_restores_branch_tip_and_dirty_edit() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main, pre) = dirty_merge_conflict_fixture(p, &repo);
+        write(p, "a.txt", "edited during pause\n");
+
+        let out = discard_pause(p.into()).unwrap();
+        assert!(out.restored, "{:?}", out.warnings);
+        assert_eq!(out.branch, main);
+        assert_eq!(tip(&repo, &main).to_string(), pre);
+        assert_pristine(&repo);
+        assert_eq!(read(p, "a.txt"), "main\n");
+        assert_eq!(read(p, "other.txt"), "dirty\n");
+        assert!(stash_messages(p).is_empty());
+        assert!(!repo.path().join(PAUSED_FILE).exists());
+    }
+
+    #[test]
+    fn force_discard_with_a_missing_autostash_still_finishes_with_a_warning() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main, t1, pre) = pick_fixture(p, &repo);
+        write(p, "other.txt", "dirty\n");
+        crate::history::cherry_pick(p.into(), vec![t1])
+            .unwrap()
+            .unwrap_conflict();
+        let mut other = Repository::open(p).unwrap();
+        other.stash_drop(0).unwrap();
+
+        let out = discard_pause(p.into()).unwrap();
+        assert!(!out.restored);
+        assert!(
+            out.warnings.iter().any(|w| w.contains("stash")),
+            "{:?}",
+            out.warnings
+        );
+        assert_eq!(out.stash_oid, None, "nothing left parked");
+        assert_eq!(out.branch, main);
+        assert!(!repo.path().join(PAUSED_FILE).exists());
+        assert_pristine(&repo);
+        assert_eq!(tip(&repo, &main).to_string(), pre);
+        // Nothing paused any more: a harmless no-op.
+        assert!(discard_pause(p.into()).unwrap().restored);
+    }
+
+    #[test]
+    fn force_discard_external_cherry_pick_conflict_returns_to_clean_head() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main, t1, pre) = pick_fixture(p, &repo);
+        external_pick_conflict(p, &repo, &t1);
+        assert_ne!(repo.state(), RepositoryState::Clean);
+
+        let out = discard_pause(p.into()).unwrap();
+        assert!(out.restored, "{:?}", out.warnings);
+        assert_eq!(out.branch, main);
+        assert_pristine(&repo);
+        assert_eq!(read(p, "a.txt"), "main\n");
+        assert_eq!(tip(&repo, &main).to_string(), pre);
+    }
+
+    #[test]
+    fn force_discard_external_rebase_returns_to_the_original_branch() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main_tip, _f2, feature_pre) = rebase_conflict_fixture(p, &repo);
+        // Throw the app's pause away and start the same rebase "externally".
+        discard_pause(p.into()).unwrap();
+        let onto = repo
+            .find_annotated_commit(Oid::from_str(&main_tip).unwrap())
+            .unwrap();
+        let mut rebase = repo.rebase(None, Some(&onto), None, None).unwrap();
+        rebase.next().unwrap().unwrap();
+        drop(rebase);
+        assert_ne!(repo.state(), RepositoryState::Clean);
+
+        let out = discard_pause(p.into()).unwrap();
+        assert!(out.restored, "{:?}", out.warnings);
+        assert_eq!(out.branch, "feature");
+        assert_pristine(&repo);
+        assert_eq!(tip(&repo, "feature").to_string(), feature_pre);
+        assert!(!repo.path().join("rebase-merge").exists());
+    }
+
+    #[test]
+    fn force_discard_external_rebase_falls_back_to_head_name_and_orig_head() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (_main_tip, _f2, feature_pre) = rebase_conflict_fixture(p, &repo);
+        discard_pause(p.into()).unwrap();
+        // A hand-made, libgit2-unreadable rebase-merge dir with a stray HEAD move.
+        let rm = repo.path().join("rebase-merge");
+        std::fs::create_dir(&rm).unwrap();
+        std::fs::write(rm.join("head-name"), "refs/heads/feature\n").unwrap();
+        std::fs::write(rm.join("orig-head"), format!("{feature_pre}\n")).unwrap();
+        std::fs::write(rm.join("interactive"), "").unwrap();
+        repo.set_head_detached(Oid::from_str(&_main_tip).unwrap())
+            .unwrap();
+        assert_ne!(repo.state(), RepositoryState::Clean);
+
+        let out = discard_pause(p.into()).unwrap();
+        assert!(out.restored, "{:?}", out.warnings);
+        assert_eq!(out.branch, "feature");
+        assert!(!rm.exists());
+        assert_eq!(tip(&repo, "feature").to_string(), feature_pre);
+        assert_eq!(
+            repo.head().unwrap().target().unwrap().to_string(),
+            feature_pre
+        );
+    }
+
+    /// Item 5: a failing pop must not leave abort half-done.
+    #[test]
+    fn abort_finishes_all_bookkeeping_even_when_the_autostash_is_gone() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (main, t1, pre) = pick_fixture(p, &repo);
+        write(p, "other.txt", "dirty\n");
+        crate::history::cherry_pick(p.into(), vec![t1])
+            .unwrap()
+            .unwrap_conflict();
+        // The user drops the stash externally.
+        let mut other = Repository::open(p).unwrap();
+        other.stash_drop(0).unwrap();
+
+        let err = abort_op(p.into()).unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            msg.contains("aborted") && msg.contains("not found"),
+            "{msg}"
+        );
+        assert_pristine(&repo);
+        assert_eq!(tip(&repo, &main).to_string(), pre);
+        assert!(conflict_state(p.into()).unwrap().is_none());
+    }
+
+    /// Item 5: popping onto conflicting content refuses (stash kept, nothing
+    /// half-applied) and the op still finishes.
+    #[test]
+    fn continue_with_a_conflicting_autostash_completes_and_keeps_the_stash() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        commit(p, "a.txt", "base\n");
+        commit(p, "f.txt", "base\n");
+        let main = repo.head().unwrap().shorthand().unwrap().to_string();
+        create_branch(p.into(), "topic".into(), "HEAD".into()).unwrap();
+        checkout(p.into(), "topic".into()).unwrap();
+        write(p, "a.txt", "topic\n");
+        write(p, "f.txt", "topic\n");
+        workdir::stage(p.into(), vec!["a.txt".into(), "f.txt".into()]).unwrap();
+        let t1 = workdir::commit(p.into(), "topic edits both".into(), false).unwrap();
+        checkout(p.into(), main.clone()).unwrap();
+        commit(p, "a.txt", "main\n");
+        write(p, "f.txt", "dirty\n");
+
+        crate::history::cherry_pick(p.into(), vec![t1])
+            .unwrap()
+            .unwrap_conflict();
+        resolve_file(p, "a.txt", "resolved\n");
+        let err = continue_op(p.into()).unwrap_err();
+        assert!(
+            err.to_string().contains("completed") && err.to_string().contains("git stash pop"),
+            "{err}"
+        );
+        assert_eq!(repo.state(), RepositoryState::Clean);
+        assert!(!repo.head_detached().unwrap());
+        let mut index = repo.index().unwrap();
+        index.read(true).unwrap();
+        assert!(!index.has_conflicts(), "pop refused, not half-applied");
+        assert!(conflict_state(p.into()).unwrap().is_none());
+        assert_eq!(read(p, "f.txt"), "topic\n", "worktree not half-applied");
+        assert_eq!(stash_messages(p).len(), 1, "edit still safe in the stash");
+        assert_eq!(
+            repo.find_commit(tip(&repo, &main))
+                .unwrap()
+                .summary()
+                .unwrap(),
+            "topic edits both"
+        );
+    }
+
+    #[test]
+    fn an_old_pause_file_without_stash_fields_still_parses_and_pops_index_zero() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = dir.path();
+        let repo = init_repo(p);
+        let (_main, _pre) = dirty_merge_conflict_fixture(p, &repo);
+        // Strip the new fields, leaving only the legacy `restore_stashed`.
+        let path = repo.path().join(PAUSED_FILE);
+        let mut v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        v.as_object_mut().unwrap().remove("stash_oid");
+        std::fs::write(&path, serde_json::to_string(&v).unwrap()).unwrap();
+
+        assert!(conflict_state(p.into()).unwrap().unwrap().stashed);
+        abort_op(p.into()).unwrap();
+        assert_eq!(read(p, "other.txt"), "dirty\n");
     }
 }

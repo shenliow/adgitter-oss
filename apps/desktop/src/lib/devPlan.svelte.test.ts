@@ -44,17 +44,18 @@ async function reload() {
 }
 
 describe("devPlan — choosing a tier", () => {
-  it("offers exactly the four tiers plus 'no override'", () => {
+  it("offers exactly the five tiers plus 'no override'", () => {
     expect(DEV_PLAN_CHOICES).toEqual([
       "real",
       "free",
       "basic",
       "advance",
+      "team",
       "enterprise",
     ]);
   });
 
-  it.each(["free", "basic", "advance", "enterprise"] as const)(
+  it.each(["free", "basic", "advance", "team", "enterprise"] as const)(
     "switches the effective plan to %s",
     (tier) => {
       setDevPlanChoice(tier);

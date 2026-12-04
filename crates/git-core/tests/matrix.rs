@@ -431,6 +431,10 @@ fn build(m: Method, h: Head, wd: Wd, cref: CommitRef, b: BranchState) -> Fixture
     let dir = tempfile::TempDir::new().unwrap();
     let p = dir.path().to_path_buf();
     let repo = Repository::init(&p).unwrap();
+    repo.config()
+        .unwrap()
+        .set_bool("core.autocrlf", false)
+        .unwrap();
     {
         let mut cfg = repo.config().unwrap();
         cfg.set_str("user.name", "Tester").unwrap();
@@ -578,10 +582,7 @@ fn act(m: Method, fx: &Fixture) -> Act {
     match m {
         Method::Merge => hor(git_core::merge(p, "from".into())),
         Method::Rebase => hor(git_core::rebase_branch(p, "from".into(), "target".into())),
-        Method::CherryPick => match git_core::cherry_pick(p, vec![fx.f2.clone()]) {
-            Ok(()) => Act::Ok(RemapOutcome::default()),
-            Err(e) => Act::Err(format!("[{}] {e}", e.code())),
-        },
+        Method::CherryPick => hor(git_core::cherry_pick(p, vec![fx.f2.clone()])),
         Method::RewordTip => hor(git_core::reword(p, fx.f2.clone(), NEW_MESSAGE.into())),
         Method::RewordOlder => hor(git_core::reword(p, fx.f1.clone(), NEW_MESSAGE.into())),
         Method::AddFile => match git_core::add_file_to_commit(p, fx.f1.clone(), INJECT_PATH.into())

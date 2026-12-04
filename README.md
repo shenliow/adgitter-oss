@@ -68,9 +68,17 @@ pnpm --filter desktop e2e       # end-to-end tests (Playwright)
 ### Package
 
 ```bash
-pnpm build
+pnpm build:mac      # .app + .dmg      (run on macOS)
+pnpm build:win      # NSIS .exe + .msi (run on Windows)
+pnpm build:linux    # .deb, .rpm, AppImage (run on Linux)
 # installers land in target/release/bundle/
 ```
+
+Bundle settings per OS live in `apps/desktop/src-tauri/tauri.{macos,windows,linux}.conf.json`,
+merged over `tauri.conf.json`. Bundles are unsigned. CI
+(`.github/workflows/ci.yml`) checks, tests and builds Windows and Linux on
+every push, adds macOS for pull requests and pushes to `main`, and uploads the
+bundles as artifacts.
 
 ## Repository layout
 

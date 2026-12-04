@@ -191,6 +191,7 @@ const ipc = vi.hoisted(() => ({
   conflictState: vi.fn(),
   continueOp: vi.fn(),
   abortOp: vi.fn(),
+  discardPause: vi.fn(),
   undo: vi.fn(),
   undoState: vi.fn(),
   expireBackups: vi.fn(),
@@ -230,6 +231,9 @@ const ipc = vi.hoisted(() => ({
   seedDevLicense: vi.fn(),
   storeLicenseToken: vi.fn(),
   loadLicenseToken: vi.fn(),
+  themeCatalog: vi.fn(),
+  themePack: vi.fn(),
+  themePackUpdate: vi.fn(),
 }));
 
 /** The mocked entitlement gate. Every paid feature reads as locked by default
@@ -488,7 +492,6 @@ export function resetHarness(): void {
   ipc.createTag.mockResolvedValue(undefined);
   ipc.deleteTag.mockResolvedValue(undefined);
   ipc.reset.mockResolvedValue(undefined);
-  ipc.cherryPick.mockResolvedValue(undefined);
   ipc.revert.mockResolvedValue(undefined);
   // History-rewrite ops resolve a tagged HistoryOpResult; the quiet default
   // is completed with a clean remap outcome (no descendant branches needed
@@ -496,6 +499,7 @@ export function resetHarness(): void {
   // HistoryOpOutcome (their IPC contract is unchanged).
   const cleanOutcome = { remapped: [], skipped: [] };
   const completedClean = { status: "completed", outcome: cleanOutcome };
+  ipc.cherryPick.mockResolvedValue(completedClean);
   ipc.merge.mockResolvedValue(completedClean);
   ipc.reword.mockResolvedValue(completedClean);
   ipc.rebaseOnto.mockResolvedValue(completedClean);
@@ -509,6 +513,12 @@ export function resetHarness(): void {
   ipc.conflictState.mockResolvedValue(null);
   ipc.continueOp.mockResolvedValue(completedClean);
   ipc.abortOp.mockResolvedValue(undefined);
+  ipc.discardPause.mockResolvedValue({
+    stashOid: null,
+    branch: "main",
+    restored: true,
+    warnings: [],
+  });
   ipc.undo.mockResolvedValue(null);
   // Nothing has been done yet on a freshly opened repo, which is what the real
   // backend reports too. Tests that care about the in-app-only gate override it.
@@ -591,6 +601,18 @@ export function resetHarness(): void {
   });
   ipc.storeLicenseToken.mockResolvedValue(undefined);
   ipc.loadLicenseToken.mockResolvedValue(null);
+  // The theme store: an unreachable server and nobody signed in. The catalogue
+  // degrades to empty (built-ins only) and no pack can be downloaded — a test
+  // that wants a store theme says what the server returns.
+  ipc.themeCatalog.mockResolvedValue({ version: "", themes: [] });
+  ipc.themePack.mockRejectedValue({
+    code: "NOT_SIGNED_IN",
+    message: "not signed in",
+  });
+  ipc.themePackUpdate.mockRejectedValue({
+    code: "NOT_SIGNED_IN",
+    message: "not signed in",
+  });
 
   license.refreshEntitlement.mockReset().mockResolvedValue(undefined);
   license.hasFeature.mockReset().mockReturnValue(false);
@@ -639,10 +661,19 @@ export interface MountOverrides {
   /** Raw adgitter.config.json content readProjectConfig resolves during the
    *  mount's loadRepo (default: null — no config file exists). */
   projectConfig?: string;
+  /** What `theme_pack` resolves during the mount (default: it rejects as
+   *  signed-out, so a saved non-built-in theme cannot be fetched). */
+  themePack?: unknown;
   /** A paused op the `conflict_state` probe resolves during the mount's
    *  loadRepo (default: null — no conflict on disk), so tests can start the
    *  app already in resolve mode, exactly like an app restart mid-conflict. */
-  conflictState?: { op: string; branch: string; sha: string } | null;
+  conflictState?: {
+    op: string;
+    branch: string;
+    sha: string;
+    stashed?: boolean;
+    external?: boolean;
+  } | null;
   /** Pre-seed the repo's stored access token (`repoSecrets.ts`) as though a
    *  previous session already saved one — repo-level settings never seed a
    *  token from global `settings.general.accessToken` (see
@@ -744,6 +775,8 @@ export async function mountApp(
     );
   }
 
+  if (overrides.themePack !== undefined)
+    ipc.themePack.mockResolvedValue(overrides.themePack);
   ipc.listCommits.mockResolvedValue({ commits, truncated: false, limit: 1000 });
   ipc.listRefs.mockResolvedValue(refs);
   ipc.listCommitFiles.mockResolvedValue(files);

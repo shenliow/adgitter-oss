@@ -4,6 +4,10 @@
 //! crate so the same code can be reused for mobile targets later.
 
 mod commands;
+/// DEBUG-ONLY local theme directory (`VITE_DEV_THEMES_DIR`): same boundary and
+/// same guard as `dev_unlock`; `dev_themes.rs` fails the build if it is removed.
+#[cfg(debug_assertions)]
+mod dev_themes;
 /// DEBUG-ONLY paid-feature unlock (`VITE_DEV_PLAN`). The `cfg` is the security
 /// boundary, not a build-time optimisation: it keeps the bypass out of release
 /// binaries entirely. `dev_unlock.rs` fails the build if this guard is removed.
@@ -11,7 +15,7 @@ mod commands;
 mod dev_unlock;
 mod external_links;
 mod loopback_auth;
-mod svg_sanitize;
+mod platform;
 mod themes;
 mod watch;
 
@@ -68,6 +72,8 @@ pub fn run() {
     // the paywall works because the feature worked for them.
     #[cfg(debug_assertions)]
     dev_unlock::log_status();
+    #[cfg(debug_assertions)]
+    dev_themes::log_status();
 
     // Capture Rust panics as scrubbed telemetry. The sink always logs
     // locally and, once consent is granted (init_crash_reporting) with a
@@ -130,6 +136,35 @@ pub fn run() {
         // Routes the `adgitter://` OAuth callback to the running app; the
         // frontend subscribes via `@tauri-apps/plugin-deep-link` `onOpenUrl`.
         .plugin(tauri_plugin_deep_link::init())
+        // An AppImage has no installer to register the `adgitter://` handler
+        // (deb/rpm ship it in their .desktop file, Windows installers in the
+        // registry), so the AppImage registers itself at startup.
+        //
+        // The main window is declared in tauri.conf.json with `create: false`
+        // and built here instead, because the new-window handler (which sends
+        // an ad click to the system browser) can only be attached while a
+        // window is being built. `setup` can be called once — a second call
+        // would replace this one — so both jobs live in this closure.
+        .setup(|app| {
+            #[cfg(target_os = "linux")]
+            if app.env().appimage.is_some() {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                if let Err(e) = app.deep_link().register_all() {
+                    eprintln!("deep-link: AppImage scheme registration failed: {e}");
+                }
+            }
+            let config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .cloned()
+                .expect("tauri.conf.json declares the main window");
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+                .on_new_window(external_links::open_in_browser())
+                .build()?;
+            Ok(())
+        })
         // Native menu with File → New Window. Reuses the existing
         // MultiWindow-gated path: on the paid tier it opens a fresh window
         // (`spawn_repo_window(None)`, same as a single-instance relaunch); on
@@ -141,22 +176,17 @@ pub fn run() {
             let new_window = MenuItemBuilder::with_id("new_window", "New Window")
                 .accelerator("CmdOrCtrl+Shift+N")
                 .build(app)?;
-            let app_menu = SubmenuBuilder::new(app, "ADGitter")
-                .about(None)
-                .separator()
-                .services()
-                .separator()
-                .hide()
-                .hide_others()
-                .show_all()
-                .separator()
-                .quit()
-                .build()?;
-            let file_menu = SubmenuBuilder::new(app, "File")
+            #[allow(unused_mut)]
+            let mut file_builder = SubmenuBuilder::new(app, "File")
                 .item(&new_window)
                 .separator()
-                .close_window()
-                .build()?;
+                .close_window();
+            // Non-macOS has no App menu: Quit lives under File.
+            #[cfg(not(target_os = "macos"))]
+            {
+                file_builder = file_builder.separator().quit();
+            }
+            let file_menu = file_builder.build()?;
             let edit_menu = SubmenuBuilder::new(app, "Edit")
                 .undo()
                 .redo()
@@ -171,9 +201,32 @@ pub fn run() {
                 .separator()
                 .close_window()
                 .build()?;
-            MenuBuilder::new(app)
-                .items(&[&app_menu, &file_menu, &edit_menu, &window_menu])
-                .build()
+            // Non-macOS: About sits under a Help menu.
+            #[cfg(not(target_os = "macos"))]
+            let help_menu = SubmenuBuilder::new(app, "Help").about(None).build()?;
+            #[cfg(target_os = "macos")]
+            {
+                let app_menu = SubmenuBuilder::new(app, "ADGitter")
+                    .about(None)
+                    .separator()
+                    .services()
+                    .separator()
+                    .hide()
+                    .hide_others()
+                    .show_all()
+                    .separator()
+                    .quit()
+                    .build()?;
+                MenuBuilder::new(app)
+                    .items(&[&app_menu, &file_menu, &edit_menu, &window_menu])
+                    .build()
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                MenuBuilder::new(app)
+                    .items(&[&file_menu, &edit_menu, &window_menu, &help_menu])
+                    .build()
+            }
         })
         .on_menu_event(|app, event| {
             if event.id().as_ref() == "new_window" {
@@ -184,22 +237,6 @@ pub fn run() {
                     }
                 });
             }
-        })
-        // The main window is declared in tauri.conf.json with `create: false`
-        // and built here instead, because the new-window handler can only be
-        // attached while a window is being built.
-        .setup(|app| {
-            let config = app
-                .config()
-                .app
-                .windows
-                .first()
-                .cloned()
-                .expect("tauri.conf.json declares the main window");
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
-                .on_new_window(external_links::open_in_browser())
-                .build()?;
-            Ok(())
         })
         .manage(watch::WatchState::default())
         // Holds the in-flight RFC 8252 loopback listener for sign-in. The
@@ -289,6 +326,7 @@ pub fn run() {
             commands::conflict_state,
             commands::continue_op,
             commands::abort_op,
+            commands::discard_pause,
             commands::undo,
             commands::undo_state,
             commands::expire_backups,
@@ -318,6 +356,7 @@ pub fn run() {
             commands::clerk_portal_capabilities,
             themes::theme_catalog,
             themes::theme_pack,
+            themes::theme_pack_update,
             commands::check_feature,
             commands::list_devices,
             commands::remove_device,

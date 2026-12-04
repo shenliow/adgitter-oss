@@ -9,7 +9,7 @@ export const ja: Catalog = {
   "common.create": "作成",
   "common.reset": "リセット",
   "common.dismiss": "閉じる",
-  "topbar.repoFallback": "リポジトリ名",
+  "topbar.repoFallback": "リポジトリ",
   "topbar.searchScope": "このプロジェクト",
   "topbar.settings": "設定",
   "topbar.account": "アカウント",
@@ -32,39 +32,41 @@ export const ja: Catalog = {
   "search.placeholder.tag": "タグを検索…",
   "logAnytime.enable": "Log Anytime を有効化",
   "logAnytime.desc":
-    "アプリを開いている間、作業ツリーを一定間隔で専用ブランチにスナップショットします — いつでも戻れる安全網です。",
+    "ADGitter の起動中、作業ツリーのスナップショットを一定間隔で専用ブランチに保存します。",
   "logAnytime.branch": "ログブランチ",
   "logAnytime.interval": "スナップショット間隔",
   "logAnytime.minutes": "分",
-  "logAnytime.paidSection": "バックグラウンド実行 & 圧縮（Advance 以上）",
+  "logAnytime.paidSection":
+    "バックグラウンド実行とスナップショット統合（Advance+）",
   "logAnytime.background": "バックグラウンドで実行",
-  "logAnytime.periodicSquash": "定期的な圧縮",
+  "logAnytime.periodicSquash": "定期的なスナップショット統合",
   "logAnytime.autoPush": "自動プッシュ",
   "logAnytime.locked": "Advance プランが必要です",
-  "logAnytime.compactNow": "今すぐ圧縮",
-  "logAnytime.compacting": "圧縮中…",
-  "logAnytime.compactDone": "ログ履歴を圧縮しました。",
-  "logAnytime.compactNoop": "すでに圧縮済みです。",
-  "logAnytime.compactFailed": "圧縮を実行できません。",
+  "logAnytime.compactNow": "今すぐ統合",
+  "logAnytime.compacting": "統合中…",
+  "logAnytime.compactDone": "スナップショットを統合しました。",
+  "logAnytime.compactNoop": "統合するスナップショットはありません。",
+  "logAnytime.compactFailed":
+    "スナップショットを統合できませんでした。しばらくしてから再試行してください。",
   "logAnytime.noRepo": "Log Anytime を設定するにはリポジトリを開いてください。",
   "crash.title": "問題が発生しました",
   "crash.body":
-    "ADGitter で予期しないエラーが発生しました。リポジトリはディスク上で安全です。",
+    "ADGitter で予期しないエラーが発生しました。リポジトリには影響ありません。再読み込みして続行してください。",
   "crash.reported": "診断レポートを送信しました。",
   "crash.reload": "再読み込み",
   "crash.dismiss": "閉じる",
   "user.language": "言語",
   "user.upgrade": "アップグレード",
   "user.logout": "ログアウト",
-  "user.replayTutorial": "ガイドツアーをもう一度見る",
+  "user.replayTutorial": "チュートリアルをもう一度見る",
   "user.signIn": "サインイン",
   "user.signingIn": "ブラウザで続行してください…",
   "user.signedOut": "サインインしていません",
-  "user.signInUnavailable": "サインインは未設定です",
+  "user.signInUnavailable": "サインインできません",
   "user.planCurrent": "現在のプラン：{plan}",
   "user.manageSubscription": "サブスクリプションを管理",
   "user.manageSubscriptionTitle":
-    "最上位プラン — 解約、支払い方法の変更、請求書の確認",
+    "ブラウザで開きます：解約、支払い方法の変更、請求書の確認",
   "portal.noSubscription":
     "このアカウントのサブスクリプションが見つかりません。",
   "welcome.greeting": "ようこそ",
@@ -79,7 +81,7 @@ export const ja: Catalog = {
   "tutorialUi.retry": "再試行",
   "tutorialUi.working": "処理中…",
   "tutorialUi.blockedHint":
-    "現在操作できるのは強調表示されている部分だけです。このカードの案内に従ってください。",
+    "操作できるのはハイライトされた部分だけです。カードの手順に従ってください。",
   "tutorialUi.exit": "チュートリアルを終了",
   "tutorialUi.exitConfirmTitle": "チュートリアルを終了しますか？",
   "tutorialUi.exitConfirmBody":
@@ -94,19 +96,19 @@ export const ja: Catalog = {
     "履歴全体をレーンごとに見やすいマップで表示します。クリック、範囲選択、ドラッグをその場で行えます。",
   "welcomeTour.drag.title": "ドラッグでマージ、リベース、チェリーピック",
   "welcomeTour.drag.body":
-    "ブランチやコミットを別のものにドロップすると、ADGitter が大切な確認を一つだけ行います。",
+    "ブランチやコミットを別のものにドロップして、確認するだけです。",
   "welcomeTour.undo.title": "ワンクリックで元に戻す",
   "welcomeTour.undo.body":
-    "マージやリベース、リセットを取り消したくなったら、元に戻してそのまま作業を続けられます。",
+    "マージ、リベース、リセットをワンクリックで取り消せます。",
   "welcomeTour.surgery.title": "履歴の修正",
   "welcomeTour.surgery.body":
     "コミットすべきでなかったファイルの削除、追加し忘れたファイルの追加、古いコミットメッセージの修正ができます。",
-  "welcomeTour.logAnytime.title": "Log Anytime タイムマシン",
+  "welcomeTour.logAnytime.title": "Log Anytime",
   "welcomeTour.logAnytime.body":
-    "作業内容をバックグラウンドでスナップショットとして保存するので、いつの時点にでも巻き戻せます。",
+    "作業を自動でスナップショットし、任意の時点に戻れます。",
   "welcomeTour.themes.title": "テーマ",
   "welcomeTour.themes.body":
-    "テーマストアの配色やスタイルで、グラフを自分好みにカスタマイズできます。",
+    "テーマストアでグラフの色やスタイルを変更できます。",
   "welcomeTour.issues.title": "課題トラッカーを内蔵",
   "welcomeTour.issues.body":
     "Jira、Asana、GitLab、GitHub を接続すると、課題からブランチを作成し、作業しながら課題を更新できます。",
@@ -116,7 +118,7 @@ export const ja: Catalog = {
   "welcomeTour.choiceTitle": "どのように始めますか？",
   "welcomeTour.startTitle": "インタラクティブチュートリアルを始める",
   "welcomeTour.startBody":
-    "使い捨てのデモ用リポジトリで、すべてのジェスチャーを練習できます。ご自身のプロジェクトには一切影響しません。",
+    "デモリポジトリで各ジェスチャーを練習します。自分のプロジェクトには影響しません。",
   "welcomeTour.directTitle": "ADGitter をそのまま使う",
   "welcomeTour.directBody":
     "チュートリアルをスキップします。アカウントメニューからいつでもやり直せます。",
@@ -127,13 +129,13 @@ export const ja: Catalog = {
   "firstUse.close": "閉じる",
   "firstUse.repo.title": "リポジトリから始める",
   "firstUse.repo.intro":
-    "ADGitter は、お使いのコンピューター上のフォルダーにある Git リポジトリを操作します。どちらの方法も「ようこそ」画面から始まります。",
+    "ADGitter はローカルフォルダーの Git リポジトリを扱います。ようこそ画面から始めましょう。",
   "firstUse.repo.createTitle": "空のリポジトリを作成する",
   "firstUse.repo.createBody":
-    "「新規 / 開く」をクリックし、まだ Git プロジェクトではないフォルダーを選んで「作成」を確定します。ADGitter が git init を実行します。",
+    "「新規 / 開く」をクリックし、まだ Git リポジトリではないフォルダーを選んで「作成」をクリックします。",
   "firstUse.repo.openTitle": "既存のリポジトリを開く",
   "firstUse.repo.openBody":
-    "「新規 / 開く」をクリックして Git プロジェクトのあるフォルダーを選ぶか、最近のプロジェクトのアバターをクリックしてすぐに戻れます。",
+    "「新規 / 開く」をクリックして Git リポジトリがあるフォルダーを選ぶか、最近のプロジェクトをクリックします。",
   "firstUse.remote.title": "リモートに接続する",
   "firstUse.remote.intro":
     "GitHub、GitLab、Bitbucket、Azure DevOps 上のリモートリポジトリは、コミットをバックアップし共有する場所です。",
@@ -147,7 +149,7 @@ export const ja: Catalog = {
     "SSH を使いたい場合は、リモート URL を空のままにしてください。ADGitter が SSH キーで接続します。",
   "firstUse.tokens.title": "個人アクセストークン",
   "firstUse.tokens.intro":
-    "個人アクセストークン（PAT）は、本物のパスワードを使わずに ADGitter がプッシュやプル、課題の読み取りを代行できるようにする、パスワードのようなキーです。プロバイダーの Web サイトで作成し、すぐにコピーして ADGitter に貼り付けてください。",
+    "個人用アクセストークン（PAT）を使うと、ADGitter はパスワードなしでプッシュ、プル、課題の読み取りができます。プロバイダーのサイトで作成し、ADGitter に貼り付けてください。",
   "firstUse.tokens.where":
     "Git のトークンは「設定 → 一般 → アクセストークン」に入力します。課題トラッカーのトークンは「設定 → 課題パネル」に入力します。",
   "firstUse.tokens.safety":
@@ -188,9 +190,9 @@ export const ja: Catalog = {
   "firstUse.issue.github.steps":
     "Settings → Developer settings → Fine-grained tokens を開き、Generate new token を選びます。\nリポジトリを選択し、Issues: Read and write を設定します。\n生成してトークンをコピーします。",
   "firstUse.done.title": "準備完了です",
-  "firstUse.done.body":
-    "リポジトリを開くか作成して始めましょう。チュートリアルはアカウントメニューからいつでもやり直せます。",
-  "window.lockedUpsell": "マルチウィンドウは有料機能です。",
+  "firstUse.done.body": "リポジトリを開くか作成して始めましょう。",
+  "window.lockedUpsell":
+    "複数ウィンドウには有料プランが必要です。「設定 → プラン」からアップグレードしてください。",
   "toolbar.branches": "ブランチ & タグ",
   "toolbar.files": "変更されたファイル",
   "toolbar.push": "プッシュ",
@@ -206,24 +208,24 @@ export const ja: Catalog = {
   "status.signedOut": "未サインイン",
   "status.configUnreadable": "リポジトリ設定を読み込めません",
   "status.configUnreadableHint":
-    "adgitter.config.json を読み込めなかったため、このリポジトリは既定の設定で動作しています。元のファイルは {file} にコピーされ、上書きはされていません。",
+    "adgitter.config.json を読み込めないため、既定の設定を使用しています。元のファイルは {file} にバックアップされました。",
   "status.configUnsavableHint":
-    "adgitter.config.json は読み込みもコピーもできませんでした。そのファイルを修正または移動するまで、このリポジトリの設定変更は保存されません（元のファイルも上書きしません）。",
+    "adgitter.config.json を読み込むこともバックアップすることもできません。このファイルを修正または移動するまで、設定の変更は保存されません。",
   "time.today": "今日",
   "time.yesterday": "昨日",
   "empty.openRepo": "リポジトリを開く",
-  "empty.openHint": "可視化するローカルの Git プロジェクトを選択してください。",
+  "empty.openHint": "ローカルの Git リポジトリを選んで始めましょう。",
   "empty.firstBranch": "最初のブランチを作成",
   "clone.gitUrl": "リモート URL",
+  "clone.pat": "個人アクセストークン（PAT）",
+  "clone.patHint":
+    "非公開の HTTPS リポジトリでは必須です。公開リポジトリや SSH URL の場合は空のままにしてください。",
   "clone.cloning": "クローン中…",
   "clone.recursive": "再帰的にクローン（サブモジュールを含む）",
   "clone.patToggle": "個人アクセストークン（任意）",
-  "clone.pat": "個人アクセストークン（PAT）",
-  "clone.patHint":
-    "任意: プライベートな https リポジトリにはトークンが必要です（GitHub PAT / GitLab アクセストークン / Bitbucket アクセストークン）。公開リポジトリや ssh:// URL の場合は空欄のままで構いません（システムの SSH 鍵が使用されます）。",
   "welcome.cloneRemote": "リモートからクローン",
   "confirm.createRepo":
-    "選択したディレクトリに git プロジェクトがありません。ここに作成しますか？",
+    "このフォルダーは Git リポジトリではありません。ここに作成しますか？",
   "common.close": "閉じる",
   "files.title": "変更",
   "files.conflicted": "競合中",
@@ -232,16 +234,16 @@ export const ja: Catalog = {
   "files.untracked": "未追跡",
   "files.ignored": "無視",
   "files.loading": "読み込み中…",
-  "files.clean": "作業ツリーはクリーンです。",
+  "files.clean": "作業ツリーに変更はありません。",
   "files.stage": "ステージ",
   "files.unstage": "ステージ解除",
   "files.discard": "変更を破棄",
   "files.openFile": "既定のエディタで開く",
   "commit.message": "コミットメッセージ",
   "commit.usingAccountEmail":
-    "ここには git user.email が設定されていません。このコミットの作者は {email} になります。",
+    "Git の user.email が設定されていません。このコミットの作成者は {email} になります。",
   "commit.usingAccountEmailHow":
-    "別のアドレスでコミットするには git config user.email を設定してください。",
+    "別のメールアドレスを使うには「設定 → 一般 → Git ID」で設定してください。",
   "commit.title": "新しいコミット",
   "commit.create": "コミット {n}",
   "commit.creating": "コミット中…",
@@ -261,7 +263,7 @@ export const ja: Catalog = {
   "commitDetails.purgeFile": "履歴からファイルを削除",
   "commitDetails.linkedIssue": "リンクされた課題を開く",
   "commitDetails.addFile": "ファイルを追加",
-  "commitDetails.addFilePickerTitle": "作業ツリーのファイルを追加",
+  "commitDetails.addFilePickerTitle": "作業ツリーからファイルを選択",
   "commitDetails.addFileEmpty": "作業ツリーに変更されたファイルはありません。",
   "diff.loading": "差分を読み込み中…",
   "diff.none": "差分はありません。",
@@ -292,55 +294,53 @@ export const ja: Catalog = {
   "general.beforeCommit": "コミット前",
   "general.notify": "通知",
   "general.always": "常に",
-  "general.autoPullSeconds": "待ち時間",
+  "general.autoPullSeconds": "カウントダウン",
   "general.seconds": "秒",
   "autoPull.title": "{before}：リモートからプルしますか？",
   "autoPull.body":
-    "プルすると、操作を実行する前にこのブランチが最新になります。「今はしない」はプルしないで実行し、「キャンセル」は操作を中止します。",
-  "autoPull.skipped":
-    "「今はしない」を選択しました — プルしないで操作を続行します。",
-  "autoPull.cancelled": "「キャンセル」を選択しました — 操作を中止しました。",
+    "「今はしない」はプルせずに続行し、「キャンセル」は操作を中止します。",
+  "autoPull.skipped": "プルせずに続行します。",
+  "autoPull.cancelled": "操作をキャンセルしました。",
   "autoPull.failed":
-    "{before}：プルに失敗しました — 何も実行していません。{reason}",
+    "{before}：プルに失敗したため、操作は実行されませんでした。{reason}",
   "autoPull.conflicted":
-    "{before}：プルで競合が発生しました — 先に競合を解決してください。何も実行していません。",
-  "autoPull.pending": "自動プルの確認をまだ待っています。",
+    "{before}：プルで競合が発生したため、操作は実行されませんでした。競合を解決してから再試行してください。",
+  "autoPull.pending": "先に表示中の自動プルの確認に応答してください。",
   "general.unstaged": "未ステージのファイル",
-  "general.undoRedo": "元に戻す / やり直す",
-  "general.times": "回",
+  "general.undoRedo": "元に戻す履歴",
+  "general.times": "ステップ",
   "general.git": "Git",
   "general.dryRun": "ドライラン",
   "general.gitIdentity": "Git ID",
   "general.gitName": "Git 名",
   "general.gitEmail": "Git メールアドレス",
   "general.useProjectEmail": "プロジェクトの Git ID を使用",
-  "general.gitEmailHintGlobal":
-    "Git ID はすべてのリポジトリに適用 (~/.gitconfig)",
+  "general.gitEmailHintGlobal": "すべてのリポジトリに適用（~/.gitconfig）",
   "general.gitEmailHintProject":
-    "このリポジトリのみ (.git/config)；グローバル Git ID を上書き",
-  "general.useAccountIdentity": "ログイン中のアカウントの Git ID を使用",
+    "このリポジトリのみ（.git/config）。グローバルの ID より優先されます。",
+  "general.useAccountIdentity": "サインイン中のアカウントの Git ID を使用",
   "general.accountIdentityHint":
-    "このリポジトリのみ (.git/config)；アカウントの Git ID で上書き",
+    "このリポジトリのみ（.git/config）。アカウントの名前とメールアドレスを使用します。",
   "general.accountIdentityNoAccount":
-    "アカウントの Git ID を使用するにはログインしてください",
+    "アカウントの Git ID を使用するにはサインインしてください",
   "general.identityFallbackHint":
-    "名前 / メールアドレスが未指定のため、既定値が使用されます",
+    "名前またはメールアドレスが未設定のため、既定値が使用されます。",
   "general.hideGhosts": "参照されていないコミットを非表示",
   "general.hideGhostsHint":
-    "履歴の書き換え後、元に戻すためのバックアップにのみ残っているコミット",
+    "履歴の書き換え後、元に戻すためだけに残っている古いコミット",
   "general.remoteHeading": "リモートと認証",
   "general.remoteUrl": "リモート URL",
   "general.accessToken": "アクセストークン",
   "general.authHint":
-    "fetch / pull / push には HTTPS アクセストークン（PAT）を使用します。パスワード認証には対応していません。",
+    "HTTPS での fetch、pull、push に使用します。パスワードには対応していません。",
   "general.openTokenPage": "トークンはどこで取得できますか？",
   "general.remoteNoRepo":
     "リモート URL とアクセストークンを設定するにはリポジトリを開いてください。",
   "general.remoteOverrideHint":
-    "このリポジトリの .git リモートは {url} です。ここに URL を入力するとそちら（トークン付き）を使用します。空のままにすると .git リモートを SSH 鍵で接続します。",
+    "現在のリモート：{url}。URL を入力するとトークン付きでそちらを使用します。空のままにすると現在のリモートを SSH キーで接続します。",
   "panel.resize": "ドラッグしてパネル幅を調整",
   "remote.notHttps":
-    "アクセストークンが設定されていますが、このリモートは HTTPS URL ではありません —— トークンは HTTPS でのみ使用でき（平文の http では漏洩します）。プッシュ、プル、マージリクエストや課題の作成は無効です。トークンを消去して SSH で接続するか、リモートを HTTPS URL に変更してください。",
+    "アクセストークンは HTTPS リモートでのみ使用できるため、プッシュ、プル、マージリクエストや課題の作成は無効になっています。リモートを HTTPS URL に変更するか、トークンを削除して SSH を使用してください。",
   "personalize.graphTheme": "グラフテーマ",
   "personalize.textSize": "文字サイズ",
   "personalize.small": "小",
@@ -364,15 +364,9 @@ export const ja: Catalog = {
     "組み込みのメトロ グラフ — すっきりしたレールと塗りつぶしノード。",
   "graphTheme.midnight.description":
     "深い紺色のキャンバスに、やわらかく明るいレール。夜でも目にやさしい配色です。",
-  "graphTheme.synthwave.description":
-    "レトロフューチャーなネオンサンセットのスキン：ブランチ色に光るノード、レーン色のグローレール、ストライプの太陽と CRT スキャンライン。",
-  "graphTheme.blueprint.description":
-    "製図風のルック：ブループリントブルーの背景、クロスハッチのレール、製図コンパスのノード。",
-  "graphTheme.hero.description":
-    "ドット絵RPGの世界——剣と盾を持つ勇者、村、そしてマップを縫うように走る石畳の道のレール。",
   "shortcut.pressKeys": "キーを押してください…",
   "shortcut.conflict":
-    "一部のショートカットが競合しています — 保存前に解決してください。",
+    "一部のショートカットが競合しています。保存する前に変更してください。",
   "shortcut.restoreDefaults": "既定値に戻す",
   "shortcut.action.switchHandTool": "ハンドツールの切り替え",
   "shortcut.action.pull": "プル",
@@ -383,14 +377,14 @@ export const ja: Catalog = {
   "shortcut.action.showTagPanel": "タグパネルを表示",
   "shortcut.action.showSettingPanel": "設定パネルを表示",
   "menu.cherryPickOnto": "{branch} へチェリーピック",
-  "menu.revert": "このコミットを取り消す",
+  "menu.revert": "このコミットをリバート",
   "menu.reword": "メッセージを変更…",
   "menu.squash": "1つのコミットにスカッシュ…",
   "menu.resetMixed": "ここへブランチをリセット（mixed）",
   "menu.resetHard": "ここへブランチをリセット（hard）",
   "menu.drop": "このコミットを削除",
   "menu.checkout": "チェックアウト",
-  "menu.mergeIntoParent": "{branch} にマージ…",
+  "menu.mergeIntoParent": "{branch} をマージ…",
   "menu.rebaseOntoParent": "{branch} にリベース…",
   "menu.branchCurrent": "{branch}（現在）",
   "menu.checkoutTag": "タグ {tag}",
@@ -405,11 +399,11 @@ export const ja: Catalog = {
   "createBranch.placeholder": "feature/my-branch",
   "remoteAdopt.title": "このリモートブランチを追跡しますか？",
   "remoteAdopt.body":
-    "{branch} はすでにローカルにありますが、何も追跡していません。上流を {remote} に設定してチェックアウトしますか？",
+    "ローカルブランチ {branch} には上流がありません。{remote} を追跡するよう設定してチェックアウトしますか？",
   "remoteAdopt.confirm": "上流を設定してチェックアウト",
   "remotePull.title": "プルして同期しますか？",
   "remotePull.body":
-    "{branch} は {remote} より {behind} コミット遅れています。今プルしてファストフォワードしますか？",
+    "{branch} は {remote} より {behind} コミット遅れています。今すぐプルしますか？",
   "remotePull.confirm": "プル",
   "remotePull.skip": "今はしない",
   "notice.remoteInSync":
@@ -417,7 +411,7 @@ export const ja: Catalog = {
   "notice.remoteLocalAhead":
     "{branch} をチェックアウトしました — {remote} より {ahead} コミット進んでおり、プルするものはありません。",
   "notice.remoteDiverged":
-    "{branch} をチェックアウトしました — {remote} と分岐しています（{ahead} 先行、{behind} 遅れ）。プルはマージになるため、判断はお任せします。",
+    "{branch} をチェックアウトしました。{remote} と分岐しています（{ahead} 進み、{behind} 遅れ）。マージするには手動でプルしてください。",
   "notice.remoteUpstreamSet":
     "{branch} は {remote} を追跡するようになり、チェックアウトされました。",
   "notice.remotePullSkipped":
@@ -429,11 +423,10 @@ export const ja: Catalog = {
   "remoteCheckout.create": "作成してチェックアウト",
   "remoteCheckout.detached": "detached でチェックアウト",
   "checkoutChoice.title": "チェックアウトするブランチを選択",
-  "checkoutChoice.body":
-    "このコミットには複数のローカルブランチがあります。どちらをチェックアウトしますか？",
-  "op.revert.title": "コミットを取り消す",
+  "checkoutChoice.body": "複数のローカルブランチがこのコミットを指しています。",
+  "op.revert.title": "コミットをリバート",
   "op.revert.body": "「{subject}」を取り消す新しいコミットを作成します。",
-  "op.revert.confirm": "取り消す",
+  "op.revert.confirm": "リバート",
   "op.cherryPick.titleOne": "コミットをチェリーピック",
   "op.cherryPick.titleMany": "コミットをチェリーピック",
   "op.cherryPick.body": "{what} を {branch} に適用します。",
@@ -455,23 +448,23 @@ export const ja: Catalog = {
     "{n} 件のコミットを {short} の新しいブランチにチェリーピック",
   "op.drop.title": "コミットを削除",
   "op.drop.body":
-    "「{subject}」を削除し、それを含まずに後続のコミットを再適用します。",
+    "「{subject}」を履歴から削除します。以降のコミットは書き換えられます。",
   "op.drop.confirm": "削除",
   "op.reword.title": "コミットメッセージを変更",
   "op.reword.body":
-    "このコミットのメッセージを編集します。後続のコミットはその上に書き換えられます。",
+    "下のメッセージを編集します。以降のコミットは書き換えられます。",
   "op.reword.confirm": "メッセージを保存",
   "op.squash.title": "コミットをスカッシュ",
   "op.squash.body":
-    "これら {n} 件のコミットを下記のメッセージで1つにまとめます。後続のコミットはその上に書き換えられます。",
+    "下のメッセージで {n} 件のコミットを 1 つにまとめます。以降のコミットは書き換えられます。",
   "op.squash.confirm": "スカッシュ",
   "op.purgeFile.title": "履歴からファイルを削除",
   "op.purgeFile.body":
-    "「{path}」を「{subject}」から、そしてブランチの先端までの以降すべてのコミットから削除します。これは大規模な編集です。このコミットとそのすべての後続コミットが書き換えられます。",
+    "「{subject}」とこのブランチの以降のすべてのコミットから「{path}」を削除します。これらのコミットはすべて書き換えられます。",
   "op.purgeFile.confirm": "ファイルを削除",
   "op.addFile.title": "コミットにファイルを追加",
   "op.addFile.body":
-    "「{path}」を「{subject}」に、そしてブランチの先端までの以降すべてのコミットに書き込みます。これは大規模な編集です。このコミットとそのすべての後続コミットが書き換えられます。",
+    "「{subject}」とこのブランチの以降のすべてのコミットに「{path}」を追加します。これらのコミットはすべて書き換えられます。",
   "op.addFile.confirm": "ファイルを追加",
   "op.merge.title": "ブランチをマージ",
   "op.merge.body":
@@ -488,7 +481,7 @@ export const ja: Catalog = {
   "op.rebaseBranch.body":
     "{branch} のコミットを {onto} に再適用します。これによりコミットが書き換えられます。",
   "op.rebaseBranch.bodyCheckout":
-    "{branch} のコミットを {onto} に再適用し、その後現在のブランチに戻して作業ツリーを今の状態のまま復元します。これによりコミットが書き換えられます。",
+    "{branch} のコミットを {onto} の上に再適用します。現在のブランチと作業ツリーはそのままです。これらのコミットは書き換えられます。",
   "op.cherryPickNewBranch.title": "新しいブランチにチェリーピック",
   "op.cherryPickNewBranch.bodyOne":
     "{short} に新しいブランチを作成し、1件のコミットをチェリーピックします。",
@@ -497,14 +490,14 @@ export const ja: Catalog = {
   "op.cherryPickNewBranch.confirm": "チェリーピック",
   "op.removeBranch.title": "ブランチを削除",
   "op.removeBranch.body":
-    "ブランチラベル「{name}」を削除します。このブランチからのみ到達可能だったコミットは到達不能になります（ガベージコレクションされるまで保持されます）。",
+    "ブランチ「{name}」を削除します。このブランチにしかないコミットには到達できなくなります。",
   "op.removeBranch.confirm": "ブランチを削除",
   "op.forcePush.title": "強制プッシュ",
   "op.forcePush.body":
-    "リモートブランチをローカルの履歴で上書きします。他の人がプッシュし、あなたのローカル履歴に存在しないコミットは永久に失われる可能性があります。",
+    "リモートブランチをローカルの履歴で上書きします。ローカルにないリモートのコミットは失われます。",
   "op.forcePush.confirm": "強制プッシュ",
   "resolve.banner":
-    "{short} の適用中に競合が発生しました（{branch} 上の {op}）— 各競合ファイルを解決し、ステージしてから続行してください。",
+    "{short} の適用中に競合が発生しました（{branch} での {op}）。競合ファイルをすべて解決してステージし、「続行」をクリックしてください。",
   "resolve.continue": "続行",
   "resolve.abort": "中止",
   "resolve.stageAllFirst":
@@ -513,6 +506,23 @@ export const ja: Catalog = {
   "resolve.abortConfirm.body":
     "操作開始前の状態にすべて復元されます。行った競合解決は破棄されます。",
   "resolve.abortConfirm.confirm": "中止",
+  "resolve.bannerExternal":
+    "ADGitter の外で開始された {op} が進行中です（{branch} の {short}）— 完了してから続行するか、中止してください。",
+  "resolve.stashedNote":
+    "未コミットの変更は自動的にスタッシュされ、続行または中止時に復元されます。",
+  "resolve.forceDiscard": "一時停止状態を強制破棄",
+  "resolve.forceDiscardConfirm.title": "一時停止状態を強制破棄しますか？",
+  "resolve.forceDiscardConfirm.body":
+    "強制破棄は、操作を始める前の状態（未コミットの変更を含む）にすべて戻します。解決中に行った編集は失われます。中止が失敗し続ける場合にのみ使用してください。",
+  "resolve.forceDiscardConfirm.confirm": "強制破棄",
+  "resolve.stashHint":
+    "変更はスタッシュ（{oid}）に保存されています。`git stash pop` で復元してください。",
+  "resolve.finishedWarning": "{op} は完了しましたが：{message}",
+  "notice.pauseDiscarded": "一時停止状態を破棄しました。",
+  "notice.forceAborted":
+    "{branch} 上の {op} を始める前の状態に戻しました。未コミットの変更も復元されました。",
+  "resolve.forceDiscardWarning":
+    "強制破棄は問題を残して完了しました：{warnings}",
   "branch.head": "HEAD",
   "notice.undid": "{op} を元に戻しました",
   "notice.nothingToUndo": "元に戻す操作はありません",
@@ -530,7 +540,7 @@ export const ja: Catalog = {
   "notice.resolved": "競合を解決しました — {op} が完了しました。",
   "notice.opAborted": "操作を中止しました — 以前の状態を復元しました。",
   "notice.remapSkipped":
-    "履歴を書き換えましたが、次のブランチは変更が競合するため自動でリベースできませんでした: {branches}",
+    "履歴を書き換えました。次のブランチは競合のためリベースされませんでした：{branches}。手動でリベースしてください。",
   "notice.branchCreated": "ブランチ {name} を作成しました。",
   "notice.detachedAt": "{short} をチェックアウトしました（detached HEAD）。",
   "notice.openFailed":
@@ -561,16 +571,18 @@ export const ja: Catalog = {
   "themeStore.notForSale.hint":
     "このテーマはまだ購入できません。しばらくしてからもう一度ご確認ください。",
   "themeStore.downloading": "ダウンロード中…",
+  "themeStore.update": "更新",
+  "themeStore.updating": "更新中…",
+  "themeStore.updateAvailable": "更新あり",
   "themeStore.error.offline":
-    "このテーマをダウンロードできませんでした — 接続を確認してください。現在のテーマは変更されていません。",
+    "このテーマをダウンロードできませんでした。接続を確認して再試行してください。",
   "themeStore.error.signIn":
-    "このテーマをダウンロードするにはサインインしてください。現在のテーマは変更されていません。",
+    "このテーマをダウンロードするにはサインインしてください。",
   "themeStore.error.notOwned":
-    "このテーマはまだ購入済みではありません。現在のテーマは変更されていません。",
-  "themeStore.error.notFound":
-    "このテーマは提供終了しました。現在のテーマは変更されていません。",
+    "このテーマは未購入です。購入済みの場合は「購入情報を更新」をクリックしてください。",
+  "themeStore.error.notFound": "このテーマは現在提供されていません。",
   "themeStore.error.rejected":
-    "このテーマは安全性チェックに合格しなかったためインストールされませんでした。現在のテーマは変更されていません。",
+    "このテーマは安全性チェックに合格しなかったため、インストールされませんでした。",
   "checkout.signingIn": "サインインを待っています…",
   "checkout.signInCancelled":
     "サインインはキャンセルされました — 購入は行われていません。",
@@ -578,14 +590,15 @@ export const ja: Catalog = {
     "サインインがタイムアウトしました — 購入は行われていません。",
   "checkout.signInFailed":
     "サインインを完了できませんでした — 購入は行われていません。",
-  "checkout.signInUnavailable": "現在サインインできません。",
-  "checkout.unavailable": "現在チェックアウトできません。",
+  "checkout.signInUnavailable":
+    "現在サインインできません。しばらくしてから再試行してください。",
+  "checkout.unavailable":
+    "現在購入手続きを利用できません。しばらくしてから再試行してください。",
   "checkoutReturn.processing": "購入を完了しています…",
-  "checkoutReturn.unlockedTheme":
-    "購入が完了しました — 新しいテーマがアンロックされ、適用できます。",
+  "checkoutReturn.unlockedTheme": "購入が完了しました。テーマを適用できます。",
   "checkoutReturn.unlocked": "購入が完了しました — アカウントを更新しました。",
   "checkoutReturn.pending":
-    "支払いの確認がまだ届いていません。購入は失われていません — 確認が届き次第アンロックされます。数分後にもう一度確認するか、ADGitter を開き直してください。",
+    "お支払いを確認中です。確認が完了すると購入内容が有効になります。数分後に「もう一度確認」をクリックしてください。",
   "checkoutReturn.signInNeeded":
     "購入のアンロックを完了するにはサインインしてください。",
   "checkoutReturn.checkAgain": "もう一度確認",
@@ -599,30 +612,29 @@ export const ja: Catalog = {
   "account.signOut": "サインアウト",
   "account.signOutConfirm.title": "このデバイスからサインアウトしますか？",
   "account.signOutConfirm.body":
-    "サインアウトすると、このデバイスに保存されたライセンスが削除されます。有料機能と購入したテーマが使えなくなります。もう一度サインインすればすべて元に戻ります。",
+    "サインアウトすると、再度サインインするまでこのデバイスでは有料機能と購入したテーマを使用できません。",
   "account.signOutConfirm.bodyOffline":
-    "オフラインのようです。サインインはオンラインで検証されるため、接続が回復するまでこのアカウントに戻ることはできません。サインアウトすると、このデバイスのライセンスは削除されます。有料機能と購入したテーマが使えなくなります。もう一度サインインすればすべて元に戻ります。",
+    "オフラインです。サインアウトすると、このデバイスでは有料機能と購入したテーマを使用できなくなり、オンラインに戻るまで再サインインできません。",
   "account.signOutIncomplete":
-    "サインアウトしましたが、このデバイスのライセンスを削除できませんでした。ADGitter を再起動するまで、有料機能がロックされないままになる場合があります。",
+    "サインアウトしましたが、このデバイスのライセンスを削除できませんでした。ADGitter を再起動してサインアウトを完了してください。",
   "account.name": "名前",
   "account.email": "メールアドレス",
   "account.username": "ユーザー名",
-  "account.manageHint": "これらはブラウザでアカウントポータルを開きます。",
+  "account.manageHint": "ブラウザで開きます。",
   "account.emailCommitDefault":
-    "git に user.email がない場合にのみコミットの作者として使われます。設定済みの user.email が常に優先されます。",
+    "Git の user.email が未設定の場合のみ、コミット作成者のメールアドレスとして使用します。",
   "account.manageAccount": "アカウントを管理",
   "account.password": "パスワードとセキュリティ",
   "account.mfa": "二要素認証",
-  "account.mfaNotConfigured":
-    "ADGitter ではまだ二要素認証が有効になっていないため、管理者が有効にするまで Clerk のセキュリティページには表示されません。",
+  "account.mfaNotConfigured": "二要素認証はまだ利用できません。",
   "account.organization": "組織",
   "account.payment": "支払い方法",
   "plan.currentBadge": "現在のプラン",
   "plan.upgrade": "アップグレード",
-  "plan.refresh": "権利情報を更新",
+  "plan.refresh": "プランを更新",
   "adGate.title": "無料版は広告で支えられています",
   "adGate.body":
-    "ADGitter の無料版では、ウィンドウ下部に広告が 1 件表示されます。広告収益によって、本ソフトウェアの保守と開発を続けることができます。広告を表示したくない場合は、有料プランに切り替えられます。",
+    "無料版ではウィンドウ下部に広告が 1 つ表示されます。広告収入は ADGitter の開発に充てられます。有料プランにすると広告は表示されません。",
   "adGate.data":
     "広告は Carbon Ads が配信し、表示時に Carbon Ads はお客様の IP アドレスとブラウザー情報を受け取ります。",
   "adGate.privacy": "プライバシーポリシー",
@@ -636,7 +648,7 @@ export const ja: Catalog = {
   "ad.remove": "広告を消す",
   "crashConsent.label": "エラーレポート",
   "crashConsent.message":
-    "問題の修正に役立てるため、クラッシュとエラーのレポートを送信しますか？レポートは Sentry 経由で送信され、メールアドレスとファイルパスは削除され、コードは含まれません。あとで「設定 → プライバシー」から変更できます。",
+    "問題の修正のため、クラッシュとエラーのレポートを送信しますか？レポートは Sentry 経由で送信され、メールアドレスとファイルパスは削除され、コードは含まれません。「設定 → プライバシー」で変更できます。",
   "crashConsent.allow": "許可する",
   "crashConsent.deny": "送信しない",
   "settings.privacy": "プライバシー",
@@ -647,14 +659,14 @@ export const ja: Catalog = {
   "privacy.adsPaid":
     "有料プランでは広告を表示せず、広告用のコードも読み込みません。",
   "privacy.adsWithdrawPay":
-    "広告に同意済みです。同意を撤回すると、無料版を使い続けるには再度同意するか、有料プランに切り替える必要があります。",
+    "広告に同意済みです。同意を撤回すると、ADGitter を使い続けるには再度同意するか有料プランを選ぶ必要があります。",
   "privacy.adsWithdrawFree":
     "広告に同意済みです。同意を撤回すると広告は表示されなくなります。",
   "privacy.adsNotGiven": "広告に同意していないため、広告は読み込まれません。",
   "privacy.adsWithdraw": "同意を撤回",
   "trial.offer": "{plan} を {days} 日間無料でお試し",
   "trial.note":
-    "カードは不要で、料金は一切発生しません。終了後は自動的に Free に戻ります。続けて使う場合はいつでも購入できます。無料体験はパソコン 1 台・アカウント 1 つにつき 1 回までです。",
+    "カードは不要です。試用期間が終わると Free プランに戻ります。試用はコンピューターとアカウントごとに 1 回です。",
   "trial.start": "無料体験を始める",
   "trial.starting": "開始しています…",
   "trial.active": "{plan} を無料体験中（{date} まで）。",
@@ -670,16 +682,22 @@ export const ja: Catalog = {
   "plan.basic": "Basic",
   "plan.advance": "Advance",
   "plan.enterprise": "Enterprise",
+  "plan.team": "Team",
+  "plan.interval.label": "請求期間",
+  "plan.interval.month": "月払い",
+  "plan.interval.year": "年払い — 1か月分お得",
   "plan.feat.noAd": "広告を削除",
   "plan.feat.applyTheme": "カスタムテーマを適用",
-  "plan.feat.logBackground": "Log Anytime のバックグラウンド実行 + 定期圧縮",
+  "plan.feat.logBackground":
+    "Log Anytime のバックグラウンド実行 + 定期的なスナップショット統合",
   "plan.feat.tickets": "優先サポートチケット",
+  "plan.feat.multiWindow": "複数ウィンドウ",
   "plan.feat.seats": "チームシート",
   "plan.feat.devices": "同時利用デバイス数",
   "plan.seatsAddOn": "{seats}（追加購入可）",
-  "deviceSeat.limitTitle": "サインイン済みデバイスの上限を超えました",
+  "deviceSeat.limitTitle": "デバイスの上限に達しました",
   "deviceSeat.limitBody":
-    "OK を押すと、最も古いデバイスをサインアウトして、このデバイスでサインインします。",
+    "「OK」をクリックすると最も古いデバイスからサインアウトし、このデバイスでサインインします。",
   "devices.usage": "{max} 台中 {used} 台のデバイス",
   "devices.thisDevice": "このデバイス",
   "devices.remove": "削除",
@@ -698,9 +716,9 @@ export const ja: Catalog = {
   "webhook.scope.rename_branch": "ブランチ名を変更",
   "webhook.scope.delete_branch": "ブランチを削除",
   "issueProvider.description":
-    "このリポジトリに外部トラッカーを1つ紐付けます。その課題は課題パネルで開かれ、編集内容は同期されます。",
+    "このリポジトリに課題トラッカーを接続します。課題パネルでの変更はトラッカーに同期されます。",
   "issueProvider.noRepo":
-    "課題プロバイダーを紐付けるにはリポジトリを開いてください。",
+    "課題トラッカーを接続するには、リポジトリを開いてください。",
   "issueProvider.providerLabel": "プロバイダー",
   "issueProvider.deploymentLabel": "デプロイ形態",
   "issueProvider.deployment.cloud": "クラウド",
@@ -726,14 +744,15 @@ export const ja: Catalog = {
   "issueProvider.connect": "接続",
   "issueProvider.connecting": "接続中…",
   "issueProvider.disconnect": "切断",
-  "issueProvider.invalidToken": "そのアクセストークンは検証に失敗しました。",
+  "issueProvider.invalidToken":
+    "アクセストークンが無効です。トークンとその権限を確認してください。",
   "issueProvider.errHostRequired":
     "このプロバイダーではホスト URL が必須です。",
   "issueProvider.errEmailRequired": "Jira Cloud ではメールアドレスが必須です。",
-  "issueProvider.errVerifyFailed": "資格情報を検証できませんでした。",
+  "issueProvider.errVerifyFailed": "アクセストークンを検証できませんでした。",
   "issueProvider.switchHint":
-    "プロバイダーを紐付けると、このリポジトリに現在紐付けられているプロバイダーは置き換えられます。",
-  "issueProvider.boundTo": "{provider} に紐付け済み",
+    "接続すると、このリポジトリに現在接続されているトラッカーは置き換えられます。",
+  "issueProvider.boundTo": "{provider} に接続済み",
   "issueProvider.state.disconnected": "未接続",
   "issueProvider.state.connected": "接続済み",
   "issueProvider.state.error": "エラー",
@@ -743,16 +762,16 @@ export const ja: Catalog = {
   "issueProvider.provider.github": "GitHub",
   "issueProvider.credentialSaved": "アクセストークンを保存しました {masked}",
   "issueProvider.credentialSavedHint":
-    "システムのキーチェーンに保存され、次回起動時に自動で再接続します。",
+    "システムのキーチェーンに保存されています。",
   "issueProvider.replaceToken": "変更",
   "issueProvider.cancelReplace": "保存済みのトークンを使う",
   "issueProvider.reconnecting": "保存済みのトークンで再接続しています…",
   "issueProvider.errCredentialRejected":
-    "保存済みのアクセストークンがプロバイダーに拒否されました。取り消されたか期限切れの可能性があります。「変更」を選び、新しいトークンを貼り付けてください。",
+    "保存済みのトークンが拒否されました。期限切れか取り消された可能性があります。「変更」をクリックして新しいトークンを貼り付けてください。",
   "issueProvider.errReconnectOffline":
-    "プロバイダーに接続できず、保存済みのトークンを再確認できませんでした。トークンは保持されています。オンラインに戻ってから再試行してください。",
+    "プロバイダーに接続できませんでした。保存済みのトークンは保持されています。オンラインに戻ってから再試行してください。",
   "issueProvider.errTokenNotSaved":
-    "接続しましたが、トークンをシステムのキーチェーンに書き込めなかったため、次回起動時には残りません。",
+    "接続しましたが、トークンをシステムのキーチェーンに保存できませんでした。次回は再入力が必要です。",
   "issueProvider.scopeFilterPlaceholder": "入力して絞り込み…",
   "issueProvider.scopeNoMatches": "一致するプロジェクトがありません",
   "error.REPO_NOT_FOUND": "リポジトリが見つかりません",
@@ -768,6 +787,10 @@ export const ja: Catalog = {
   "error.NOT_SIGNED_IN": "続行するにはサインインしてください",
   "error.NO_SUBSCRIPTION": "サブスクリプションが見つかりません",
   "error.CONFLICT": "競合",
+  "error.OPERATION_IN_PROGRESS":
+    "進行中の {op} を先に完了または中止してください",
+  "error.UNTRACKED_WOULD_BE_OVERWRITTEN":
+    "追跡されていないファイルが上書きされます：{paths}。移動・削除またはコミットしてから再試行してください。",
   "error.REMOTE_UPSTREAM_MISMATCH":
     "そのローカルブランチは別のリモートブランチを追跡しています",
   "error.MERGE_COMMIT_IN_RANGE": "マージコミットをまたぐ書き換えはできません",
@@ -806,12 +829,12 @@ export const ja: Catalog = {
   "issue.backToList": "課題一覧に戻る",
   "issue.overflow": "その他の操作",
   "issue.refresh": "プロバイダーから更新",
-  "issue.lockedUpsell": "課題追跡は Advance の機能です。",
+  "issue.lockedUpsell": "課題管理には Advance プランが必要です。",
   "issue.boundBranch": "紐付けブランチ",
   "issue.linkedBranches": "リンクされたブランチ",
   "issue.empty.title": "課題",
   "issue.empty.pick": "開く課題を選択してください。",
-  "issue.empty.none": "連携中のプロジェクトにはまだ課題がありません。",
+  "issue.empty.none": "このプロジェクトにはまだ課題がありません。",
   "issue.empty.projectsFailed": "プロジェクトを読み込めませんでした。",
   "issue.empty.retryProjects": "再試行",
   "issue.empty.pickProject": "プロジェクトを選択して課題を表示してください。",
@@ -821,7 +844,7 @@ export const ja: Catalog = {
   "issue.empty.credentialMissing":
     "このリポジトリの課題トラッカーのアクセストークンが見つかりません。[[設定 → 課題パネル]] で再入力してください。",
   "issue.empty.loadFailed":
-    "トラッカーから課題を読み込めませんでした。接続を確認し、[[設定 → 課題パネル]] でトークンを確認してください。",
+    "課題を読み込めませんでした。接続を確認するか、[[設定 → 課題パネル]] でトークンを確認してください。",
   "issue.hoursUnit": "時間",
   "issue.status.created": "作成済み",
   "issue.status.in_progress": "進行中",
@@ -848,16 +871,16 @@ export const ja: Catalog = {
   "issue.field.caveatDestructive": "警告 — データが削除されます：{reason}",
   "issue.error.saveFailed": "この変更を保存できず、元に戻しました：{reason}",
   "issue.error.refreshFailed": "このイシューを更新できませんでした：{reason}",
-  "issue.error.actionFailed": "この操作は完了しませんでした：{reason}",
+  "issue.error.actionFailed": "操作が完了しませんでした：{reason}",
   "issue.action.new": "新規…",
   "issue.action.reject": "却下",
   "issue.action.start": "開始",
   "issue.action.startNewBranch": "新しいブランチで開始",
-  "issue.action.startJustGo": "そのまま開始",
+  "issue.action.startJustGo": "ブランチを作らずに開始",
   "issue.action.withdraw": "取り下げ",
   "issue.action.done": "完了",
-  "issue.action.doneUpdateSpent": "消費コストを更新してクローズ",
-  "issue.action.doneJustClose": "そのままクローズ",
+  "issue.action.doneUpdateSpent": "作業時間を記録してクローズ",
+  "issue.action.doneJustClose": "時間を記録せずにクローズ",
   "issue.action.reopen": "再オープン",
   "issue.rejectedReason": "却下理由：{reason}",
   "issue.comments.title": "コメント",
@@ -872,8 +895,7 @@ export const ja: Catalog = {
   "issue.composer.invalid":
     "有効なブランチ名を生成するには説明を入力してください。",
   "issue.reject.title": "課題を却下",
-  "issue.reject.prompt":
-    "この課題を却下する理由を入力してください。課題に記録されます。",
+  "issue.reject.prompt": "理由を入力してください。課題に保存されます。",
   "issue.reject.placeholder": "理由…",
   "issue.reject.confirm": "却下",
   "issue.reject.required": "理由の入力が必要です。",
@@ -885,7 +907,7 @@ export const ja: Catalog = {
   "integration.createMr": "マージリクエストを作成",
   "integration.createIssue": "課題を作成",
   "integration.noToken":
-    "マージリクエストや課題を作成するには、Webhooks 設定で GitHub または GitLab のトークンを追加してください。",
+    "マージリクエストや課題を作成するには、「設定 → 一般」で HTTPS のリモート URL とアクセストークンを設定してください。",
   "integration.composeMr": "新しいマージリクエスト",
   "integration.composeIssue": "新しい課題",
   "integration.titleField": "タイトル",
@@ -894,9 +916,8 @@ export const ja: Catalog = {
   "integration.creating": "作成中…",
   "integration.created": "作成しました：",
   "integration.authError":
-    "認証に失敗しました — Webhooks 設定のトークンを確認してください。",
-  "integration.failed":
-    "リクエストを完了できませんでした。もう一度お試しください。",
+    "認証に失敗しました。「設定 → 一般」のアクセストークンを確認してください。",
+  "integration.failed": "リクエストに失敗しました。もう一度お試しください。",
   "branchEdit.title": "ブランチを編集",
   "search.scopeLabel": "検索範囲",
   "graph.commitLabel": "コミット {sha} を選択またはドラッグ",
@@ -904,7 +925,7 @@ export const ja: Catalog = {
     "クリックで選択・ブランチ/コミットへドラッグしてチェリーピックまたは並べ替え",
   "graph.mergeHint": "別のブランチの先頭にドラッグしてマージ",
   "graph.crownHint":
-    "クリックで HEAD を選択・コミットへドラッグしてリセット（Shift = ハードリセット、Cmd/Ctrl = ソフトリセット）",
+    "クリックで HEAD を選択・コミットへドラッグしてリセット（Shift = ハードリセット、{mod} = ソフトリセット）",
   "graph.crownLabel": "HEAD を選択または移動",
   "graph.newCommit": "新しいコミット",
   "menu.dismiss": "メニューを閉じる",
@@ -928,61 +949,61 @@ export const ja: Catalog = {
   "branchesPanel.tagsHeading": "タグ",
   "themeStore.previewSubject": "コミット件名",
   "tutorial.hint.info": "「次へ」を押して続けます。",
-  "tutorial.hint.busy": "しばらくお待ちください。ADGitter が準備しています…",
+  "tutorial.hint.busy": "準備しています…",
   "tutorial.welcome.title": "ADGitter へようこそ",
   "tutorial.welcome.body":
-    "ADGitter は Git を、目で見て触れられるものに変えます。ドラッグだけでマージ、リベース、チェリーピック、リセットができるライブのコミットグラフです。この短いツアーでは使い捨ての練習用リポジトリを使うので、実際のプロジェクトには影響しません。",
+    "コミットグラフ上のドラッグで、マージ、リベース、チェリーピック、リセットができます。このツアーでは練習用リポジトリを使うため、あなたのプロジェクトには影響しません。",
   "tutorial.choose.title": "ツアーに参加しますか？",
   "tutorial.choose.body":
-    "ガイド付きチュートリアルでは、練習用リポジトリで各ジェスチャーを学べます。所要時間は約 10 分です。スキップして ADGitter をそのまま使うこともできます。アカウントメニューからいつでもやり直せます。",
+    "練習用リポジトリで各ジェスチャーを学ぶ（約 10 分）か、スキップしてすぐに ADGitter を使い始めます。アカウントメニューからいつでもやり直せます。",
   "tutorial.createDemo.title": "練習用リポジトリを作成する",
   "tutorial.createDemo.body":
-    "ADGitter は、アプリのデータフォルダー内に、専用のローカルリモートを備えた小さなデモ用リポジトリを作成します。お使いのリポジトリ、ネットワーク、アカウントには一切触れません。「デモを作成」を押して始めましょう。",
+    "ADGitter はアプリのデータフォルダーに小さなデモリポジトリを作成します。あなたのリポジトリやアカウントには影響しません。「デモを作成」をクリックして始めましょう。",
   "tutorial.createDemo.hint": "「デモを作成」を押して続けます。",
   "tutorial.createDemo.primary": "デモを作成",
   "tutorial.tourGraph.title": "グラフの読み方",
   "tutorial.tourGraph.body":
-    "1 行が 1 つのコミットで、新しいものが一番上に表示されます。色分けされたレーンはブランチの分岐と合流を示し、履歴は路線図のように読めます。この練習用リポジトリには、すでに少し履歴があります。main にマージされた枝ブランチと、タグ付きのリリースです。",
+    "各行が 1 つのコミットで、最新のものが一番上です。色付きのレーンはブランチの分岐と合流を表します。このリポジトリには、マージ済みのサイドブランチとタグ付きのリリースがすでにあります。",
   "tutorial.tourCommit.title": "コミット",
   "tutorial.tourCommit.body":
-    "丸が 1 つのコミットで、これは「Write getting-started guide」です。2 本のレーンが 1 つのコミットに合流しているなら、それはマージコミットです。すぐ上の「Merge branch 'docs/intro'」を見てください。コミットをクリックすると選択され、詳細が開きます。後ほど、そこからドラッグしてマージ、リベース、チェリーピックを行います。",
+    "各円が 1 つのコミットです。2 本のレーンが合流するコミットはマージで、たとえば「Merge branch 'docs/intro'」がそうです。コミットをクリックすると選択され、詳細が表示されます。",
   "tutorial.tourBranch.title": "ブランチチップ",
   "tutorial.tourBranch.body":
-    "コミットの横にある色付きのチップは、そのコミットを指すブランチです。チップをクリックするとブランチを選択、ダブルクリックするとチェックアウト、現在のブランチにドラッグするとマージできます。ここでは main と docs/intro が 2 つのブランチで、小さなタグ v0.0.1 はマージコミット上のリリースを示します。",
+    "コミットの横にある色付きのチップがブランチです。クリックで選択、ダブルクリックでチェックアウト、現在のブランチにドラッグするとマージします。小さな v0.0.1 はタグです。",
   "tutorial.tourHead.title": "HEAD の王冠",
   "tutorial.tourHead.body":
-    "王冠は HEAD、つまり作業中のコミットを示します。古いコミットにドラッグすると、ブランチをそのコミットにリセットします。まもなく試します。",
+    "王冠は HEAD（現在のコミット）を示します。古いコミットにドラッグすると、ブランチをそのコミットにリセットします。",
   "tutorial.tourHandle.title": "マージハンドル",
   "tutorial.tourHandle.body":
     "ブランチの先端にマウスを重ねると、上に小さな丸いハンドルが現れます。そのハンドルを別のブランチの先端にドラッグすると、2 つをマージできます。",
   "tutorial.firstCommit.title": "最初のコミットを作る",
   "tutorial.firstCommit.body":
-    "ADGitter がデモにいくつか新しいファイルを作成しました。「変更されたファイル」パネルを開いてステージし、コミットメッセージを入力してコミットします。コミットはすぐにグラフに表示されます。",
+    "ADGitter がデモにいくつか新しいファイルを追加しました。「変更されたファイル」パネルを開き、ファイルをステージし、メッセージを入力してコミットしてください。",
   "tutorial.firstCommit.hint":
     "「変更されたファイル」パネルを開き、ファイルをステージしてコミットします。",
   "tutorial.seedHistory.title": "にぎやかな履歴",
   "tutorial.seedHistory.body":
-    "より実践的に練習できるよう、ADGitter はコミットをさらに追加し、3 つのブランチ（feature/login、feature/theme、experiment）と 2 つのタグを作成しました。グラフを見渡してから「次へ」を押してください。",
+    "練習用に、ADGitter がコミット、3 つのブランチ、2 つのタグを追加しました。グラフを確認してから「次へ」をクリックしてください。",
   "tutorial.selectCommit.title": "コミットを選択する",
   "tutorial.selectCommit.body":
-    "任意のコミットをクリックして選択します。コミットを選択すると詳細も開き、ほとんどのジェスチャーはここから始まります。",
+    "コミットをクリックすると選択され、詳細が開きます。ほとんどのジェスチャーは選択から始まります。",
   "tutorial.selectCommit.hint": "グラフ上のコミットを 1 つクリックします。",
   "tutorial.selectMany.title": "複数のコミットを選択する",
   "tutorial.selectMany.body":
-    "グラフの空白部分でドラッグして 2 つ以上のコミットを四角で囲むか、Ctrl（Mac では ⌘）を押しながらコミットを追加でクリックします。複数選択したコミットは、まとめて移動やコピーができます。",
+    "空いている場所からドラッグして 2 つ以上のコミットを囲むか、{mod} を押しながらコミットをクリックします。選択したコミットはまとめて移動・コピーできます。",
   "tutorial.selectMany.hint": "2 つ以上のコミットを範囲選択します。",
   "tutorial.mergeDrag.title": "ドラッグでマージする",
   "tutorial.mergeDrag.body":
-    "feature/login の先端にマウスを重ねて丸いハンドルが現れたら、そのハンドルを main にドラッグします。確認メッセージで承認すると、ADGitter がそのブランチを main にマージします。",
+    "feature/login の先端にカーソルを合わせて丸いハンドルを表示し、main にドラッグして確認します。",
   "tutorial.mergeDrag.hint":
     "feature/login の丸いハンドルを main にドラッグします。",
   "tutorial.branchSelect.title": "ブランチを選択する",
   "tutorial.branchSelect.body":
-    "feature/theme のチップをクリックして、ブランチ全体を選択します。選択したブランチは 1 つのまとまりとして移動します。次のリベースに必要な操作です。",
+    "feature/theme のチップをクリックしてブランチ全体を選択します。次のステップでリベースします。",
   "tutorial.branchSelect.hint": "feature/theme のチップをクリックします。",
   "tutorial.rebase.title": "ブランチをリベースする",
   "tutorial.rebase.body":
-    "選択した feature/theme ブランチを main にドラッグすると、そのコミットが main の最新の作業の上に再適用されます。履歴が書き換えられるため、ADGitter は最初に確認を求めます。",
+    "feature/theme を main にドラッグしてコミットを main の上に再適用し、確認します。",
   "tutorial.rebase.hint": "feature/theme を main のチップにドラッグします。",
   "tutorial.cherryPick.title": "コミットをチェリーピックする",
   "tutorial.cherryPick.body":
@@ -991,31 +1012,31 @@ export const ja: Catalog = {
     "Alt を押しながら「Try faster render」を main のチップにドラッグします。",
   "tutorial.undo.title": "直前の操作を元に戻す",
   "tutorial.undo.body":
-    "気が変わりましたか？ツールバーの「元に戻す」を押すと、直前の操作（ここではチェリーピック）を取り消せます。やり直し（Redo）はないので、慎重に操作してください。",
+    "ツールバーの「元に戻す」をクリックして、直前の操作（チェリーピック）を取り消します。やり直しはできません。",
   "tutorial.undo.hint": "ツールバーの「元に戻す」ボタンを押します。",
   "tutorial.reset.title": "HEAD の王冠でリセットする",
   "tutorial.reset.body":
-    "HEAD の王冠を main 上の古いコミットにドラッグすると、main をそこまで戻せます。そのままドラッグすると mixed リセット、Shift を押しながらだと hard リセット（変更を破棄）、Ctrl/⌘ を押しながらだと soft リセットです。確認すると実行されます。",
+    "HEAD の王冠を main の古いコミットにドラッグして確認します。そのままドラッグすると mixed リセット、Shift で hard（変更を破棄）、{mod} で soft になります。",
   "tutorial.reset.hint": "王冠を main 上の古いコミットにドラッグします。",
   "tutorial.undoReset.title": "リセットを元に戻す",
   "tutorial.undoReset.body":
-    "リセットは簡単に取り消せます。「元に戻す」を押すと、main がちょうど元の位置に戻ります。",
+    "「元に戻す」をクリックして main を元の位置に戻します。",
   "tutorial.undoReset.hint": "ツールバーの「元に戻す」ボタンを押します。",
   "tutorial.checkout.title": "ブランチをチェックアウトする",
   "tutorial.checkout.body":
-    "feature/theme のチップをダブルクリックして、そのブランチに切り替えます。王冠が移動して、現在いるブランチを示します。",
+    "feature/theme のチップをダブルクリックして切り替えます。王冠がそのブランチに移動します。",
   "tutorial.checkout.hint": "feature/theme のチップをダブルクリックします。",
   "tutorial.openDetail.title": "コミットの詳細を開く",
   "tutorial.openDetail.body":
-    "「Add config」コミットをクリックします。詳細パネルには、そのコミットで変更されたすべてのファイルが表示されます。その中には、コミットすべきでなかったシークレットのファイルも含まれています。",
+    "「Add config」コミットをクリックします。詳細に変更ファイルが表示され、本来コミットすべきでない secrets.env も含まれています。",
   "tutorial.openDetail.hint": "「Add config」コミットをクリックします。",
   "tutorial.purge.title": "履歴からファイルを削除する",
   "tutorial.purge.body":
-    "secrets.env を履歴に残してはいけません。詳細パネルで secrets.env の「履歴からファイルを削除」を使います。ADGitter はこのコミットとそれ以降のすべてのコミットを書き換えるため、確認を求めます。",
+    "詳細パネルで secrets.env の「履歴からファイルを削除」を選び、確認します。このコミットと以降のコミットはすべて書き換えられます。",
   "tutorial.purge.hint": "secrets.env を履歴から削除します。",
   "tutorial.addFile.title": "過去のコミットにファイルを追加する",
   "tutorial.addFile.body":
-    "安全なテンプレート secrets.example.env を作業フォルダーに用意しました。詳細パネルで「ファイルを追加」を選び、「Add config」コミットに追加して、履歴に無害なサンプルを残します。",
+    "作業フォルダーに安全なテンプレート secrets.example.env を用意しました。詳細パネルで「ファイルを追加」を選び、「Add config」コミットに追加します。",
   "tutorial.addFile.hint":
     "secrets.example.env を「Add config」コミットに追加します。",
   "tutorial.reword.title": "コミットメッセージを修正する",
@@ -1024,34 +1045,34 @@ export const ja: Catalog = {
   "tutorial.reword.hint": "「Add drak theme」のメッセージを編集します。",
   "tutorial.pushRejected.title": "作業をプッシュする",
   "tutorial.pushRejected.body":
-    "「プッシュ」を押します。Git は拒否します。リモートにすでにある履歴を書き換えたため、ブランチがそれを土台にしていない状態になり、通常のプッシュは non-fast-forward として拒否されます。",
+    "「プッシュ」をクリックします。リモートにある履歴を書き換えたため、拒否されます。",
   "tutorial.pushRejected.hint": "ツールバーの「プッシュ」を押します。",
   "tutorial.forcePush.title": "強制プッシュ",
   "tutorial.forcePush.body":
-    "履歴の書き換えが意図的な場合、強制プッシュはリモートのブランチを自分のブランチで置き換えます。「その他のプッシュオプション」メニューを開き、「強制プッシュ」を選んで確認します。共有ブランチでは慎重に使ってください。",
+    "強制プッシュはリモートブランチを自分のブランチで置き換えます。プッシュオプションのメニューを開き、「強制プッシュ」を選んで確認します。共有ブランチでは注意して使ってください。",
   "tutorial.forcePush.hint":
     "プッシュオプションを開き、「強制プッシュ」を選びます。",
   "tutorial.logIntro.title": "Log Anytime",
   "tutorial.logIntro.body":
-    "Log Anytime は、ADGitter を開いている間、作業フォルダーのスナップショットを専用ブランチにそっと保存します。コミットしそびれた作業のためのセーフティネットです。次はこれをオンにします。",
+    "ADGitter の起動中、Log Anytime は作業フォルダーのスナップショットを専用ブランチに保存し、未コミットの作業が失われないようにします。",
   "tutorial.logOn.title": "Log Anytime をオンにする",
   "tutorial.logOn.body":
     "ツールバーの Log Anytime ボタンを押します。赤い点が点滅していれば記録中です。",
   "tutorial.logOn.hint": "Log Anytime ボタンを押します。",
   "tutorial.logSim.title": "スナップショットが現れます",
   "tutorial.logSim.body":
-    "待ち時間を省くため、ADGitter がいくつかスナップショットをシミュレートしました。グラフの adgitter-log ブランチで確認できます。実際のスナップショットは、設定した間隔でここに追加されます。",
+    "ADGitter がサンプルのスナップショットをいくつか追加しました。グラフの adgitter-log ブランチに表示されます。",
   "tutorial.logOff.title": "もう一度オフにする",
   "tutorial.logOff.body":
     "Log Anytime ボタンをもう一度押すと、記録が止まります。赤い点が消えます。",
   "tutorial.logOff.hint": "もう一度 Log Anytime ボタンを押します。",
   "tutorial.theme.title": "テーマを選ぶ",
   "tutorial.theme.body":
-    "設定（歯車アイコン）を開いて「パーソナライズ」に移動し、気に入ったグラフテーマを適用して「OK」を押します。無料のテーマはオフラインでも使えます。",
+    "設定（歯車アイコン）→「パーソナライズ」を開き、グラフテーマを適用して「OK」をクリックします。",
   "tutorial.theme.hint": "設定を開き、別のテーマを適用して「OK」を押します。",
   "tutorial.issueBranch.title": "課題からブランチを作る",
   "tutorial.issueBranch.body":
-    "「課題」パネルを開いて課題のブランチを作成します。ADGitter がブランチ名を付け、両者を関連付けます。このチュートリアルの課題はサンプルで、どこにも送信されません。",
+    "「課題」パネルを開き、課題からブランチを作成します。ブランチ名の設定と紐付けは ADGitter が行います。サンプルの課題はどこにも送信されません。",
   "tutorial.issueBranch.hint": "「課題」を開き、課題のブランチを作成します。",
   "tutorial.issueStatus.title": "課題を最新の状態に保つ",
   "tutorial.issueStatus.body":
@@ -1059,6 +1080,6 @@ export const ja: Catalog = {
   "tutorial.issueStatus.hint": "パネルで課題のステータスを変更します。",
   "tutorial.finish.title": "準備完了です",
   "tutorial.finish.body":
-    "ツアーは以上です。これからデモ用リポジトリを削除します。続いて、ご自身のリポジトリを開く方法、リモートの設定方法、アクセストークンの作成方法を短いガイドで説明します。このチュートリアルはアカウントメニューからいつでもやり直せます。",
+    "デモリポジトリを削除します。続いて、リポジトリを開く方法、リモートの接続、アクセストークンの作成を短いガイドで説明します。",
   "tutorial.finish.primary": "ADGitter を使い始める",
 };

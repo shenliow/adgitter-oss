@@ -80,6 +80,10 @@ fn isolate_git_config(empty: &Path) -> Vec<(git2::ConfigLevel, std::ffi::CString
 
 fn init_repo(dir: &Path, email: Option<(&str, &str)>) -> Repository {
     let repo = Repository::init(dir).unwrap();
+    repo.config()
+        .unwrap()
+        .set_bool("core.autocrlf", false)
+        .unwrap();
     if let Some((name, mail)) = email {
         let mut cfg = repo.config().unwrap();
         cfg.set_str("user.name", name).unwrap();

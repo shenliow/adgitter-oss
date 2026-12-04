@@ -7,14 +7,38 @@
   (mock store grants instantly — see lib/themes/storeOwnership — or opens the
   Polar checkout in real mode). No "Purchased" badge: ownership is conveyed by
   Buy vs Apply. The only other kept customization is font + text size.
+
+  Where the rows come from: the free built-ins are bundled; every paid theme is
+  a row of the remote catalogue (`lib/themes/remote.svelte.ts`) — name, price
+  and a preview subset — and its full pack is only downloaded (licence-gated,
+  then cached) the first time it is applied. A pack already in hand (cached and
+  restored at launch) is listed even when the catalogue is unreachable.
+
+  An owned theme whose cached pack is older than the catalogue's
+  (`updateAvailable`, derived in Rust) shows "Update available" and an Update
+  button. Updates are manual. A successful one swaps the registered pack, and
+  the registry is reactive, so the graph re-renders live when that theme is the
+  applied one; a failed one leaves the current pack in place and says why.
 -->
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { PersonalizeSettings } from '../../lib/settings';
   import {
+    availableGraphThemes,
     graphThemes,
+    graphThemeDescription,
+    graphThemePackAvailable,
     resolveGraphThemePack,
     type GraphThemePack,
   } from '../../lib/graphTheme';
+  import {
+    loadCatalog,
+    storeListings,
+    ensureThemePack,
+    updateThemePack,
+    ThemeLoadError,
+    type StoreListing,
+  } from '../../lib/themes/remote.svelte';
   import {
     ownsStoreTheme,
     canPurchase,
@@ -24,7 +48,7 @@
   } from '../../lib/themes/storeOwnership.svelte';
   import GraphThemePreview from './GraphThemePreview.svelte';
   import { checkoutNotice } from '../../lib/checkoutFlow';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, getLocale } from '../../lib/i18n/index.svelte';
   import type { MessageKey } from '../../lib/i18n/messages';
   import type { TutorialAction } from '../../lib/tutorial/types';
 
@@ -39,12 +63,79 @@
     guard?: (a: TutorialAction) => boolean;
   } = $props();
 
+  /** One list row: a pack to draw, plus its catalogue entry when it is sold. */
+  interface Row {
+    /** The full pack when it is in hand, else a preview built from the
+     *  catalogue's subset — the full pack stays behind the licence. */
+    pack: GraphThemePack;
+    /** The catalogue entry (name, price, purchasable, updateAvailable). */
+    listing?: StoreListing;
+  }
+
+  /** What the catalogue lets us show of a theme whose pack is not downloaded:
+   *  its swatches (background first, then lane colours) and one node asset. */
+  function previewPack(l: StoreListing): GraphThemePack {
+    const [background, ...lanes] = l.swatches;
+    return {
+      id: l.id,
+      name: l.name,
+      priceUsd: l.priceUsd,
+      background,
+      lanes: lanes.length > 0 ? lanes : undefined,
+      node: l.nodeUrl
+        ? { normal: { url: l.nodeUrl, width: 26, height: 26 } }
+        : undefined,
+    };
+  }
+
+  // The catalogue is cache-first in Rust (24 h TTL), so this is cheap and
+  // works offline. `onMount`, not `$effect`: the load writes the state the
+  // rows read.
+  onMount(() => {
+    void loadCatalog();
+  });
+
+  // Built-ins, then the catalogue's graph themes in catalogue order (each with
+  // its real pack once that is in hand), then any pack in hand the catalogue
+  // does not list (offline, or a theme since withdrawn).
+  const rows = $derived.by((): Row[] => {
+    const builtIn = graphThemes();
+    const builtInIds = new Set(builtIn.map((p) => p.id));
+    // `storeListings` never lists an id that collides with a built-in.
+    const listings = storeListings().filter((l) => l.kind === 'graph');
+    const listed = new Set(listings.map((l) => l.id));
+    const inHand = availableGraphThemes();
+    const byId = new Map(inHand.map((p) => [p.id, p]));
+    return [
+      ...builtIn.map((pack) => ({ pack })),
+      ...listings.map((listing) => ({
+        pack: byId.get(listing.id) ?? previewPack(listing),
+        listing,
+      })),
+      ...inHand
+        .filter((p) => !builtInIds.has(p.id) && !listed.has(p.id))
+        .map((pack) => ({ pack })),
+    ];
+  });
+
   // Selecting a row previews it (right pane) without committing; the row's own
   // Apply writes it into the draft (persisted on modal OK). Purchasable themes
   // preview too — Buy then Apply.
   let stagedGraphTheme = $state(value.graphTheme);
-  const stagedPack = $derived(resolveGraphThemePack(stagedGraphTheme));
+  const stagedRow = $derived(rows.find((r) => r.pack.id === stagedGraphTheme));
+  const stagedPack = $derived(
+    stagedRow?.pack ?? resolveGraphThemePack(stagedGraphTheme),
+  );
   const stagedOwned = $derived(ownsStoreTheme(stagedPack.id));
+
+  /** Names and prices of sold themes come from the catalogue. */
+  const nameOf = (r: Row) => r.listing?.name ?? r.pack.name;
+  const priceOf = (r: Row) => r.listing?.priceUsd ?? r.pack.priceUsd;
+  /** Whether Buy can be live — same rule as the theme store's `canBuy`: a
+   *  deployment with no product for the theme says so up front, and the mock
+   *  store (which never reaches Polar) ignores that. */
+  const sellable = (r: Row) =>
+    MOCK_STORE || r.listing === undefined || r.listing.purchasable;
 
   const DEFAULT_LANES = [
     'var(--lane-0)',
@@ -62,8 +153,56 @@
   }
   function apply(id: string) {
     if (guard && !guard({ kind: 'applyTheme', id })) return;
+    if (!graphThemePackAvailable(id)) {
+      void download(id);
+      return;
+    }
     value.graphTheme = id;
     stagedGraphTheme = id;
+  }
+
+  // The row whose pack is being fetched / updated — one at a time, so neither
+  // can be double-clicked while a download is in flight.
+  let applying = $state<string | null>(null);
+  let updating = $state<string | null>(null);
+
+  const loadErrorKey = (err: unknown): MessageKey =>
+    err instanceof ThemeLoadError ? err.messageKey : 'themeStore.error.offline';
+
+  /**
+   * First apply of an owned theme: the pack has to be in hand BEFORE the
+   * selection changes. Offline, signed out or not owned, it says so on the row
+   * and the current theme stays exactly as it was.
+   */
+  async function download(id: string) {
+    notice = null;
+    applying = id;
+    try {
+      await ensureThemePack(id, 'graph');
+      value.graphTheme = id;
+      stagedGraphTheme = id;
+    } catch (err) {
+      notice = { id, key: loadErrorKey(err) };
+    } finally {
+      applying = null;
+    }
+  }
+
+  /**
+   * Update an owned theme to the catalogue's version. Rust replaces the cached
+   * pack only once the download has been verified; only then is the registered
+   * pack swapped, which re-renders the graph if this theme is the applied one.
+   */
+  async function update(id: string) {
+    notice = null;
+    updating = id;
+    try {
+      await updateThemePack(id);
+    } catch (err) {
+      notice = { id, key: loadErrorKey(err) };
+    } finally {
+      updating = null;
+    }
   }
   // Whatever the last purchase attempt has to say (null = nothing to say), and
   // the row it belongs to. Reuses the shared `checkout.*` wording so this panel
@@ -140,9 +279,16 @@
       role="radiogroup"
       aria-label={t('personalize.graphTheme')}
     >
-      {#each graphThemes() as gt (gt.id)}
+      {#each rows as row (row.pack.id)}
+        {@const gt = row.pack}
+        {@const description = graphThemeDescription(gt, t, {
+          descriptions: row.listing?.descriptions,
+          locale: getLocale(),
+        })}
         {@const applied = value.graphTheme === gt.id}
         {@const owned = ownsStoreTheme(gt.id)}
+        {@const price = priceOf(row)}
+        {@const canUpdate = owned && row.listing?.updateAvailable === true}
         <div
           class="gt-row"
           class:staged={stagedGraphTheme === gt.id}
@@ -178,7 +324,7 @@
 
           <span class="gt-info">
             <span class="gt-titleline">
-              <span class="gt-name">{gt.name}</span>
+              <span class="gt-name">{nameOf(row)}</span>
               {#if gt.version}
                 <span class="gt-ver">v{gt.version}</span>
               {/if}
@@ -188,25 +334,46 @@
                 >{t('personalize.author')}: {gt.author}</span
               >
             {/if}
-            <!-- A built-in pack ships a catalog key and is translated; a remote
-                 pack only has raw `description` text and is shown verbatim. -->
-            {#if gt.descriptionKey}
-              <span class="gt-desc">{t(gt.descriptionKey)}</span>
-            {:else if gt.description}
-              <span class="gt-desc">{gt.description}</span>
+            <!-- A built-in ships a catalog key; a store theme carries its own
+                 per-locale `descriptions` in the catalogue, falling back to
+                 `en`, then the pack's raw `description` (see
+                 `graphThemeDescription`). Always rendered as text. -->
+            {#if description}
+              <span class="gt-desc">{description}</span>
             {/if}
           </span>
 
           <span class="gt-side">
             <span class="gt-side-meta">
-              {#if gt.priceUsd != null && !owned}
-                <span class="gt-price">${gt.priceUsd.toFixed(2)}</span>
+              {#if price != null && !owned}
+                <span class="gt-price">${price.toFixed(2)}</span>
               {/if}
               {#if gt.date}
                 <span class="gt-date">{gt.date}</span>
               {/if}
+              {#if canUpdate}
+                <span class="gt-update-badge" data-gt-update-badge={gt.id}
+                  >{t('themeStore.updateAvailable')}</span
+                >
+              {/if}
             </span>
             <span class="gt-side-action">
+              {#if canUpdate}
+                <button
+                  type="button"
+                  class="gt-action update"
+                  data-gt-update={gt.id}
+                  disabled={updating !== null || applying !== null}
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    void update(gt.id);
+                  }}
+                >
+                  {updating === gt.id
+                    ? t('themeStore.updating')
+                    : t('themeStore.update')}
+                </button>
+              {/if}
               {#if applied}
                 <span class="gt-action inuse">{t('personalize.inUse')}</span>
               {:else if owned}
@@ -215,12 +382,26 @@
                   class="gt-action apply"
                   data-tutorial="theme-apply"
                   data-tutorial-theme={gt.id}
+                  disabled={applying !== null || updating !== null}
                   onclick={(e) => {
                     e.stopPropagation();
                     apply(gt.id);
                   }}
                 >
-                  {t('personalize.apply')}
+                  {applying === gt.id
+                    ? t('themeStore.downloading')
+                    : t('personalize.apply')}
+                </button>
+              {:else if !sellable(row)}
+                <!-- This deployment has no product to charge for: say so up
+                     front instead of failing after the click. -->
+                <button
+                  type="button"
+                  class="gt-action buy"
+                  data-gt-unavailable={gt.id}
+                  disabled
+                >
+                  {t('themeStore.notForSale')}
                 </button>
               {:else}
                 <button
@@ -248,8 +429,9 @@
                 {/if}
               {/if}
             </span>
-            <!-- The outcome of this row's last Buy: a sign-in round trip that
-                 was cancelled/unavailable is the everyday case, not a crash. -->
+            <!-- The outcome of this row's last Buy / download / update: a
+                 sign-in round trip that was cancelled, or being offline, is the
+                 everyday case, not a crash. -->
             {#if notice?.id === gt.id}
               <span class="gt-notice" role="status" data-gt-notice={gt.id}
                 >{t(notice.key)}</span
@@ -265,11 +447,13 @@
     <span class="pv-title">{t('personalize.preview')}</span>
     <GraphThemePreview theme={stagedPack} />
     <div class="pv-caption">
-      <span class="pv-name">{stagedPack.name}</span>
+      <span class="pv-name"
+        >{stagedRow ? nameOf(stagedRow) : stagedPack.name}</span
+      >
       {#if stagedOwned}
         <span class="pv-owned">{t('personalize.owned')}</span>
-      {:else if stagedPack.priceUsd != null}
-        <span class="pv-price">${stagedPack.priceUsd.toFixed(2)}</span>
+      {:else if stagedRow && priceOf(stagedRow) != null}
+        <span class="pv-price">${priceOf(stagedRow)!.toFixed(2)}</span>
       {/if}
     </div>
   </div>
@@ -451,6 +635,10 @@
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
   }
+  .gt-update-badge {
+    font-size: 10px;
+    color: var(--select-ring);
+  }
   .gt-action {
     border-radius: 7px;
     padding: 6px 16px;
@@ -462,7 +650,8 @@
     background: var(--select-ring);
     color: #fff;
   }
-  button.gt-action.apply {
+  button.gt-action.apply,
+  button.gt-action.update {
     background: var(--row-hover);
     color: var(--fg);
     border-color: var(--panel-border);

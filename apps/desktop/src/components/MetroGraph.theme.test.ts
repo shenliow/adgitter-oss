@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { mount, unmount, flushSync } from "svelte";
@@ -10,6 +10,7 @@ import {
   __resetRemoteGraphThemePacks,
   type GraphThemePack,
 } from "../lib/graphTheme";
+import { registerFixturePacks } from "../test/fixturePacks";
 
 function commit(sha: string, parents: string[] = []): Commit {
   return {
@@ -44,12 +45,39 @@ let host: HTMLDivElement;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let app: any;
 
+// Paid themes are never bundled; these synthetic packs stand in for a
+// downloaded one (see `src/test/fixturePacks.ts`).
+beforeEach(() => registerFixturePacks());
+
 afterEach(() => {
   if (app) unmount(app);
   host?.remove();
   app = undefined;
   __resetRemoteGraphThemePacks();
 });
+
+/** A drag event with the `dataTransfer` stub MetroGraph's handlers need —
+ *  same shape as `MetroGraph.gestures.test.ts`'s, trimmed to the two event
+ *  types the reset preview takes to reach `.discarding`. */
+function fireDrag(el: Element, type: "dragstart" | "dragover") {
+  const ev = new MouseEvent(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(ev, "dataTransfer", {
+    value: {
+      effectAllowed: "",
+      dropEffect: "",
+      _d: {} as Record<string, string>,
+      setData(k: string, v: string) {
+        this._d[k] = v;
+      },
+      getData(k: string) {
+        return this._d[k] ?? "";
+      },
+      setDragImage() {},
+      types: [] as string[],
+    },
+  });
+  el.dispatchEvent(ev);
+}
 
 function render(props: Record<string, unknown>) {
   host = document.createElement("div");
@@ -73,6 +101,76 @@ describe("MetroGraph graph themes", () => {
     // The crown is still the inline glyph, not an <img>.
     expect(h.querySelector(".crown svg.crown-glyph")).not.toBeNull();
     expect(h.querySelector(".crown img")).toBeNull();
+  });
+
+  it("fx-draft exercises every seam", () => {
+    const bp = resolveGraphThemePack("fx-draft");
+    const h = render({
+      commits,
+      refs,
+      selectedSha: "c3",
+      graphTheme: "fx-draft",
+    });
+
+    // Surface background matches the theme (jsdom normalizes the hex into
+    // the rgb() form in the style attribute — see MetroGraph.chips.test.ts).
+    const scroller = h.querySelector<HTMLElement>(".scroller")!;
+    expect(scroller.style.background).toContain("rgb(13, 27, 42)"); // == #0d1b2a
+    expect(bp.background).toBe("#0d1b2a");
+
+    // HEAD crown renders an <img>, not the inline crown svg.
+    const crown = h.querySelector(".crown")!;
+    const headImg = crown.querySelector("img")!;
+    expect(headImg).not.toBeNull();
+    expect(headImg.getAttribute("src")).toBe(bp.head!.url);
+    expect(crown.querySelector("svg.crown-glyph")).toBeNull();
+
+    // Node images: the normal asset for an unselected commit, the selected
+    // asset for the selected one.
+    const images = [...h.querySelectorAll<SVGImageElement>("g.nodes image")];
+    expect(images.length).toBeGreaterThan(0);
+    const hrefs = images.map((img) => img.getAttribute("href"));
+    expect(hrefs).toContain(bp.node!.normal.url);
+    expect(hrefs).toContain(bp.node!.selected!.url);
+
+    // Both decoration layers render, each with a sprite. Both carry the
+    // shared `.decor` class, whose rule sets `pointer-events: none` (so they
+    // never steal hit-testing from the interactive layers) — asserted on the
+    // class rather than jsdom's getComputedStyle, which doesn't resolve
+    // Svelte's injected scoped stylesheet in this test environment.
+    const under = h.querySelector<HTMLElement>(".decor-under")!;
+    const over = h.querySelector<HTMLElement>(".decor-over")!;
+    expect(under).not.toBeNull();
+    expect(over).not.toBeNull();
+    expect(under.classList.contains("decor")).toBe(true);
+    expect(over.classList.contains("decor")).toBe(true);
+    expect(under.querySelector("img")).not.toBeNull();
+    expect(over.querySelector("img")).not.toBeNull();
+
+    // Edges: a clipping nested-<svg> viewport per straight run, tiles placed
+    // inside it, at least one corner <image> for a cross-lane (merge) edge.
+    expect(h.querySelectorAll("svg defs pattern").length).toBe(0);
+    const runs = [
+      ...h.querySelectorAll<SVGSVGElement>("g.edges > svg.edge-run"),
+    ];
+    expect(runs.length).toBeGreaterThan(0);
+    for (const run of runs) {
+      const tiles = [...run.querySelectorAll("image")];
+      expect(tiles.length).toBeGreaterThan(0);
+      for (const t of tiles) {
+        expect([
+          bp.edges!.vertical!.url,
+          bp.edges!.horizontal!.url,
+          bp.edges!.pattern!.url,
+        ]).toContain(t.getAttribute("href"));
+      }
+    }
+    const cornerImages = [
+      ...h.querySelectorAll<SVGImageElement>("g.edges image.edge-corner"),
+    ];
+    expect(cornerImages.length).toBeGreaterThan(0);
+    expect(cornerImages[0].getAttribute("href")).toBe(bp.edges!.corner!.url);
+    expect(cornerImages[0].getAttribute("transform")).toMatch(/^rotate\(/);
   });
 
   it("casings the default stroked rail — same path, wider, themed-bg coloured", () => {
@@ -151,6 +249,186 @@ describe("MetroGraph graph themes", () => {
     }
   });
 
+  it("a themed background overrides the casing colour, not just --workspace-bg", () => {
+    // fx-neon sets edges.glow (no image tiles), so it still takes the
+    // default stroked-path branch above, and it sets a custom `background`
+    // (a purple gradient) that MetroGraph applies to `.scroller` via an
+    // inline style, overriding the CSS class's `var(--workspace-bg)`. The
+    // casing must follow that same override — otherwise it paints the
+    // chrome's light/dark workspace colour as a mismatched rim over a
+    // themed gradient it's supposed to blend into.
+    const sw = resolveGraphThemePack("fx-neon");
+    expect(sw.background).toMatch(/^linear-gradient\(/);
+    const h = render({ commits, refs, graphTheme: "fx-neon" });
+    const scroller = h.querySelector<HTMLElement>(".scroller")!;
+    expect(scroller.style.background).toContain("linear-gradient");
+    const paths = [...h.querySelectorAll<SVGPathElement>("g.edges path")];
+    expect(paths.length).toBe(8); // 4 edges * (casing + rail), still stroked
+    for (let i = 0; i + 1 < paths.length; i += 2) {
+      const casing = paths[i];
+      const rail = paths[i + 1];
+      expect(casing.getAttribute("stroke")).toBe(sw.background);
+      expect(casing.getAttribute("stroke")).not.toBe("var(--workspace-bg)");
+      expect(rail.getAttribute("stroke")).not.toBe(sw.background);
+    }
+  });
+
+  it("fx-tiled exercises every themed seam: background, node, head, and the new junction tiles", () => {
+    const tiled = resolveGraphThemePack("fx-tiled");
+    const h = render({
+      commits,
+      refs,
+      graphTheme: "fx-tiled",
+    });
+
+    // Background: the strip is positioned against the pane, not the scrollable
+    // content (`backgroundFit.scroll: "strip"` -> background-attachment:
+    // scroll), pixel-art image + a grass fallback fill. The fit/travel/
+    // filtering seams themselves are covered in "themed background fit" below.
+    const scroller = h.querySelector<HTMLElement>(".scroller")!;
+    expect(scroller.style.background).toContain("rgb(82, 148, 50)"); // #529432
+    expect(scroller.style.backgroundAttachment).toBe("scroll");
+
+    // HEAD crown renders the fx-tiled sprite <img>, not the inline glyph.
+    const crown = h.querySelector(".crown")!;
+    const headImg = crown.querySelector("img")!;
+    expect(headImg.getAttribute("src")).toBe(tiled.head!.url);
+    expect(crown.querySelector("svg.crown-glyph")).toBeNull();
+
+    // Node: the village sprite for every commit (fx-tiled ships no
+    // selected/dropTarget state, so every node uses `normal`).
+    const nodeImages = [
+      ...h.querySelectorAll<SVGImageElement>("g.nodes image"),
+    ];
+    expect(nodeImages.length).toBe(commits.length);
+    for (const img of nodeImages) {
+      expect(img.getAttribute("href")).toBe(tiled.node!.normal.url);
+    }
+
+    // Edges: the road tiles are lane-agnostic, so every lane draws the same
+    // two tiles — this fixture lays c3/c2 out on two lanes and still uses
+    // exactly the theme's `vertical`/`horizontal` assets and nothing else.
+    // Direct children only: the run rails are the nested viewports parented
+    // straight to `g.edges`.
+    const runs = [
+      ...h.querySelectorAll<SVGSVGElement>("g.edges > svg.edge-run"),
+    ];
+    expect(runs.length).toBeGreaterThan(0);
+    const tileUrls = new Set(
+      runs.flatMap((r) =>
+        [...r.querySelectorAll("image")].map((i) => i.getAttribute("href")),
+      ),
+    );
+    expect([...tileUrls].sort()).toEqual(
+      [tiled.edges!.vertical!.url, tiled.edges!.horizontal!.url].sort(),
+    );
+
+    // Corners: this fixture's DAG (c1 forks into c3/c2, m merges them back)
+    // has at least one cross-lane corner. fx-tiled supplies a specific tile per
+    // direction-set, so it renders UNROTATED — unlike fx-draft's single
+    // rotated `corner` asset.
+    const corners = [
+      ...h.querySelectorAll<SVGImageElement>("g.edges image.edge-corner"),
+    ];
+    expect(corners.length).toBeGreaterThan(0);
+    const cornerUrls = [
+      tiled.edges!.fromLeft!.url,
+      tiled.edges!.fromRight!.url,
+      tiled.edges!.toLeft!.url,
+      tiled.edges!.toRight!.url,
+    ];
+    for (const img of corners) {
+      expect(cornerUrls).toContain(img.getAttribute("href"));
+      expect(img.getAttribute("transform")).toBeNull();
+    }
+
+    // T-junctions: this DAG forks at c1 (two children) and merges at m (two
+    // parents), so at least one junction tile renders, at one of fx-tiled's four
+    // fork/merge role tiles.
+    const junctions = [
+      ...h.querySelectorAll<SVGImageElement>("g.edges image.edge-junction"),
+    ];
+    expect(junctions.length).toBeGreaterThan(0);
+    const junctionUrls = [
+      tiled.edges!.forkLeft!.url,
+      tiled.edges!.forkRight!.url,
+      tiled.edges!.mergeLeft!.url,
+      tiled.edges!.mergeRight!.url,
+    ];
+    for (const img of junctions) {
+      expect(junctionUrls).toContain(img.getAttribute("href"));
+    }
+
+    // The branch track, stroked over all of it: one path per edge, at the
+    // theme's `trackWidth`, in that edge's own lane colour — this is what
+    // carries branch identity now that the artwork is lane-agnostic.
+    const track = [...h.querySelectorAll<SVGPathElement>("path.edge-track")];
+    expect(track.length).toBeGreaterThan(0);
+    for (const p of track) {
+      expect(p.getAttribute("stroke-width")).toBe("3");
+    }
+    const trackColours = new Set(track.map((p) => p.getAttribute("stroke")));
+    expect(trackColours.size).toBe(2); // two lanes, two colours
+  });
+
+  it("a themed edge tile draws as an <image>, and every lane draws the same run tiles", () => {
+    // The regression guard for the per-lane tiling machinery that the stroked
+    // track replaced. A run tile is lane-agnostic road art, so the set of run
+    // tiles in play is a property of the THEME (its two axes), never of the
+    // layout — a graph with eight lanes must still draw only those. Checked
+    // on both tiled themes, since they reach the arm by different routes
+    // (fx-tiled's ten role tiles vs fx-draft's `pattern` + rotated `corner`).
+    for (const id of ["fx-tiled", "fx-draft"] as const) {
+      const pack = resolveGraphThemePack(id);
+      const h = render({ commits, refs, graphTheme: id });
+      // No `<pattern>` anywhere. A pattern anchors its tile grid to the SVG
+      // ORIGIN rather than to the rail it fills, which is what used to land
+      // the tile's transparent edge columns inside the road; the runs place
+      // their tiles explicitly now (see `GraphRails.svelte`).
+      expect(h.querySelectorAll("svg defs pattern").length, id).toBe(0);
+      const runTileUrls = new Set(
+        [
+          ...h.querySelectorAll<SVGSVGElement>("g.edges > svg.edge-run"),
+        ].flatMap((r) =>
+          [...r.querySelectorAll("image")].map((i) => i.getAttribute("href")),
+        ),
+      );
+      expect(runTileUrls.size, id).toBeGreaterThan(0);
+      const runUrls = [
+        pack.edges!.vertical,
+        pack.edges!.horizontal,
+        pack.edges!.pattern,
+      ]
+        .filter(Boolean)
+        .map((a) => a!.url);
+      for (const url of runTileUrls) expect(runUrls, id).toContain(url);
+      // No inlined `<g>` anywhere in the edges layer: nothing about a road
+      // tile follows the branch colour, so there is nothing to tint.
+      expect(h.querySelectorAll("g.edges g.edge-corner").length, id).toBe(0);
+      expect(h.querySelectorAll("g.edges g.edge-junction").length, id).toBe(0);
+      const corner = h.querySelector<SVGImageElement>(
+        "g.edges image.edge-corner",
+      )!;
+      expect(corner, id).not.toBeNull();
+      // Whichever turn this DAG happens to take first, it draws one of the
+      // theme's own corner assets — fx-tiled's four role tiles, or fx-draft's
+      // single rotated legacy `corner`.
+      const cornerUrls = [
+        pack.edges!.fromLeft,
+        pack.edges!.fromRight,
+        pack.edges!.toLeft,
+        pack.edges!.toRight,
+        pack.edges!.corner,
+      ]
+        .filter(Boolean)
+        .map((a) => a!.url);
+      expect(cornerUrls, id).toContain(corner.getAttribute("href"));
+      unmount(app);
+      host.remove();
+      app = undefined;
+    }
+  });
+
   it("the track's width comes from the theme, and does NOT follow spriteScale", () => {
     // `trackWidth` is a DRAWN width, in the same absolute-pixel currency as
     // the casing rim and the select ring: a theme author reads the on-screen
@@ -173,9 +451,69 @@ describe("MetroGraph graph themes", () => {
   });
 
   it("a tiled theme with no trackWidth strokes no track at all", () => {
-    // Blueprint's tiles carry their own line; an overlay would double it.
-    const h = render({ commits, refs, graphTheme: "blueprint" });
+    // A tiled pack's tiles carry their own line; an overlay would double it.
+    const h = render({ commits, refs, graphTheme: "fx-draft" });
     expect(h.querySelectorAll("path.edge-track").length).toBe(0);
+  });
+
+  it("the track dims with its edge's ghost and reset-discard state", () => {
+    // Both dimming states have to reach the overlay, or the two previews that
+    // depend on them go half-drawn: a rewrite ghost's rails, and the live
+    // "what would this reset drop?" preview. The tiles under the track
+    // already dim; a track that stayed at full strength would sit on faded
+    // road.
+    const ghosted = [
+      commit("m", ["c3", "c2"]),
+      { ...commit("c3", ["c1"]), ghost: true },
+      commit("c2", ["c1"]),
+      commit("c1", []),
+    ];
+    const hGhost = render({ commits: ghosted, refs, graphTheme: "fx-tiled" });
+    expect(
+      hGhost.querySelectorAll("path.edge-track.ghost").length,
+    ).toBeGreaterThan(0);
+    unmount(app);
+    host.remove();
+    app = undefined;
+
+    // Reset preview: hold a HEAD-crown drag over c1 and everything the reset
+    // would drop is `.discarding` — including its track.
+    const h = render({ commits, refs, graphTheme: "fx-tiled" });
+    const rows = [...h.querySelectorAll(".row")];
+    fireDrag(h.querySelector(".crown")!, "dragstart");
+    fireDrag(rows[3], "dragover");
+    flushSync();
+    expect(
+      h.querySelectorAll("path.edge-track.discarding").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("float:true pins the background (background-attachment: scroll); absent/false scrolls it with the graph (local)", () => {
+    // fx-neon: float:true — must stay pinned (regression guard: this is
+    // the theme whose rendering `float`'s default was chosen to preserve).
+    const sw = resolveGraphThemePack("fx-neon");
+    expect(sw.float).toBe(true);
+    const hSw = render({ commits, refs, graphTheme: "fx-neon" });
+    expect(
+      hSw.querySelector<HTMLElement>(".scroller")!.style.backgroundAttachment,
+    ).toBe("scroll");
+
+    // A theme with a `background` but no explicit `float` scrolls with the
+    // graph content (local) — the new default.
+    registerRemoteGraphThemePack({
+      id: "float-default-test",
+      name: "Float Default Test",
+      background: "#222222",
+    });
+    const hDefault = render({
+      commits,
+      refs,
+      graphTheme: "float-default-test",
+    });
+    expect(
+      hDefault.querySelector<HTMLElement>(".scroller")!.style
+        .backgroundAttachment,
+    ).toBe("local");
   });
 
   it("an unknown theme id falls back to default rendering", () => {
@@ -195,7 +533,7 @@ describe("MetroGraph graph themes", () => {
  * The seam is deliberately fallback-shaped: the CSS rules carry today's
  * colours/sizes inside `var(..., <fallback>)`, so the guarantee worth testing
  * is that a theme which says nothing sets NO custom property at all — that is
- * what keeps default/blueprint rendering byte-identically to before the seam
+ * what keeps default/fx-draft rendering byte-identically to before the seam
  * existed. jsdom doesn't resolve Svelte's scoped stylesheet, so the assertions
  * are on the properties the component writes, not on computed colours.
  */
@@ -228,7 +566,7 @@ function mergeDotSize(
 }
 
 describe("MetroGraph graph-theme text styling", () => {
-  it.each(["default", "blueprint"])(
+  it.each(["default", "fx-draft"])(
     "%s sets no text custom property — unchanged from before the seam",
     (id) => {
       const s = scrollerStyle(render({ commits, refs, graphTheme: id }));
@@ -251,6 +589,15 @@ describe("MetroGraph graph-theme text styling", () => {
     // Untouched fields stay unset rather than landing as empty values.
     expect(s.getPropertyValue("--graph-text-family")).toBe("");
     expect(s.getPropertyValue("--graph-text-scale")).toBe("");
+  });
+
+  it("fx-tiled ships the light-text + dark-halo treatment its artwork needs", () => {
+    const tiled = resolveGraphThemePack("fx-tiled");
+    expect(tiled.text).toEqual({
+      color: "#f7faf5",
+      colorMuted: "#e2e8dc",
+      halo: "#0d1a07",
+    });
   });
 
   it("sizeScale is clamped at both ends so the fixed row geometry holds", () => {
@@ -536,12 +883,24 @@ describe("MetroGraph theme geometry", () => {
     expect(plusTop).toBe(rowY0 - 120);
     expect(plusTop).toBeLessThan(crownCy - 24);
   });
+
+  it("fx-tiled renders at its declared 2x geometry end to end", () => {
+    const h = render({ commits, refs, graphTheme: "fx-tiled" });
+    expect(scrollerStyle(h).getPropertyValue("--graph-row-h")).toBe("84px");
+    expect(rowTops(h)).toEqual([100, 184, 268, 352]);
+    const nodeImg = h.querySelector("g.nodes image")!;
+    // commit.png is authored at 28x28 → 56x56 drawn.
+    expect(nodeImg.getAttribute("width")).toBe("56");
+    // head.png is authored at 24x24 → 48x48 drawn. The source art is 64x64,
+    // so that is a downscale and stays sharp.
+    expect(h.querySelector(".crown img")!.getAttribute("width")).toBe("48");
+  });
 });
 
 /**
  * The INTERACTIVE hit areas, which are the half of the geometry seam that
  * silently rotted: the sprites followed `spriteScale` and the CSS boxes over
- * them did not, so hero's 56px node sat inside a 30px `.node-handle` and every
+ * them did not, so fx-tiled's 56px node sat inside a 30px `.node-handle` and every
  * node was ringed with exposed `.row`. `.row` carries the SAME drop key as the
  * handle, so a drag crossing that ring cleared and refilled the hover twice per
  * node — see `leaveTarget`.
@@ -556,6 +915,16 @@ describe("MetroGraph hit areas follow the geometry", () => {
     // Nothing can have moved the mark, so the rule's own 30px fallback carries
     // it — byte-identical markup to before this seam existed.
     expect(s.getPropertyValue("--graph-node-hit")).toBe("");
+  });
+
+  it("fx-draft's handle follows its node art even at 1x", () => {
+    // Node art is a mark: it sets the handle's size whether or not a sprite
+    // scale is in play. A fixture's biggest node variant is its 30x30
+    // dropTarget — drawn exactly when a drag is hovering it, i.e. exactly
+    // when the handle has to cover it — so the old flat 30px box left it no
+    // pad at all.
+    const s = scrollerStyle(render({ commits, refs, graphTheme: "fx-draft" }));
+    expect(s.getPropertyValue("--graph-node-hit")).toBe("36px");
   });
 
   it("the node handle grows with spriteScale, keeping its fixed pad", () => {
@@ -573,6 +942,18 @@ describe("MetroGraph hit areas follow the geometry", () => {
       h.querySelector("g.nodes circle.node")!.getAttribute("r")!,
     );
     expect(54 - 2 * r).toBe(6);
+  });
+
+  it("the node handle covers a themed node sprite, not just the circle", () => {
+    // fx-tiled's node art is 28x28 authored → 56x56 drawn, which is BIGGER than
+    // the 48px stroked circle the same scale would give. The handle has to
+    // track whichever mark is actually drawn.
+    const h = render({ commits, refs, graphTheme: "fx-tiled" });
+    const sprite = parseFloat(
+      h.querySelector("g.nodes image")!.getAttribute("width")!,
+    );
+    expect(sprite).toBe(56);
+    expect(scrollerStyle(h).getPropertyValue("--graph-node-hit")).toBe("62px");
   });
 
   it("the handle tracks the LARGEST node variant, so a selected node is still grabbable", () => {
@@ -642,7 +1023,7 @@ describe("MetroGraph hit areas follow the geometry", () => {
  * The regression bar is the first test here: a theme that sets none of the
  * new fields must emit exactly the declarations it emitted before the field
  * existed — no `background-size`, no `background-position-y`, no filtering
- * class — which is what keeps `default`/`blueprint`/`synthwave` untouched.
+ * class — which is what keeps `default`/`fx-draft`/`fx-neon` untouched.
  *
  * `backgroundFit` is ADDED alongside `float` rather than replacing it: the
  * Rust mirror parses with `deny_unknown_fields`, so a renamed field would make
@@ -658,7 +1039,7 @@ describe("MetroGraph themed background fit", () => {
     )!;
   }
 
-  it.each(["default", "blueprint", "synthwave"])(
+  it.each(["default", "fx-draft", "fx-neon"])(
     "%s sets none of the new fields and renders exactly as before",
     (id) => {
       expect(resolveGraphThemePack(id).backgroundFit).toBeUndefined();
@@ -705,7 +1086,7 @@ describe("MetroGraph themed background fit", () => {
   });
 
   it("backgroundFit.scroll wins over float when both are present", () => {
-    // hero ships both: `float: true` for old clients, `scroll: "strip"` for
+    // fx-tiled ships both: `float: true` for old clients, `scroll: "strip"` for
     // new ones. A new client must not be pinned by the compatibility flag.
     const s = scrollerFor("fit-both", {
       background: "#222222",
@@ -772,7 +1153,7 @@ describe("MetroGraph themed background fit", () => {
 
   it("pixelated filtering is reset on the graph's own sprites", () => {
     // `image-rendering` INHERITS, so pixelating the surface would otherwise
-    // reach every sprite inside it — and hero's sprites are DOWNSCALED, where
+    // reach every sprite inside it — and fx-tiled's sprites are DOWNSCALED, where
     // nearest-neighbour is wrong. The reset lives in the component's scoped
     // stylesheet, which jsdom does not resolve, so assert on the source.
     const css = readFileSync(path.join(__dirname, "MetroGraph.svelte"), "utf8");

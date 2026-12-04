@@ -172,6 +172,13 @@ pub fn pull(
     auth: CloneAuth,
     url: Option<String>,
 ) -> AdgitterResult<()> {
+    // Refuse before fetching: the merge below is guarded too, but a pull during
+    // a stopped op should fail fast rather than after a network round trip.
+    {
+        let _lock = lock_mutations();
+        let repo = open_repo(&repo_path)?;
+        crate::resolve::ensure_not_paused(&repo)?;
+    }
     // Fetch first (takes + releases the lock).
     fetch(repo_path.clone(), remote, auth, url)?;
 
@@ -374,18 +381,25 @@ mod tests {
         crate::workdir::commit(dir.to_path_buf(), format!("add {name}"), false).unwrap()
     }
 
+    /// A `file://` URL libgit2 resolves on every OS: `file:///tmp/x` on Unix and
+    /// `file:///C:/Users/...` on Windows, where `file://C:\Users\...` fails.
     fn file_url(p: &Path) -> String {
-        format!("file://{}", p.display())
+        let path = p.display().to_string().replace('\\', "/");
+        if path.starts_with('/') {
+            format!("file://{path}")
+        } else {
+            format!("file:///{path}")
+        }
     }
 
     /// Build a bare remote seeded with one commit; return (bare path, branch).
     fn seed_bare(src: &Path, bare: &Path) -> String {
-        let repo = Repository::init(src).unwrap();
+        let repo = crate::test_support::init(src);
         config_user(&repo);
         commit_in(src, "a.txt", "1");
         let branch = repo.head().unwrap().shorthand().unwrap().to_string();
 
-        Repository::init_bare(bare).unwrap();
+        crate::test_support::init_bare(bare);
         let mut remote = repo.remote("origin", &file_url(bare)).unwrap();
         remote
             .push(&[format!("refs/heads/{branch}:refs/heads/{branch}")], None)
@@ -513,7 +527,7 @@ mod tests {
     #[test]
     fn remote_url_returns_origin_url_or_none() {
         let src = tempfile::TempDir::new().unwrap();
-        let repo = Repository::init(src.path()).unwrap();
+        let repo = crate::test_support::init(src.path());
         config_user(&repo);
         // No remote yet → None.
         assert_eq!(
@@ -750,7 +764,7 @@ mod tests {
     #[test]
     fn ahead_behind_is_none_without_upstream() {
         let dir = tempfile::TempDir::new().unwrap();
-        let repo = Repository::init(dir.path()).unwrap();
+        let repo = crate::test_support::init(dir.path());
         config_user(&repo);
         commit_in(dir.path(), "a.txt", "1");
         let ab = ahead_behind(dir.path().to_path_buf()).unwrap();
@@ -1046,7 +1060,7 @@ mod pat_transport_tests {
     #[test]
     fn named_remote_pat_uses_fetch_or_push_endpoint_without_changing_config() {
         let tmp = tempfile::tempdir().unwrap();
-        let repo = git2::Repository::init(tmp.path()).unwrap();
+        let repo = crate::test_support::init(tmp.path());
         repo.remote("origin", "git@gitlab.com:u/read.git").unwrap();
         repo.remote_set_pushurl("origin", Some("git@github.com:u/write.git"))
             .unwrap();
