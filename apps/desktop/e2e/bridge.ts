@@ -1038,6 +1038,9 @@ export function createBridge(
         return { kind: "repo", path: repoPath };
       }
       case "init_crash_reporting":
+        return null;
+        return [];
+        return null;
         return false;
       case "list_devices":
         return [];

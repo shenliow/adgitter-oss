@@ -203,6 +203,12 @@ export const de: Catalog = {
   "toolbar.undoBlockedExternal":
     "Rückgängig ist nicht verfügbar: Dieses Repository wurde von einem anderen Git-Client geändert. Ändere hier etwas, um es erneut zu verwenden.",
   "toolbar.logAnytime": "Log Anytime",
+  "toolbar.logAnytimeProjects": "Im Hintergrund laufende Projekte",
+  "toolbar.logAnytimeRunning": "Läuft im Hintergrund",
+  "toolbar.logAnytimeEmpty": "Keine Projekte laufen im Hintergrund",
+  "toolbar.logAnytimeLastSnapshot": "Letzter Snapshot {time}",
+  "toolbar.logAnytimeNoSnapshot": "Noch kein Snapshot",
+  "toolbar.logAnytimeError": "Fehler: {error}",
   "status.ahead": "Voraus",
   "status.behind": "Zurück",
   "status.signedOut": "Nicht angemeldet",

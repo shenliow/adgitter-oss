@@ -23,6 +23,16 @@
     danger?: boolean;
     /** Guided-tutorial target id (`data-tutorial`) for this menu item. */
     tutorialId?: string;
+    /** Unique key when two options can share a label. */
+    key?: string;
+    /** Greyed, not selectable (e.g. an empty-state row). */
+    disabled?: boolean;
+    /** Secondary line under the label. */
+    hint?: string;
+    /** Native tooltip for the row. */
+    title?: string;
+    /** Marks the row as the current one (bold, `aria-current`). */
+    current?: boolean;
   }
 
   let {
@@ -39,6 +49,8 @@
     tutorialId,
     menuTutorialId,
     canOpen,
+    active = false,
+    recording = false,
   }: {
     label: string;
     /** When set, the label segment shows this icon instead of the text label. */
@@ -74,6 +86,10 @@
     /** Asked before the menu opens; `false` keeps it shut (guided tutorial).
      *  Absent ⇒ the menu always opens. */
     canOpen?: () => boolean;
+    /** Toggled-on look for the label segment (e.g. Log Anytime enabled). */
+    active?: boolean;
+    /** Show a small pulsing "recording" dot after the icon. */
+    recording?: boolean;
   } = $props();
 
   const hasBadge = $derived(
@@ -156,6 +172,8 @@
     <button
       class="trigger label-segment"
       class:primary
+      class:active
+      aria-pressed={active}
       data-tutorial={tutorialId}
       {disabled}
       {title}
@@ -166,7 +184,8 @@
           name={icon}
           size={16}
         />{:else}{label}{/if}{#if hasBadge}<span class="badge">{badge}</span
-        >{/if}
+        >{/if}{#if recording}<span class="rec-dot" aria-hidden="true"
+        ></span>{/if}
     </button>
     <button
       class="trigger caret-segment"
@@ -210,15 +229,19 @@
       bind:this={menuEl}
       style="left:{pos.x}px; top:{pos.y}px; min-width:{pos.minWidth}px"
     >
-      {#each options as opt (opt.label)}
+      {#each options as opt (opt.key ?? opt.label)}
         <button
           class="item"
           class:danger={opt.danger}
+          class:current={opt.current}
           data-tutorial={opt.tutorialId}
           role="menuitem"
+          disabled={opt.disabled}
+          title={opt.title}
+          aria-current={opt.current || undefined}
           onclick={() => choose(opt)}
         >
-          {opt.label}
+          {opt.label}{#if opt.hint}<span class="hint">{opt.hint}</span>{/if}
         </button>
       {/each}
     </div>
@@ -270,6 +293,25 @@
     font-size: 10px;
     opacity: 0.8;
   }
+  .rec-dot {
+    flex: 0 0 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #e53935;
+    box-shadow: 0 0 0 1px currentColor;
+    animation: rec-pulse 1s ease-in-out infinite;
+  }
+  @keyframes rec-pulse {
+    50% {
+      opacity: 0.2;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rec-dot {
+      animation: none;
+    }
+  }
   .badge {
     margin-left: 4px;
     font-size: 10px;
@@ -309,6 +351,22 @@
   }
   .item:hover {
     background: var(--row-hover);
+  }
+  .item:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .item:disabled:hover {
+    background: transparent;
+  }
+  .item.current {
+    font-weight: 600;
+  }
+  .item .hint {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--fg-muted);
   }
   .item.danger {
     color: var(--lane-7);

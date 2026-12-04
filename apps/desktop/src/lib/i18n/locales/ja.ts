@@ -203,6 +203,13 @@ export const ja: Catalog = {
   "toolbar.undoBlockedExternal":
     "元に戻せません：このリポジトリは ADGitter の外部で変更されました。ここで変更を行うと、また元に戻せるようになります。",
   "toolbar.logAnytime": "Log Anytime",
+  "toolbar.logAnytimeProjects": "バックグラウンドで実行中のプロジェクト",
+  "toolbar.logAnytimeRunning": "バックグラウンドで実行中",
+  "toolbar.logAnytimeEmpty":
+    "バックグラウンドで実行中のプロジェクトはありません",
+  "toolbar.logAnytimeLastSnapshot": "前回のスナップショット {time}",
+  "toolbar.logAnytimeNoSnapshot": "スナップショットはまだありません",
+  "toolbar.logAnytimeError": "エラー: {error}",
   "status.ahead": "先行",
   "status.behind": "遅延",
   "status.signedOut": "未サインイン",

@@ -688,6 +688,9 @@ export interface MountOverrides {
   /** Paid features to unlock for this mount (default: none — everything is
    *  locked). Must be set at mount time; see the note in `mountApp`. */
   features?: string[];
+  /** What the background Log Anytime registry reports for this mount (pro
+   *  only): `status` for the open repo, `list` for the toolbar menu. */
+  logBackground?: { status?: unknown; list?: unknown[] };
   /** Treat the entitlement as already read (default false), which is what
    *  lets the free-tier ad gate open. Mount-time only, like `features`. */
   entitlementReady?: boolean;

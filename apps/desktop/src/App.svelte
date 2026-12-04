@@ -657,6 +657,16 @@
     void tutorial.start('create-demo');
   }
 
+  // --- Log Anytime: background execution (paid; all logic in the controller)
+  // `backgroundRunning`: the open repo's background scheduler runs, so the
+  // foreground timer below stays idle (no double snapshots).
+  let backgroundRunning = $state(false);
+  const logBg = pro?.logBackground.controller({
+    hasFeature,
+    onState: (s) => (backgroundRunning = s.running),
+    onError: (e) => setError(e),
+  });
+
   // --- Log Anytime: foreground snapshot timer -------------------------
   // While enabled with a repo open, snapshot the working tree to the log branch
   // every interval. Re-arms on config/repo change; errors are non-fatal.
@@ -670,7 +680,7 @@
     const blocked = remoteBlocked;
     const auth = remoteAuth();
     const target = remoteTargetUrl();
-    if (!enabled || !path || dryRun) return;
+    if (!enabled || !path || dryRun || backgroundRunning) return;
     const ms = Math.max(1, intervalMin) * 60_000;
     let running = false;
     let cancelled = false;
@@ -2724,6 +2734,7 @@
     if (!tutAllows({ kind: 'logAnytimeToggle', enabled: next.enabled })) return;
     if (repoPath) {
       await setProjectLogAnytime(next);
+      void logBg?.sync(repoPath, next);
     } else {
       await persistSettings({ ...settings, logAnytime: next });
     }
@@ -2757,6 +2768,7 @@
     void setProjectGeneral(v.general);
     void setProjectPersonalize(v.personalize);
     void setProjectLogAnytime(v.logAnytime);
+    void logBg?.sync(path, v.logAnytime);
     repoAccessToken = v.accessToken; // reflect live before the write settles
     try {
       await setRepoAccessToken(path, v.accessToken);
@@ -3018,6 +3030,7 @@
     unlistenFocus?.();
     unlistenSettings?.();
     unlistenMultiWindowUpsell?.();
+    logBg?.dispose();
     window.removeEventListener('error', onWindowError);
     window.removeEventListener('unhandledrejection', onUnhandledRejection);
     window.removeEventListener('focus', focusGate);
@@ -3258,6 +3271,7 @@
     // Fire-and-forget for every normal caller; the tutorial awaits the result.
     const watchStopped = stopRepoWatch().catch(() => {});
     repoPath = null;
+    void logBg?.refresh(null);
     repoName = null;
     remoteDetected = null;
     commits = [];
@@ -3343,6 +3357,7 @@
       truncated = page.truncated;
       repoPath = path;
       repoName = basename(path);
+      void logBg?.refresh(path);
       void refreshSync();
       void refreshRemoteStatus(path);
       // Settle the Undo affordance for the repo we just opened: a record left
@@ -3884,6 +3899,9 @@
         {issuesLocked}
         logAnytimeEnabled={effectiveLogAnytime.enabled}
         onToggleLogAnytime={() => void toggleLogAnytime()}
+        logBackgroundAvailable={logBg?.available() ?? false}
+        logBackgroundRunning={backgroundRunning}
+        {repoPath}
         canOpenPushMenu={() => tutAllows({ kind: 'other', name: 'push-menu' })}
       />
 

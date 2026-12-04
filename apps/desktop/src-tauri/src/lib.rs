@@ -58,6 +58,27 @@ fn refuse_new_window(app: &tauri::AppHandle, err: &AdgitterError) {
     let _ = app.emit_to("main", "multi-window-upsell", FeatureRefusal::from(err));
 }
 
+/// Build the main window from `tauri.conf.json` (declared `create: false`
+/// because the new-window handler, which sends an ad click to the system
+/// browser, can only be attached while a window is being built). Used at
+/// startup and, in the paid build, when a background-only process is asked for
+/// a window (relaunch / macOS Dock click).
+fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .first()
+        .cloned()
+        .expect("tauri.conf.json declares the main window");
+    tauri::WebviewWindowBuilder::from_config(app, &config)?
+        .on_new_window(external_links::open_in_browser())
+        .build()?;
+    Ok(())
+}
+
+
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tracing_subscriber::fmt()
@@ -153,16 +174,7 @@ pub fn run() {
                     eprintln!("deep-link: AppImage scheme registration failed: {e}");
                 }
             }
-            let config = app
-                .config()
-                .app
-                .windows
-                .first()
-                .cloned()
-                .expect("tauri.conf.json declares the main window");
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
-                .on_new_window(external_links::open_in_browser())
-                .build()?;
+            build_main_window(app.handle())?;
             Ok(())
         })
         // Native menu with File → New Window. Reuses the existing
@@ -361,6 +373,9 @@ pub fn run() {
             commands::list_devices,
             commands::remove_device,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running ADGitter");
+        .build(tauri::generate_context!())
+        .expect("error while building ADGitter")
+        .run(|app, event| {
+            let _ = (app, event);
+        });
 }

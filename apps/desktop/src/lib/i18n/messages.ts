@@ -258,6 +258,12 @@ export const en = {
   "toolbar.undoBlockedExternal":
     "Undo is unavailable because this repository was changed outside ADGitter. It becomes available again after your next change here.",
   "toolbar.logAnytime": "Log Anytime",
+  "toolbar.logAnytimeProjects": "Projects running in the background",
+  "toolbar.logAnytimeRunning": "Running in the background",
+  "toolbar.logAnytimeEmpty": "No projects are running in the background",
+  "toolbar.logAnytimeLastSnapshot": "Last snapshot {time}",
+  "toolbar.logAnytimeNoSnapshot": "No snapshot yet",
+  "toolbar.logAnytimeError": "Error: {error}",
   // status bar
   "status.ahead": "Ahead",
   "status.behind": "Behind",
@@ -1413,6 +1419,12 @@ const zhHant: Catalog = {
   "toolbar.undoBlockedExternal":
     "此儲存庫已在 ADGitter 以外被變更，因此無法復原。在這裡進行下一次變更後即可再次使用。",
   "toolbar.logAnytime": "Log Anytime",
+  "toolbar.logAnytimeProjects": "背景執行中的專案",
+  "toolbar.logAnytimeRunning": "正在背景執行",
+  "toolbar.logAnytimeEmpty": "目前沒有專案在背景執行",
+  "toolbar.logAnytimeLastSnapshot": "上次快照 {time}",
+  "toolbar.logAnytimeNoSnapshot": "尚無快照",
+  "toolbar.logAnytimeError": "錯誤：{error}",
   "status.ahead": "領先",
   "status.behind": "落後",
   "status.signedOut": "未登入",

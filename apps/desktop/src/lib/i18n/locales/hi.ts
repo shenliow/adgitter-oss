@@ -199,6 +199,12 @@ export const hi: Catalog = {
   "toolbar.undoBlockedExternal":
     "इस रिपॉज़िटरी को ADGitter के बाहर बदला गया है, इसलिए पूर्ववत् उपलब्ध नहीं है। यहाँ अगला बदलाव करने के बाद यह फिर से उपलब्ध होगा।",
   "toolbar.logAnytime": "Log Anytime",
+  "toolbar.logAnytimeProjects": "बैकग्राउंड में चल रहे प्रोजेक्ट",
+  "toolbar.logAnytimeRunning": "बैकग्राउंड में चल रहा है",
+  "toolbar.logAnytimeEmpty": "कोई प्रोजेक्ट बैकग्राउंड में नहीं चल रहा",
+  "toolbar.logAnytimeLastSnapshot": "अंतिम स्नैपशॉट {time}",
+  "toolbar.logAnytimeNoSnapshot": "अभी तक कोई स्नैपशॉट नहीं",
+  "toolbar.logAnytimeError": "त्रुटि: {error}",
   "status.ahead": "आगे",
   "status.behind": "पीछे",
   "status.signedOut": "साइन इन नहीं है",

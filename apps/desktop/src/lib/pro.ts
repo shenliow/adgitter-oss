@@ -70,7 +70,53 @@ export interface IssueSettingsProps {
   onBindingChanged?: (binding: unknown) => void;
 }
 
+/** A project registered for background Log Anytime (mirrors the backend). */
+export interface BackgroundProject {
+  repoPath: string;
+  /** Folder name, as the backend derives it (never split `repoPath`). */
+  name: string;
+  branch: string;
+  intervalMin: number;
+  periodicSquash: boolean;
+  running: boolean;
+  lastCommitMs: number | null;
+  lastError: string | null;
+}
+
+/** Drives Log Anytime background execution on the free app's behalf. */
+export interface LogBackgroundController {
+  /** Background execution is available (entitled to it). */
+  available(): boolean;
+  /** The open repo changed (null: none open): re-read its status. */
+  refresh(path: string | null): Promise<void>;
+  /** Log Anytime settings were saved for the repo: start or stop. */
+  sync(path: string, la: LogAnytimeSettings): Promise<void>;
+  dispose(): void;
+}
+
+export interface LogBackgroundApi {
+  controller(opts: {
+    hasFeature: (feature: string) => boolean;
+    /** The open repo's state: registered (`known`) / scheduler `running`. */
+    onState: (s: { known: boolean; running: boolean }) => void;
+    onError: (e: unknown) => void;
+  }): LogBackgroundController;
+}
+
+export interface LogAnytimeButtonProps {
+  /** Log Anytime is on for the open repo. */
+  enabled: boolean;
+  /** The open repo runs in the background. */
+  running: boolean;
+  repoPath: string | null;
+  onToggle: () => void;
+}
+
 export interface ProModule {
+  /** Background Log Anytime commands. */
+  logBackground: LogBackgroundApi;
+  /** Log Anytime toolbar split button with the background-projects menu. */
+  LogAnytimeButton: Component<LogAnytimeButtonProps>;
   IssueSurface: Component<
     IssueSurfaceProps,
     IssueSurfaceApi,

@@ -26,6 +26,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import Icon from '../lib/icons/Icon.svelte';
   import SplitButton from './SplitButton.svelte';
+  import { pro } from '../lib/pro';
   let {
     activePanel = null,
     onToggleBranches = () => {},
@@ -51,6 +52,9 @@
      *  the settings panel's "Enable Log Anytime". */
     logAnytimeEnabled = false,
     onToggleLogAnytime = () => {},
+    logBackgroundAvailable = false,
+    logBackgroundRunning = false,
+    repoPath = null,
     canOpenPushMenu,
   }: {
     activePanel?: 'branches' | 'files' | null;
@@ -80,6 +84,13 @@
     issuesLocked?: boolean;
     logAnytimeEnabled?: boolean;
     onToggleLogAnytime?: () => void;
+    /** Paid build AND entitled to `LogAnytimeBackground`: Log Anytime becomes
+     *  a split button listing the background projects. */
+    logBackgroundAvailable?: boolean;
+    /** The open repo is running in the background. */
+    logBackgroundRunning?: boolean;
+    /** The open repo (marks its row in the background-projects menu). */
+    repoPath?: string | null;
     /** Asked before the Push ▾ menu opens (guided tutorial). Absent ⇒ always. */
     canOpenPushMenu?: () => boolean;
   } = $props();
@@ -136,19 +147,28 @@
           size={16}
         />{/if}{#if behind > 0}<span class="badge">{behind}</span>{/if}</button
     >
-    <button
-      class="round log-anytime"
-      class:active={logAnytimeEnabled}
-      class:recording={logAnytimeEnabled}
-      data-tutorial="toolbar-log-anytime"
-      title={t('toolbar.logAnytime')}
-      aria-pressed={logAnytimeEnabled}
-      onclick={onToggleLogAnytime}
-      ><Icon name="logAnytime" size={16} /><span
-        class="recording-dot"
-        aria-hidden="true"
-      ></span></button
-    >
+    {#if pro && logBackgroundAvailable}
+      <pro.LogAnytimeButton
+        enabled={logAnytimeEnabled}
+        running={logBackgroundRunning}
+        {repoPath}
+        onToggle={onToggleLogAnytime}
+      />
+    {:else}
+      <button
+        class="round log-anytime"
+        class:active={logAnytimeEnabled}
+        class:recording={logAnytimeEnabled}
+        data-tutorial="toolbar-log-anytime"
+        title={t('toolbar.logAnytime')}
+        aria-pressed={logAnytimeEnabled}
+        onclick={onToggleLogAnytime}
+        ><Icon name="logAnytime" size={16} /><span
+          class="recording-dot"
+          aria-hidden="true"
+        ></span></button
+      >
+    {/if}
   </div>
 
   <div class="right">
@@ -280,6 +300,10 @@
   }
   .center :global(.split .trigger:hover:not(:disabled)) {
     background: #b0b0b0;
+  }
+  .center :global(.split .trigger.active) {
+    background: #9c9c9c;
+    color: #fff;
   }
   .center :global(.split .trigger:disabled) {
     opacity: 0.55;

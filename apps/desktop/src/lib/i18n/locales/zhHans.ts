@@ -191,6 +191,12 @@ export const zhHans: Catalog = {
   "toolbar.undoBlockedExternal":
     "无法撤销：这个仓库已被 ADGitter 以外的工具更改。在这里做出更改后，就能再次撤销。",
   "toolbar.logAnytime": "Log Anytime",
+  "toolbar.logAnytimeProjects": "在后台运行的项目",
+  "toolbar.logAnytimeRunning": "正在后台运行",
+  "toolbar.logAnytimeEmpty": "当前没有项目在后台运行",
+  "toolbar.logAnytimeLastSnapshot": "上次快照 {time}",
+  "toolbar.logAnytimeNoSnapshot": "尚无快照",
+  "toolbar.logAnytimeError": "错误：{error}",
   "status.ahead": "领先",
   "status.behind": "落后",
   "status.signedOut": "未登录",

@@ -200,6 +200,12 @@ export const ko: Catalog = {
   "toolbar.undoBlockedExternal":
     "이 저장소가 ADGitter 외부에서 변경되어 실행 취소할 수 없습니다. 여기에서 다음 변경을 하면 다시 사용할 수 있습니다.",
   "toolbar.logAnytime": "Log Anytime",
+  "toolbar.logAnytimeProjects": "백그라운드에서 실행 중인 프로젝트",
+  "toolbar.logAnytimeRunning": "백그라운드에서 실행 중",
+  "toolbar.logAnytimeEmpty": "백그라운드에서 실행 중인 프로젝트가 없습니다",
+  "toolbar.logAnytimeLastSnapshot": "마지막 스냅샷 {time}",
+  "toolbar.logAnytimeNoSnapshot": "아직 스냅샷 없음",
+  "toolbar.logAnytimeError": "오류: {error}",
   "status.ahead": "앞섬",
   "status.behind": "뒤처짐",
   "status.signedOut": "로그인되지 않음",

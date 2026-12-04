@@ -203,6 +203,12 @@ export const fr: Catalog = {
   "toolbar.undoBlockedExternal":
     "Annuler n'est pas disponible : ce dépôt a été modifié par un outil externe. Faites une modification ici pour annuler à nouveau.",
   "toolbar.logAnytime": "Log Anytime",
+  "toolbar.logAnytimeProjects": "Projets exécutés en arrière-plan",
+  "toolbar.logAnytimeRunning": "S'exécute en arrière-plan",
+  "toolbar.logAnytimeEmpty": "Aucun projet ne s'exécute en arrière-plan",
+  "toolbar.logAnytimeLastSnapshot": "Dernier instantané {time}",
+  "toolbar.logAnytimeNoSnapshot": "Pas encore d'instantané",
+  "toolbar.logAnytimeError": "Erreur : {error}",
   "status.ahead": "En avance",
   "status.behind": "En retard",
   "status.signedOut": "Non connecté",
