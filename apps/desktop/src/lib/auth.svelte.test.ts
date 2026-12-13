@@ -246,6 +246,15 @@ describe("issue deep-link routing", () => {
     expect(requestedIssueId()).toBeNull();
   });
 
+  it("ignores adgitter://oauth/complete — never a sign-in callback", () => {
+    expect(handleCallback("adgitter://oauth/complete?handoff=abc")).toBe(true);
+    expect(requestedIssueId()).toBeNull();
+    // Also with an `error` param, which would sign a signed-out user out/in.
+    expect(handleCallback("adgitter://oauth/complete?error=x&token=t")).toBe(
+      true,
+    );
+  });
+
   it("ignores an empty issue id", () => {
     expect(handleCallback("adgitter://issue/")).toBe(false);
     expect(requestedIssueId()).toBeNull();

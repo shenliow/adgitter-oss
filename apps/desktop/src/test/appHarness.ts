@@ -740,7 +740,7 @@ let appInstance: any;
  * IPC promises, chained `await`s in App.svelte's handlers) drain. Generous
  * enough for the handful of sequential awaits `loadRepo`/`refresh` make.
  */
-export async function settle(rounds = 20): Promise<void> {
+export async function settle(rounds = 40): Promise<void> {
   for (let i = 0; i < rounds; i++) {
     flushSync();
     await Promise.resolve();

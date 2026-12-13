@@ -325,6 +325,7 @@ export function getPendingCheckoutReturn(): boolean {
  *    backend exchange.
  *  - `adgitter://issue/<id>` — an issue deep link: the id is captured
  *    reactively so the app opens + selects that issue.
+ *  - `adgitter://oauth/…` — consumed by the native side; explicitly ignored.
  *  - `adgitter://checkout-complete` — Polar's post-payment redirect: flagged for
  *    a server-side licence re-check. **Nothing in this URL is trusted** — see
  *    `checkoutReturn.svelte.ts`; any web page can fire it, so it grants nothing
@@ -352,6 +353,11 @@ export function handleCallback(rawUrl: string): boolean {
     }
     return false;
   }
+  // `adgitter://oauth/complete?handoff=…` is a third-party-service authorization
+  // return that the native side consumes itself. It is not a sign-in: never
+  // route it into the sign-in handshake below, whatever the auth state, and do
+  // not read its query (it carries a one-time handoff, not our params).
+  if (url.host === "oauth") return true;
   // `adgitter://checkout-complete` → re-check the licence with the server. The
   // auth state is deliberately untouched: this is not a sign-in, and a payment
   // return must never move a signed-in user to `signing-in`.

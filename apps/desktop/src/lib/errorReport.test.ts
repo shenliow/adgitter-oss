@@ -123,6 +123,8 @@ describe("isExpectedError — explained to the user, never reported", () => {
   it.each([
     "AUTH_REQUIRED",
     "AUTH_FAILED",
+    "OAUTH_NOT_CONFIGURED",
+    "TRACKER_RATE_LIMIT",
     "PERMISSION_DENIED",
     "REMOTE_NOT_FOUND",
     "NETWORK_ERROR",

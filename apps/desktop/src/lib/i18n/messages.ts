@@ -884,6 +884,63 @@ export const en = {
     "Connected, but the token couldn't be saved to your system keychain. You'll need to enter it again next time.",
   "issueProvider.scopeFilterPlaceholder": "Type to filter…",
   "issueProvider.scopeNoMatches": "No matching project",
+  "issueOAuth.method.label": "Connection method",
+  "issueOAuth.method.oauth": "Sign in with {provider} (OAuth)",
+  "issueOAuth.method.pat": "Access token (PAT)",
+  "issueOAuth.clientId.label": "OAuth app Client ID",
+  "issueOAuth.clientId.placeholder": "Client ID (optional)",
+  "issueOAuth.clientId.hint":
+    "Self-hosted: register an OAuth app on your server and paste its Client ID to sign in with OAuth. Leave it empty to use an access token.",
+  "issueOAuth.accounts.title": "Connected accounts",
+  "issueOAuth.accounts.none": "No {provider} account is connected yet.",
+  "issueOAuth.accounts.scopes": "Permissions: {scopes}",
+  "issueOAuth.accounts.sharedWith": "Also used by {count} other project(s)",
+  "issueOAuth.accounts.use": "Use",
+  "issueOAuth.accounts.inUse": "In use",
+  "issueOAuth.status.connected": "Connected",
+  "issueOAuth.status.needsReconnect": "Needs reconnect",
+  "issueOAuth.connect": "Connect with {provider}",
+  "issueOAuth.connectAnother": "Connect another account",
+  "issueOAuth.reconnect": "Reconnect",
+  "issueOAuth.disconnectAccount": "Disconnect account",
+  "issueOAuth.disconnect.confirm":
+    "Disconnect {account}? ADGitter will forget this sign-in.",
+  "issueOAuth.disconnect.affects":
+    "Other projects use this account and will need to sign in again:",
+  "issueOAuth.disconnect.revokeManual":
+    "ADGitter couldn't revoke access at {provider}. To remove it completely, revoke ADGitter in your {provider} account settings.",
+  "issueOAuth.flow.deviceTitle": "Enter this code on {provider}",
+  "issueOAuth.flow.deviceHelp":
+    "Copy the code, then open the page and paste it there.",
+  "issueOAuth.flow.copyOpen": "Copy and open",
+  "issueOAuth.flow.copied": "Code copied",
+  "issueOAuth.flow.browserTitle": "Waiting for authorization",
+  "issueOAuth.flow.browserHelp":
+    "Finish signing in to {provider} in your browser. This updates automatically.",
+  "issueOAuth.flow.reopen": "Open the browser again",
+  "issueOAuth.flow.waiting": "Waiting for authorization…",
+  "issueOAuth.flow.expired": "The code expired. Start again.",
+  "issueOAuth.boundVia": "Signed in as",
+  "issueOAuth.issue.reconnect":
+    "Your connection to {provider} is no longer valid. Please reconnect.",
+  "issueOAuth.issue.permission":
+    "{provider} refused access. Either an organization admin hasn't approved ADGitter, or this account can't see the repository or project you picked. Check both, or use an access token instead.",
+  "issueOAuth.issue.generic": "Couldn't sign in with {provider}. Try again.",
+  "issueOAuth.usePatInstead": "Use an access token instead",
+  "issueOAuth.siteInaccessible":
+    "This account can't access {site}. Connect an account that can, or check the site URL.",
+  "issueOAuth.privacy":
+    "Jira and Asana sign-ins pass the token through ADGitter's server once, only to exchange it. The server never stores it.",
+  "error.OAUTH_NOT_CONFIGURED":
+    "Signing in with OAuth isn't available in this build. Use an access token instead.",
+  "issue.empty.needsReconnect":
+    "Your sign-in to this repository's issue tracker is no longer valid. Reconnect in [[Settings → Issue Panel]].",
+  "issue.empty.siteInaccessible":
+    "The connected account can't access this repository's Jira site. Connect another account in [[Settings → Issue Panel]].",
+  "issue.empty.permissionDenied":
+    "The issue tracker refused access. Either an organization admin hasn't approved ADGitter, or this account can't see this repository's issues — check that issues are turned on for it. You can also use an access token in [[Settings → Issue Panel]].",
+  "firstUse.issue.oauth.intro":
+    "Sign in with {provider} — no token to create. Open Settings → Issue Panel and choose OAuth. The token steps below are for when OAuth is blocked, and for self-hosted servers.",
   // new token dialog
   "error.REPO_NOT_FOUND": "Repository not found",
   "error.INVALID_PATH": "Invalid path",
@@ -1022,6 +1079,9 @@ export const en = {
   "issue.comments.title": "Comments",
   "issue.comments.empty": "No comments yet.",
   "issue.comments.placeholder": "Write a comment…",
+  "issue.comments.mentionUsers": "People",
+  "issue.comments.mentionIssues": "Issues",
+  "issue.comments.mentionNone": "No match",
   "issue.comments.send": "Send",
   "issue.composer.title": "New branch & start",
   "issue.composer.type": "Type",
@@ -1038,6 +1098,12 @@ export const en = {
   "issue.new.titleField": "Title",
   "issue.new.project": "Project",
   "issue.new.labels": "Labels (comma-separated)",
+  "issue.new.projectFixed":
+    "Set by the provider — issues live in this repository.",
+  "issue.new.labelsPick": "Quick pick",
+  "issue.new.labelsNone": "This repository has no labels yet.",
+  "issue.new.description": "Description",
+  "issue.new.descriptionHint": "Markdown — @ mentions people, # links an issue",
   "issue.new.confirm": "Create",
   // create MR / issue from a commit
   "integration.createMr": "Create Merge Request",
@@ -1942,6 +2008,59 @@ const zhHant: Catalog = {
     "已連線，但權杖無法存入系統鑰匙圈，下次需重新輸入。",
   "issueProvider.scopeFilterPlaceholder": "輸入以篩選…",
   "issueProvider.scopeNoMatches": "沒有符合的專案",
+  "issueOAuth.method.label": "連線方式",
+  "issueOAuth.method.oauth": "以 {provider} 登入（OAuth）",
+  "issueOAuth.method.pat": "存取權杖（PAT）",
+  "issueOAuth.clientId.label": "OAuth 應用程式 Client ID",
+  "issueOAuth.clientId.placeholder": "Client ID（選填）",
+  "issueOAuth.clientId.hint":
+    "自架版：在你的伺服器註冊 OAuth 應用程式，貼上它的 Client ID 即可用 OAuth 登入。留空則使用存取權杖。",
+  "issueOAuth.accounts.title": "已連線的帳號",
+  "issueOAuth.accounts.none": "尚未連線任何 {provider} 帳號。",
+  "issueOAuth.accounts.scopes": "權限範圍：{scopes}",
+  "issueOAuth.accounts.sharedWith": "另有 {count} 個專案也使用",
+  "issueOAuth.accounts.use": "使用",
+  "issueOAuth.accounts.inUse": "使用中",
+  "issueOAuth.status.connected": "已連線",
+  "issueOAuth.status.needsReconnect": "需要重新連線",
+  "issueOAuth.connect": "連線 {provider}",
+  "issueOAuth.connectAnother": "連線其他帳號",
+  "issueOAuth.reconnect": "重新連線",
+  "issueOAuth.disconnectAccount": "中斷帳號連線",
+  "issueOAuth.disconnect.confirm":
+    "要中斷 {account} 的連線嗎？ADGitter 會忘記這個登入。",
+  "issueOAuth.disconnect.affects": "下列專案也使用這個帳號，之後需要重新登入：",
+  "issueOAuth.disconnect.revokeManual":
+    "ADGitter 無法在 {provider} 撤銷授權。若要完全移除，請到你的 {provider} 帳號設定撤銷 ADGitter。",
+  "issueOAuth.flow.deviceTitle": "到 {provider} 輸入這組代碼",
+  "issueOAuth.flow.deviceHelp": "複製代碼，再開啟頁面貼上。",
+  "issueOAuth.flow.copyOpen": "複製並開啟",
+  "issueOAuth.flow.copied": "已複製代碼",
+  "issueOAuth.flow.browserTitle": "等待授權中",
+  "issueOAuth.flow.browserHelp":
+    "請在瀏覽器完成 {provider} 登入，這裡會自動更新。",
+  "issueOAuth.flow.reopen": "重新開啟瀏覽器",
+  "issueOAuth.flow.waiting": "等待授權中…",
+  "issueOAuth.flow.expired": "代碼已過期，請重新開始。",
+  "issueOAuth.boundVia": "登入帳號",
+  "issueOAuth.issue.reconnect": "與 {provider} 的連線已失效，請重新連線。",
+  "issueOAuth.issue.permission":
+    "{provider} 拒絕了存取。可能是組織管理員尚未核准 ADGitter，也可能是這個帳號看不到你選的儲存庫或專案。請兩者都確認，或改用存取權杖。",
+  "issueOAuth.issue.generic": "無法以 {provider} 登入，請再試一次。",
+  "issueOAuth.usePatInstead": "改用存取權杖",
+  "issueOAuth.siteInaccessible":
+    "這個帳號無法存取 {site}。請連線有權限的帳號，或檢查站台網址。",
+  "issueOAuth.privacy":
+    "Jira 與 Asana 的登入會讓權杖短暫經過 ADGitter 的伺服器，只用於換發，伺服器不會保存。",
+  "error.OAUTH_NOT_CONFIGURED": "此版本無法使用 OAuth 登入，請改用存取權杖。",
+  "issue.empty.needsReconnect":
+    "這個儲存庫議題追蹤系統的登入已失效。請到 [[設定 → 議題面板]] 重新連線。",
+  "issue.empty.siteInaccessible":
+    "已連線的帳號無法存取這個儲存庫的 Jira 站台。請到 [[設定 → 議題面板]] 連線其他帳號。",
+  "issue.empty.permissionDenied":
+    "議題追蹤系統拒絕了存取。可能是組織管理員尚未核准 ADGitter，也可能是這個帳號看不到這個儲存庫的議題——請確認該儲存庫有開啟議題功能。也可以到 [[設定 → 議題面板]] 改用存取權杖。",
+  "firstUse.issue.oauth.intro":
+    "以 {provider} 登入，不必建立權杖。開啟 設定 → 議題面板 並選擇 OAuth。下方的權杖步驟適用於 OAuth 被擋下的情況，以及自架伺服器。",
   // new token dialog
   "error.REPO_NOT_FOUND": "找不到儲存庫",
   "error.INVALID_PATH": "無效的路徑",
@@ -2046,6 +2165,9 @@ const zhHant: Catalog = {
   "issue.comments.title": "留言",
   "issue.comments.empty": "尚無留言。",
   "issue.comments.placeholder": "撰寫留言…",
+  "issue.comments.mentionUsers": "成員",
+  "issue.comments.mentionIssues": "議題",
+  "issue.comments.mentionNone": "沒有符合的項目",
   "issue.comments.send": "送出",
   "issue.composer.title": "建立分支並開始",
   "issue.composer.type": "類型",
@@ -2062,6 +2184,11 @@ const zhHant: Catalog = {
   "issue.new.titleField": "標題",
   "issue.new.project": "專案",
   "issue.new.labels": "標籤（以逗號分隔）",
+  "issue.new.projectFixed": "由供應商決定——議題屬於這個儲存庫。",
+  "issue.new.labelsPick": "快速選取",
+  "issue.new.labelsNone": "這個儲存庫還沒有標籤。",
+  "issue.new.description": "描述",
+  "issue.new.descriptionHint": "支援 Markdown —— @ 可提及成員，# 可連結議題",
   "issue.new.confirm": "建立",
   // create MR / issue from a commit
   "integration.createMr": "建立合併請求",

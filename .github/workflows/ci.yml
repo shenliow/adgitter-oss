@@ -92,6 +92,12 @@ jobs:
       # macOS and Windows installers are built locally (pnpm build:mac / build:win).
       - name: Build unsigned bundles
         if: github.ref == 'refs/heads/main'
+        # Issue-tracker OAuth Client IDs, read at compile time by option_env!.
+        # Public values (repository variables, not secrets). When unset, the
+        # build hides the GitHub/GitLab OAuth option and offers PAT only.
+        env:
+          ADGITTER_OAUTH_GITHUB_CLIENT_ID: ${{ vars.ADGITTER_OAUTH_GITHUB_CLIENT_ID }}
+          ADGITTER_OAUTH_GITLAB_CLIENT_ID: ${{ vars.ADGITTER_OAUTH_GITLAB_CLIENT_ID }}
         run: pnpm ${{ runner.os == 'macOS' && 'build:mac' || runner.os == 'Windows' && 'build:win' || 'build:linux' }}
 
       - if: github.ref == 'refs/heads/main'

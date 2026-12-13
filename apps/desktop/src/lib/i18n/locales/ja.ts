@@ -781,6 +781,66 @@ export const ja: Catalog = {
     "接続しましたが、トークンをシステムのキーチェーンに保存できませんでした。次回は再入力が必要です。",
   "issueProvider.scopeFilterPlaceholder": "入力して絞り込み…",
   "issueProvider.scopeNoMatches": "一致するプロジェクトがありません",
+  "issueOAuth.method.label": "接続方法",
+  "issueOAuth.method.oauth": "{provider} でサインイン（OAuth）",
+  "issueOAuth.method.pat": "アクセストークン（PAT）",
+  "issueOAuth.clientId.label": "OAuth アプリの Client ID",
+  "issueOAuth.clientId.placeholder": "Client ID（任意）",
+  "issueOAuth.clientId.hint":
+    "セルフホスト：サーバーに OAuth アプリを登録し、その Client ID を貼り付けると OAuth でサインインできます。空欄の場合はアクセストークンを使います。",
+  "issueOAuth.accounts.title": "接続済みのアカウント",
+  "issueOAuth.accounts.none":
+    "{provider} のアカウントはまだ接続されていません。",
+  "issueOAuth.accounts.scopes": "権限：{scopes}",
+  "issueOAuth.accounts.sharedWith": "ほかに {count} 件のプロジェクトでも使用中",
+  "issueOAuth.accounts.use": "使用する",
+  "issueOAuth.accounts.inUse": "使用中",
+  "issueOAuth.status.connected": "接続済み",
+  "issueOAuth.status.needsReconnect": "再接続が必要",
+  "issueOAuth.connect": "{provider} に接続",
+  "issueOAuth.connectAnother": "別のアカウントを接続",
+  "issueOAuth.reconnect": "再接続",
+  "issueOAuth.disconnectAccount": "アカウントを切断",
+  "issueOAuth.disconnect.confirm":
+    "{account} を切断しますか？ADGitter はこのサインインを忘れます。",
+  "issueOAuth.disconnect.affects":
+    "このアカウントを使っている次のプロジェクトは、再度サインインが必要になります：",
+  "issueOAuth.disconnect.revokeManual":
+    "ADGitter は {provider} 側で権限を取り消せませんでした。完全に削除するには、{provider} のアカウント設定で ADGitter を取り消してください。",
+  "issueOAuth.flow.deviceTitle": "{provider} でこのコードを入力してください",
+  "issueOAuth.flow.deviceHelp":
+    "コードをコピーしてからページを開き、貼り付けてください。",
+  "issueOAuth.flow.copyOpen": "コピーして開く",
+  "issueOAuth.flow.copied": "コードをコピーしました",
+  "issueOAuth.flow.browserTitle": "認可を待っています",
+  "issueOAuth.flow.browserHelp":
+    "ブラウザーで {provider} へのサインインを完了してください。この画面は自動的に更新されます。",
+  "issueOAuth.flow.reopen": "ブラウザーをもう一度開く",
+  "issueOAuth.flow.waiting": "認可を待っています…",
+  "issueOAuth.flow.expired":
+    "コードの有効期限が切れました。もう一度やり直してください。",
+  "issueOAuth.boundVia": "サインイン中のアカウント",
+  "issueOAuth.issue.reconnect":
+    "{provider} との接続が無効になりました。再接続してください。",
+  "issueOAuth.issue.permission":
+    "{provider} がアクセスを拒否しました。組織の管理者が ADGitter をまだ承認していないか、このアカウントからは選択したリポジトリ／プロジェクトが見えない可能性があります。どちらも確認するか、アクセストークンを使ってください。",
+  "issueOAuth.issue.generic":
+    "{provider} でサインインできませんでした。もう一度お試しください。",
+  "issueOAuth.usePatInstead": "アクセストークンを使う",
+  "issueOAuth.siteInaccessible":
+    "このアカウントは {site} にアクセスできません。アクセスできるアカウントを接続するか、サイトの URL を確認してください。",
+  "issueOAuth.privacy":
+    "Jira と Asana のサインインでは、トークンの交換のためだけに ADGitter のサーバーを一度経由します。サーバーはトークンを保存しません。",
+  "error.OAUTH_NOT_CONFIGURED":
+    "このビルドでは OAuth でのサインインは利用できません。アクセストークンを使ってください。",
+  "issue.empty.needsReconnect":
+    "このリポジトリの課題トラッカーへのサインインが無効になりました。[[設定 → 課題パネル]] で再接続してください。",
+  "issue.empty.siteInaccessible":
+    "接続中のアカウントは、このリポジトリの Jira サイトにアクセスできません。[[設定 → 課題パネル]] で別のアカウントを接続してください。",
+  "issue.empty.permissionDenied":
+    "課題トラッカーがアクセスを拒否しました。組織の管理者が ADGitter をまだ承認していないか、このアカウントからはこのリポジトリの課題が見えない可能性があります（課題機能が有効か確認してください）。[[設定 → 課題パネル]] でアクセストークンを使うこともできます。",
+  "firstUse.issue.oauth.intro":
+    "{provider} でサインインするだけで、トークンを作る必要はありません。設定 → 課題パネル を開いて OAuth を選んでください。下のトークン手順は、OAuth がブロックされる場合とセルフホスト向けです。",
   "error.REPO_NOT_FOUND": "リポジトリが見つかりません",
   "error.INVALID_PATH": "無効なパスです",
   "error.GIT_ERROR": "Git エラー",
@@ -893,6 +953,9 @@ export const ja: Catalog = {
   "issue.comments.title": "コメント",
   "issue.comments.empty": "まだコメントはありません。",
   "issue.comments.placeholder": "コメントを入力…",
+  "issue.comments.mentionUsers": "メンバー",
+  "issue.comments.mentionIssues": "課題",
+  "issue.comments.mentionNone": "一致する項目はありません",
   "issue.comments.send": "送信",
   "issue.composer.title": "新しいブランチで開始",
   "issue.composer.type": "種別",
@@ -910,6 +973,12 @@ export const ja: Catalog = {
   "issue.new.titleField": "タイトル",
   "issue.new.project": "プロジェクト",
   "issue.new.labels": "ラベル（カンマ区切り）",
+  "issue.new.projectFixed":
+    "プロバイダー側で決まります。課題はこのリポジトリに属します。",
+  "issue.new.labelsPick": "クイック選択",
+  "issue.new.labelsNone": "このリポジトリにはまだラベルがありません。",
+  "issue.new.description": "説明",
+  "issue.new.descriptionHint": "Markdown 対応 — @ でメンバー、# で課題にリンク",
   "issue.new.confirm": "作成",
   "integration.createMr": "マージリクエストを作成",
   "integration.createIssue": "課題を作成",

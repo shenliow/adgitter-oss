@@ -421,14 +421,12 @@
 
   <div class="content">
     <h2>{t(TAB_KEY[active])}</h2>
+    {#if (REPO_SCOPED_TABS as readonly string[]).includes(active)}
+      <p class="scope-hint">
+        {repoPath ? t('settings.scopeRepo') : t('settings.scopeGlobalFallback')}
+      </p>
+    {/if}
     <div class="body" data-tutorial="settings-panel-{active}">
-      {#if (REPO_SCOPED_TABS as readonly string[]).includes(active)}
-        <p class="scope-hint">
-          {repoPath
-            ? t('settings.scopeRepo')
-            : t('settings.scopeGlobalFallback')}
-        </p>
-      {/if}
       {#if active === 'General'}
         <GeneralPanel
           bind:value={draft.general}
@@ -537,9 +535,10 @@
     font-size: 14px;
   }
   .scope-hint {
-    /* No negative top margin: the .body clips its overflow, so a negative
-       margin pushed this hint's top above the clip edge and truncated it. */
+    /* Lives outside the scrolling .body (between the title and the body), so
+       it never counts toward a `height: 100%` panel's overflow. */
     margin: 0 0 14px;
+    flex-shrink: 0;
     font-size: 11px;
     color: var(--fg-muted);
   }

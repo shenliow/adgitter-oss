@@ -787,6 +787,64 @@ export const fr: Catalog = {
     "Connecté, mais le jeton n'a pas pu être enregistré dans le trousseau. Vous devrez le saisir à nouveau la prochaine fois.",
   "issueProvider.scopeFilterPlaceholder": "Saisissez pour filtrer…",
   "issueProvider.scopeNoMatches": "Aucun projet correspondant",
+  "issueOAuth.method.label": "Mode de connexion",
+  "issueOAuth.method.oauth": "Se connecter avec {provider} (OAuth)",
+  "issueOAuth.method.pat": "Jeton d'accès (PAT)",
+  "issueOAuth.clientId.label": "Client ID de l'application OAuth",
+  "issueOAuth.clientId.placeholder": "Client ID (facultatif)",
+  "issueOAuth.clientId.hint":
+    "Auto-hébergé : enregistrez une application OAuth sur votre serveur et collez son Client ID pour vous connecter via OAuth. Laissez vide pour utiliser un jeton d'accès.",
+  "issueOAuth.accounts.title": "Comptes connectés",
+  "issueOAuth.accounts.none": "Aucun compte {provider} n'est encore connecté.",
+  "issueOAuth.accounts.scopes": "Autorisations : {scopes}",
+  "issueOAuth.accounts.sharedWith":
+    "Aussi utilisé par {count} autre(s) projet(s)",
+  "issueOAuth.accounts.use": "Utiliser",
+  "issueOAuth.accounts.inUse": "Utilisé",
+  "issueOAuth.status.connected": "Connecté",
+  "issueOAuth.status.needsReconnect": "Reconnexion nécessaire",
+  "issueOAuth.connect": "Se connecter à {provider}",
+  "issueOAuth.connectAnother": "Connecter un autre compte",
+  "issueOAuth.reconnect": "Se reconnecter",
+  "issueOAuth.disconnectAccount": "Déconnecter le compte",
+  "issueOAuth.disconnect.confirm":
+    "Déconnecter {account} ? ADGitter oubliera cette connexion.",
+  "issueOAuth.disconnect.affects":
+    "D'autres projets utilisent ce compte et devront se reconnecter :",
+  "issueOAuth.disconnect.revokeManual":
+    "ADGitter n'a pas pu révoquer l'accès chez {provider}. Pour le supprimer complètement, révoquez ADGitter dans les paramètres de votre compte {provider}.",
+  "issueOAuth.flow.deviceTitle": "Saisissez ce code sur {provider}",
+  "issueOAuth.flow.deviceHelp":
+    "Copiez le code, puis ouvrez la page et collez-le.",
+  "issueOAuth.flow.copyOpen": "Copier et ouvrir",
+  "issueOAuth.flow.copied": "Code copié",
+  "issueOAuth.flow.browserTitle": "En attente d'autorisation",
+  "issueOAuth.flow.browserHelp":
+    "Terminez la connexion à {provider} dans votre navigateur. Cet écran se met à jour automatiquement.",
+  "issueOAuth.flow.reopen": "Rouvrir le navigateur",
+  "issueOAuth.flow.waiting": "En attente d'autorisation…",
+  "issueOAuth.flow.expired": "Le code a expiré. Recommencez.",
+  "issueOAuth.boundVia": "Connecté en tant que",
+  "issueOAuth.issue.reconnect":
+    "Votre connexion à {provider} n'est plus valide. Veuillez vous reconnecter.",
+  "issueOAuth.issue.permission":
+    "{provider} a refusé l'accès. Soit un administrateur de l'organisation n'a pas encore approuvé ADGitter, soit ce compte ne voit pas le dépôt ou le projet choisi. Vérifiez les deux, ou utilisez plutôt un jeton d'accès.",
+  "issueOAuth.issue.generic": "Connexion à {provider} impossible. Réessayez.",
+  "issueOAuth.usePatInstead": "Utiliser plutôt un jeton d'accès",
+  "issueOAuth.siteInaccessible":
+    "Ce compte ne peut pas accéder à {site}. Connectez un compte qui y a accès ou vérifiez l'URL du site.",
+  "issueOAuth.privacy":
+    "Pour Jira et Asana, le jeton transite une seule fois par le serveur d'ADGitter, uniquement pour l'échange. Le serveur ne le stocke jamais.",
+  "error.OAUTH_NOT_CONFIGURED":
+    "La connexion OAuth n'est pas disponible dans cette version. Utilisez plutôt un jeton d'accès.",
+  "issue.empty.needsReconnect":
+    "Votre connexion à l'outil de suivi de tickets de ce dépôt n'est plus valide. Reconnectez-vous dans [[Paramètres → Panneau des tickets]].",
+  "issue.empty.siteInaccessible":
+    "Le compte connecté ne peut pas accéder au site Jira de ce dépôt. Connectez un autre compte dans [[Paramètres → Panneau des tickets]].",
+  "issue.empty.permissionDenied":
+    "L'outil de suivi de tickets a refusé l'accès. Soit un administrateur de l'organisation n'a pas encore approuvé ADGitter, soit ce compte ne voit pas les tickets de ce dépôt — vérifiez qu'ils sont activés. Vous pouvez aussi utiliser un jeton d'accès dans [[Paramètres → Panneau des tickets]].",
+  "firstUse.issue.oauth.intro":
+    "Connectez-vous avec {provider}, sans créer de jeton. Ouvrez Paramètres → Panneau des tickets et choisissez OAuth. Les étapes de jeton ci-dessous servent quand OAuth est bloqué, et pour les serveurs auto-hébergés.",
   "error.REPO_NOT_FOUND": "Dépôt introuvable",
   "error.INVALID_PATH": "Chemin invalide",
   "error.GIT_ERROR": "Erreur Git",
@@ -904,6 +962,9 @@ export const fr: Catalog = {
   "issue.comments.title": "Commentaires",
   "issue.comments.empty": "Aucun commentaire pour le moment.",
   "issue.comments.placeholder": "Écrire un commentaire…",
+  "issue.comments.mentionUsers": "Personnes",
+  "issue.comments.mentionIssues": "Tickets",
+  "issue.comments.mentionNone": "Aucun résultat",
   "issue.comments.send": "Envoyer",
   "issue.composer.title": "Nouvelle branche et démarrer",
   "issue.composer.type": "Type",
@@ -922,6 +983,13 @@ export const fr: Catalog = {
   "issue.new.titleField": "Titre",
   "issue.new.project": "Projet",
   "issue.new.labels": "Labels (séparés par des virgules)",
+  "issue.new.projectFixed":
+    "Défini par le fournisseur — les tickets appartiennent à ce dépôt.",
+  "issue.new.labelsPick": "Sélection rapide",
+  "issue.new.labelsNone": "Ce dépôt n'a pas encore d'étiquettes.",
+  "issue.new.description": "Description",
+  "issue.new.descriptionHint":
+    "Markdown — @ mentionne une personne, # lie un ticket",
   "issue.new.confirm": "Créer",
   "integration.createMr": "Créer une demande de fusion",
   "integration.createIssue": "Créer un ticket",

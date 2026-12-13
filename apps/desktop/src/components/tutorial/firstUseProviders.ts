@@ -20,6 +20,9 @@ export interface TokenProvider {
   url: string | null;
   scopesKey: MessageKey;
   stepsKey: MessageKey;
+  /** Shown above the token steps: a sign-in that needs no token at all
+   *  (issue trackers on a cloud deployment; `{provider}` is `name`). */
+  introKey?: MessageKey;
 }
 
 interface GitProviderDef {

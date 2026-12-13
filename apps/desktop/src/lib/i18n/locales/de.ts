@@ -790,6 +790,65 @@ export const de: Catalog = {
     "Verbunden, aber das Token konnte nicht im Schlüsselbund gespeichert werden. Du musst es beim nächsten Mal erneut eingeben.",
   "issueProvider.scopeFilterPlaceholder": "Zum Filtern tippen…",
   "issueProvider.scopeNoMatches": "Kein passendes Projekt",
+  "issueOAuth.method.label": "Verbindungsart",
+  "issueOAuth.method.oauth": "Mit {provider} anmelden (OAuth)",
+  "issueOAuth.method.pat": "Zugriffstoken (PAT)",
+  "issueOAuth.clientId.label": "Client-ID der OAuth-App",
+  "issueOAuth.clientId.placeholder": "Client-ID (optional)",
+  "issueOAuth.clientId.hint":
+    "Selbst gehostet: Registriere eine OAuth-App auf deinem Server und füge deren Client-ID ein, um dich per OAuth anzumelden. Leer lassen, um ein Zugriffstoken zu verwenden.",
+  "issueOAuth.accounts.title": "Verbundene Konten",
+  "issueOAuth.accounts.none": "Noch kein {provider}-Konto verbunden.",
+  "issueOAuth.accounts.scopes": "Berechtigungen: {scopes}",
+  "issueOAuth.accounts.sharedWith":
+    "Wird auch in {count} weiteren Projekt(en) verwendet",
+  "issueOAuth.accounts.use": "Verwenden",
+  "issueOAuth.accounts.inUse": "In Verwendung",
+  "issueOAuth.status.connected": "Verbunden",
+  "issueOAuth.status.needsReconnect": "Neu verbinden nötig",
+  "issueOAuth.connect": "Mit {provider} verbinden",
+  "issueOAuth.connectAnother": "Weiteres Konto verbinden",
+  "issueOAuth.reconnect": "Neu verbinden",
+  "issueOAuth.disconnectAccount": "Konto trennen",
+  "issueOAuth.disconnect.confirm":
+    "{account} trennen? ADGitter vergisst diese Anmeldung.",
+  "issueOAuth.disconnect.affects":
+    "Diese Projekte verwenden das Konto ebenfalls und müssen sich danach neu anmelden:",
+  "issueOAuth.disconnect.revokeManual":
+    "ADGitter konnte den Zugriff bei {provider} nicht widerrufen. Um ihn vollständig zu entfernen, widerrufe ADGitter in deinen {provider}-Kontoeinstellungen.",
+  "issueOAuth.flow.deviceTitle": "Gib diesen Code bei {provider} ein",
+  "issueOAuth.flow.deviceHelp":
+    "Kopiere den Code, öffne dann die Seite und füge ihn dort ein.",
+  "issueOAuth.flow.copyOpen": "Kopieren und öffnen",
+  "issueOAuth.flow.copied": "Code kopiert",
+  "issueOAuth.flow.browserTitle": "Warte auf Autorisierung",
+  "issueOAuth.flow.browserHelp":
+    "Schließe die Anmeldung bei {provider} im Browser ab. Diese Anzeige aktualisiert sich automatisch.",
+  "issueOAuth.flow.reopen": "Browser erneut öffnen",
+  "issueOAuth.flow.waiting": "Warte auf Autorisierung…",
+  "issueOAuth.flow.expired": "Der Code ist abgelaufen. Starte neu.",
+  "issueOAuth.boundVia": "Angemeldet als",
+  "issueOAuth.issue.reconnect":
+    "Deine Verbindung zu {provider} ist nicht mehr gültig. Bitte verbinde dich neu.",
+  "issueOAuth.issue.permission":
+    "{provider} hat den Zugriff verweigert. Entweder hat ein Organisationsadministrator ADGitter noch nicht genehmigt, oder dieses Konto sieht das gewählte Repository bzw. Projekt nicht. Prüfe beides oder verwende stattdessen ein Zugriffstoken.",
+  "issueOAuth.issue.generic":
+    "Anmeldung bei {provider} fehlgeschlagen. Versuche es erneut.",
+  "issueOAuth.usePatInstead": "Stattdessen Zugriffstoken verwenden",
+  "issueOAuth.siteInaccessible":
+    "Dieses Konto hat keinen Zugriff auf {site}. Verbinde ein Konto mit Zugriff oder prüfe die Site-URL.",
+  "issueOAuth.privacy":
+    "Bei Jira und Asana läuft das Token zum Austausch einmalig über den Server von ADGitter. Der Server speichert es nie.",
+  "error.OAUTH_NOT_CONFIGURED":
+    "Die Anmeldung per OAuth ist in diesem Build nicht verfügbar. Verwende stattdessen ein Zugriffstoken.",
+  "issue.empty.needsReconnect":
+    "Die Anmeldung beim Issue-Tracker dieses Repositorys ist nicht mehr gültig. Verbinde dich neu unter [[Einstellungen → Issue-Panel]].",
+  "issue.empty.siteInaccessible":
+    "Das verbundene Konto hat keinen Zugriff auf die Jira-Site dieses Repositorys. Verbinde ein anderes Konto unter [[Einstellungen → Issue-Panel]].",
+  "issue.empty.permissionDenied":
+    "Der Issue-Tracker hat den Zugriff verweigert. Entweder hat ein Organisationsadministrator ADGitter noch nicht genehmigt, oder dieses Konto sieht die Issues dieses Repositorys nicht – prüfe, ob Issues dafür aktiviert sind. Du kannst auch unter [[Einstellungen → Issue-Panel]] ein Zugriffstoken verwenden.",
+  "firstUse.issue.oauth.intro":
+    "Melde dich mit {provider} an, ohne ein Token zu erstellen. Öffne Einstellungen → Issue-Panel und wähle OAuth. Die Token-Schritte unten gelten, wenn OAuth blockiert ist, und für selbst gehostete Server.",
   "error.REPO_NOT_FOUND": "Repository nicht gefunden",
   "error.INVALID_PATH": "Ungültiger Pfad",
   "error.GIT_ERROR": "Git-Fehler",
@@ -908,6 +967,9 @@ export const de: Catalog = {
   "issue.comments.title": "Kommentare",
   "issue.comments.empty": "Noch keine Kommentare.",
   "issue.comments.placeholder": "Kommentar schreiben…",
+  "issue.comments.mentionUsers": "Personen",
+  "issue.comments.mentionIssues": "Issues",
+  "issue.comments.mentionNone": "Keine Treffer",
   "issue.comments.send": "Senden",
   "issue.composer.title": "Neuer Branch & starten",
   "issue.composer.type": "Typ",
@@ -925,6 +987,13 @@ export const de: Catalog = {
   "issue.new.titleField": "Titel",
   "issue.new.project": "Projekt",
   "issue.new.labels": "Labels (kommagetrennt)",
+  "issue.new.projectFixed":
+    "Vom Anbieter vorgegeben – Issues gehören zu diesem Repository.",
+  "issue.new.labelsPick": "Schnellauswahl",
+  "issue.new.labelsNone": "Dieses Repository hat noch keine Labels.",
+  "issue.new.description": "Beschreibung",
+  "issue.new.descriptionHint":
+    "Markdown – @ erwähnt Personen, # verlinkt ein Issue",
   "issue.new.confirm": "Erstellen",
   "integration.createMr": "Merge Request erstellen",
   "integration.createIssue": "Issue erstellen",

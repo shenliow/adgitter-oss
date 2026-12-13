@@ -135,6 +135,11 @@
                     </button>
                   {/if}
                 </div>
+                {#if p.introKey}
+                  <p class="p-intro" data-testid="p-intro">
+                    {t(p.introKey, { provider: p.name })}
+                  </p>
+                {/if}
                 <p class="p-label">{t('firstUse.tokens.scopes')}</p>
                 <p class="p-scopes">{t(p.scopesKey)}</p>
                 <p class="p-label">{t('firstUse.tokens.steps')}</p>
@@ -343,6 +348,14 @@
     text-transform: uppercase;
     letter-spacing: 0.03em;
     color: var(--fg-muted);
+  }
+  .p-intro {
+    margin: 4px 0 2px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: var(--row-hover);
+    font-size: 12.5px;
+    line-height: 1.5;
   }
   .p-scopes {
     margin: 0;

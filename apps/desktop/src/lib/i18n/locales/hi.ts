@@ -763,6 +763,63 @@ export const hi: Catalog = {
     "कनेक्ट हो गया, लेकिन टोकन सिस्टम कीचेन में सहेजा नहीं जा सका। अगली बार इसे फिर से दर्ज करना होगा।",
   "issueProvider.scopeFilterPlaceholder": "फ़िल्टर करने के लिए टाइप करें…",
   "issueProvider.scopeNoMatches": "कोई मेल खाता प्रोजेक्ट नहीं मिला",
+  "issueOAuth.method.label": "कनेक्शन का तरीका",
+  "issueOAuth.method.oauth": "{provider} से साइन इन करें (OAuth)",
+  "issueOAuth.method.pat": "एक्सेस टोकन (PAT)",
+  "issueOAuth.clientId.label": "OAuth ऐप Client ID",
+  "issueOAuth.clientId.placeholder": "Client ID (वैकल्पिक)",
+  "issueOAuth.clientId.hint":
+    "सेल्फ़-होस्टेड: अपने सर्वर पर OAuth ऐप रजिस्टर करें और OAuth से साइन इन करने के लिए उसका Client ID चिपकाएँ। खाली छोड़ने पर एक्सेस टोकन इस्तेमाल होगा।",
+  "issueOAuth.accounts.title": "जुड़े हुए खाते",
+  "issueOAuth.accounts.none": "अभी कोई {provider} खाता जुड़ा नहीं है।",
+  "issueOAuth.accounts.scopes": "अनुमतियाँ: {scopes}",
+  "issueOAuth.accounts.sharedWith": "{count} अन्य प्रोजेक्ट में भी उपयोग में",
+  "issueOAuth.accounts.use": "उपयोग करें",
+  "issueOAuth.accounts.inUse": "उपयोग में",
+  "issueOAuth.status.connected": "जुड़ा हुआ",
+  "issueOAuth.status.needsReconnect": "दोबारा कनेक्ट करना ज़रूरी",
+  "issueOAuth.connect": "{provider} से कनेक्ट करें",
+  "issueOAuth.connectAnother": "दूसरा खाता कनेक्ट करें",
+  "issueOAuth.reconnect": "दोबारा कनेक्ट करें",
+  "issueOAuth.disconnectAccount": "खाता डिस्कनेक्ट करें",
+  "issueOAuth.disconnect.confirm":
+    "{account} को डिस्कनेक्ट करें? ADGitter यह साइन-इन भूल जाएगा।",
+  "issueOAuth.disconnect.affects":
+    "ये प्रोजेक्ट भी इस खाते का उपयोग करते हैं और इन्हें दोबारा साइन इन करना होगा:",
+  "issueOAuth.disconnect.revokeManual":
+    "ADGitter {provider} पर एक्सेस रद्द नहीं कर सका। पूरी तरह हटाने के लिए अपने {provider} खाते की सेटिंग्स में ADGitter को रद्द करें।",
+  "issueOAuth.flow.deviceTitle": "{provider} पर यह कोड दर्ज करें",
+  "issueOAuth.flow.deviceHelp": "कोड कॉपी करें, फिर पेज खोलकर उसे चिपकाएँ।",
+  "issueOAuth.flow.copyOpen": "कॉपी करें और खोलें",
+  "issueOAuth.flow.copied": "कोड कॉपी हो गया",
+  "issueOAuth.flow.browserTitle": "अनुमति की प्रतीक्षा है",
+  "issueOAuth.flow.browserHelp":
+    "अपने ब्राउज़र में {provider} में साइन इन पूरा करें। यह अपने-आप अपडेट हो जाएगा।",
+  "issueOAuth.flow.reopen": "ब्राउज़र फिर से खोलें",
+  "issueOAuth.flow.waiting": "अनुमति की प्रतीक्षा है…",
+  "issueOAuth.flow.expired": "कोड की समय-सीमा समाप्त हो गई। फिर से शुरू करें।",
+  "issueOAuth.boundVia": "साइन इन खाता",
+  "issueOAuth.issue.reconnect":
+    "{provider} से आपका कनेक्शन अब मान्य नहीं है। कृपया दोबारा कनेक्ट करें।",
+  "issueOAuth.issue.permission":
+    "{provider} ने एक्सेस से मना कर दिया। या तो किसी संगठन एडमिन ने अभी तक ADGitter को मंज़ूरी नहीं दी है, या यह अकाउंट चुनी गई रिपॉज़िटरी या प्रोजेक्ट नहीं देख सकता। दोनों जाँचें, या इसके बजाय एक्सेस टोकन इस्तेमाल करें।",
+  "issueOAuth.issue.generic":
+    "{provider} से साइन इन नहीं हो सका। फिर से कोशिश करें।",
+  "issueOAuth.usePatInstead": "इसके बजाय एक्सेस टोकन इस्तेमाल करें",
+  "issueOAuth.siteInaccessible":
+    "यह खाता {site} तक नहीं पहुँच सकता। ऐसा खाता कनेक्ट करें जिसकी पहुँच हो, या साइट का URL जाँचें।",
+  "issueOAuth.privacy":
+    "Jira और Asana के साइन-इन में टोकन केवल बदलने के लिए एक बार ADGitter के सर्वर से गुज़रता है। सर्वर उसे कभी सहेजता नहीं।",
+  "error.OAUTH_NOT_CONFIGURED":
+    "इस बिल्ड में OAuth से साइन इन उपलब्ध नहीं है। एक्सेस टोकन इस्तेमाल करें।",
+  "issue.empty.needsReconnect":
+    "इस रिपॉज़िटरी के इश्यू ट्रैकर में आपका साइन-इन अब मान्य नहीं है। [[सेटिंग्स → इश्यू पैनल]] में दोबारा कनेक्ट करें।",
+  "issue.empty.siteInaccessible":
+    "जुड़ा हुआ खाता इस रिपॉज़िटरी की Jira साइट तक नहीं पहुँच सकता। [[सेटिंग्स → इश्यू पैनल]] में दूसरा खाता कनेक्ट करें।",
+  "issue.empty.permissionDenied":
+    "इश्यू ट्रैकर ने एक्सेस देने से मना कर दिया। या तो किसी संगठन एडमिन ने अभी तक ADGitter को मंज़ूरी नहीं दी है, या यह अकाउंट इस रिपॉज़िटरी के इश्यू नहीं देख सकता — जाँचें कि उस पर इश्यू चालू हैं। आप [[सेटिंग्स → इश्यू पैनल]] में एक्सेस टोकन भी इस्तेमाल कर सकते हैं।",
+  "firstUse.issue.oauth.intro":
+    "{provider} से साइन इन करें, टोकन बनाने की ज़रूरत नहीं। सेटिंग्स → इश्यू पैनल खोलकर OAuth चुनें। नीचे दिए टोकन के चरण तब के लिए हैं जब OAuth रोका गया हो, और सेल्फ़-होस्टेड सर्वर के लिए।",
   "error.REPO_NOT_FOUND": "रिपॉज़िटरी नहीं मिली",
   "error.INVALID_PATH": "अमान्य पथ",
   "error.GIT_ERROR": "Git त्रुटि",
@@ -877,6 +934,9 @@ export const hi: Catalog = {
   "issue.comments.title": "टिप्पणियाँ",
   "issue.comments.empty": "अभी तक कोई टिप्पणी नहीं।",
   "issue.comments.placeholder": "एक टिप्पणी लिखें…",
+  "issue.comments.mentionUsers": "लोग",
+  "issue.comments.mentionIssues": "इश्यू",
+  "issue.comments.mentionNone": "कोई मेल नहीं",
   "issue.comments.send": "भेजें",
   "issue.composer.title": "नई ब्रांच बनाएँ और शुरू करें",
   "issue.composer.type": "प्रकार",
@@ -893,6 +953,12 @@ export const hi: Catalog = {
   "issue.new.titleField": "शीर्षक",
   "issue.new.project": "प्रोजेक्ट",
   "issue.new.labels": "लेबल (कॉमा से अलग करें)",
+  "issue.new.projectFixed":
+    "प्रोवाइडर तय करता है — इश्यू इसी रिपॉज़िटरी में रहते हैं।",
+  "issue.new.labelsPick": "त्वरित चयन",
+  "issue.new.labelsNone": "इस रिपॉज़िटरी में अभी कोई लेबल नहीं है।",
+  "issue.new.description": "विवरण",
+  "issue.new.descriptionHint": "Markdown — @ से लोग, # से इश्यू लिंक",
   "issue.new.confirm": "बनाएँ",
   "integration.createMr": "मर्ज रिक्वेस्ट बनाएँ",
   "integration.createIssue": "इश्यू बनाएँ",

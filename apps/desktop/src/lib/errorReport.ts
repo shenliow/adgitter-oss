@@ -113,6 +113,10 @@ export const EXPECTED_CODES: ReadonlySet<string> = new Set([
   "REMOTE_NOT_FOUND",
   "NETWORK_ERROR",
   "PUSH_REJECTED",
+  // issue tracker OAuth: this build has no OAuth app for the provider; the UI
+  // hides OAuth and keeps the access token (PAT) path
+  "OAUTH_NOT_CONFIGURED",
+  "TRACKER_RATE_LIMIT",
   // local file system
   "FILE_ACCESS_DENIED",
   "FILE_NOT_FOUND",

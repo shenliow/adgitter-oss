@@ -159,7 +159,12 @@ test.describe("settings", () => {
   test("main-screen Log Anytime toggle flips the Enable setting", async ({
     page,
   }) => {
-    const btn = page.locator(".toolbar .log-anytime");
+    // The tutorial target id, not `.log-anytime`: in a paid build entitled to
+    // background Log Anytime the plain button is replaced by a split button,
+    // which keeps the id and aria-pressed but not that class.
+    const btn = page.locator(
+      '.toolbar button[data-tutorial="toolbar-log-anytime"]',
+    );
     await expect(btn).toHaveAttribute("aria-pressed", "false");
     await btn.click();
     await expect(btn).toHaveAttribute("aria-pressed", "true");
@@ -173,5 +178,57 @@ test.describe("settings", () => {
         .locator("label.row", { hasText: "Enable Log Anytime" })
         .locator('input[type="checkbox"]'),
     ).toBeChecked();
+  });
+
+  // #3: at a short viewport the theme list used to shrink below its rows
+  // (clipping them) and the outer .body scrolled too, so the list could not
+  // be scrolled.
+  test.describe("Personalize on a short viewport", () => {
+    test.use({ viewport: { width: 1280, height: 470 } });
+
+    test("theme list is never clipped and scrolls inside the panel", async ({
+      page,
+    }) => {
+      const modal = await openPersonalize(page);
+      const list = modal.locator(".gt-list");
+      const rows = modal.locator(".gt-row");
+      await expect(rows.first()).toBeVisible();
+
+      // (a) no row is clipped by the list.
+      const clipped = await rows.evaluateAll((els) => {
+        const list = els[0].closest(".gt-list") as HTMLElement;
+        const lb = list.getBoundingClientRect().bottom;
+        return els.filter((e) => e.getBoundingClientRect().bottom > lb + 1)
+          .length;
+      });
+      expect(clipped).toBe(0);
+      expect(
+        await list.evaluate((e) => e.scrollHeight - e.clientHeight),
+      ).toBeLessThanOrEqual(1);
+
+      // (b) scrolled to the end, the last row is fully inside .left.
+      const left = modal.locator(".left");
+      await left.evaluate((e) => {
+        e.scrollTop = e.scrollHeight;
+      });
+      const inside = await page.evaluate(() => {
+        const l = document
+          .querySelector(".modal .left")!
+          .getBoundingClientRect();
+        const all = document.querySelectorAll(".modal .gt-row");
+        const r = all[all.length - 1].getBoundingClientRect();
+        return r.top >= l.top - 1 && r.bottom <= l.bottom + 1;
+      });
+      expect(inside).toBe(true);
+
+      // (c) the outer body does not scroll.
+      const bodyOverflow = await modal
+        .locator(".body")
+        .evaluate((e) => e.scrollHeight - e.clientHeight);
+      expect(bodyOverflow).toBeLessThanOrEqual(1);
+
+      // (d) the scope hint stays visible above the panel.
+      await expect(modal.locator(".scope-hint")).toBeVisible();
+    });
   });
 });

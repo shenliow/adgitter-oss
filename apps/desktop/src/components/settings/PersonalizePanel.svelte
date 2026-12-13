@@ -498,6 +498,9 @@
 
   /* --- Graph-theme store rows --- */
   .gt-list {
+    /* overflow:hidden zeroes the flex min-height, so without this the list
+       shrinks below its rows (clipping them) instead of .left scrolling. */
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
     border: 1px solid var(--panel-border);

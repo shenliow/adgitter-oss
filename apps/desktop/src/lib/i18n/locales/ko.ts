@@ -759,6 +759,64 @@ export const ko: Catalog = {
     "연결되었지만 토큰을 시스템 키체인에 저장하지 못했습니다. 다음에 다시 입력해야 합니다.",
   "issueProvider.scopeFilterPlaceholder": "입력하여 필터링…",
   "issueProvider.scopeNoMatches": "일치하는 프로젝트 없음",
+  "issueOAuth.method.label": "연결 방식",
+  "issueOAuth.method.oauth": "{provider}(으)로 로그인 (OAuth)",
+  "issueOAuth.method.pat": "액세스 토큰 (PAT)",
+  "issueOAuth.clientId.label": "OAuth 앱 Client ID",
+  "issueOAuth.clientId.placeholder": "Client ID (선택)",
+  "issueOAuth.clientId.hint":
+    "자체 호스팅: 서버에 OAuth 앱을 등록하고 해당 Client ID를 붙여 넣으면 OAuth로 로그인할 수 있습니다. 비워 두면 액세스 토큰을 사용합니다.",
+  "issueOAuth.accounts.title": "연결된 계정",
+  "issueOAuth.accounts.none": "아직 연결된 {provider} 계정이 없습니다.",
+  "issueOAuth.accounts.scopes": "권한: {scopes}",
+  "issueOAuth.accounts.sharedWith": "다른 프로젝트 {count}개에서도 사용 중",
+  "issueOAuth.accounts.use": "사용",
+  "issueOAuth.accounts.inUse": "사용 중",
+  "issueOAuth.status.connected": "연결됨",
+  "issueOAuth.status.needsReconnect": "다시 연결 필요",
+  "issueOAuth.connect": "{provider} 연결",
+  "issueOAuth.connectAnother": "다른 계정 연결",
+  "issueOAuth.reconnect": "다시 연결",
+  "issueOAuth.disconnectAccount": "계정 연결 해제",
+  "issueOAuth.disconnect.confirm":
+    "{account} 연결을 해제할까요? ADGitter가 이 로그인을 잊습니다.",
+  "issueOAuth.disconnect.affects":
+    "다음 프로젝트도 이 계정을 사용하며, 다시 로그인해야 합니다:",
+  "issueOAuth.disconnect.revokeManual":
+    "ADGitter가 {provider}에서 권한을 취소하지 못했습니다. 완전히 제거하려면 {provider} 계정 설정에서 ADGitter를 취소하세요.",
+  "issueOAuth.flow.deviceTitle": "{provider}에서 이 코드를 입력하세요",
+  "issueOAuth.flow.deviceHelp":
+    "코드를 복사한 다음 페이지를 열어 붙여 넣으세요.",
+  "issueOAuth.flow.copyOpen": "복사 후 열기",
+  "issueOAuth.flow.copied": "코드를 복사했습니다",
+  "issueOAuth.flow.browserTitle": "승인을 기다리는 중",
+  "issueOAuth.flow.browserHelp":
+    "브라우저에서 {provider} 로그인을 완료하세요. 이 화면은 자동으로 갱신됩니다.",
+  "issueOAuth.flow.reopen": "브라우저 다시 열기",
+  "issueOAuth.flow.waiting": "승인을 기다리는 중…",
+  "issueOAuth.flow.expired": "코드가 만료되었습니다. 다시 시작하세요.",
+  "issueOAuth.boundVia": "로그인한 계정",
+  "issueOAuth.issue.reconnect":
+    "{provider}와(과)의 연결이 더 이상 유효하지 않습니다. 다시 연결하세요.",
+  "issueOAuth.issue.permission":
+    "{provider}에서 접근을 거부했습니다. 조직 관리자가 아직 ADGitter를 승인하지 않았거나, 이 계정에서 선택한 저장소 또는 프로젝트를 볼 수 없을 수 있습니다. 둘 다 확인하거나 액세스 토큰을 사용하세요.",
+  "issueOAuth.issue.generic":
+    "{provider}(으)로 로그인하지 못했습니다. 다시 시도하세요.",
+  "issueOAuth.usePatInstead": "액세스 토큰 사용",
+  "issueOAuth.siteInaccessible":
+    "이 계정은 {site}에 접근할 수 없습니다. 접근 가능한 계정을 연결하거나 사이트 URL을 확인하세요.",
+  "issueOAuth.privacy":
+    "Jira와 Asana 로그인은 토큰 교환을 위해서만 ADGitter 서버를 한 번 거칩니다. 서버는 토큰을 저장하지 않습니다.",
+  "error.OAUTH_NOT_CONFIGURED":
+    "이 빌드에서는 OAuth 로그인을 사용할 수 없습니다. 액세스 토큰을 사용하세요.",
+  "issue.empty.needsReconnect":
+    "이 저장소의 이슈 트래커 로그인이 더 이상 유효하지 않습니다. [[설정 → 이슈 패널]]에서 다시 연결하세요.",
+  "issue.empty.siteInaccessible":
+    "연결된 계정은 이 저장소의 Jira 사이트에 접근할 수 없습니다. [[설정 → 이슈 패널]]에서 다른 계정을 연결하세요.",
+  "issue.empty.permissionDenied":
+    "이슈 트래커가 접근을 거부했습니다. 조직 관리자가 아직 ADGitter를 승인하지 않았거나, 이 계정에서 이 저장소의 이슈를 볼 수 없을 수 있습니다(이슈 기능이 켜져 있는지 확인하세요). [[설정 → 이슈 패널]]에서 액세스 토큰을 사용할 수도 있습니다.",
+  "firstUse.issue.oauth.intro":
+    "{provider}(으)로 로그인하면 토큰을 만들 필요가 없습니다. 설정 → 이슈 패널을 열고 OAuth를 선택하세요. 아래 토큰 단계는 OAuth가 차단된 경우와 자체 호스팅용입니다.",
   "error.REPO_NOT_FOUND": "저장소를 찾을 수 없습니다",
   "error.INVALID_PATH": "잘못된 경로",
   "error.GIT_ERROR": "Git 오류",
@@ -872,6 +930,9 @@ export const ko: Catalog = {
   "issue.comments.title": "댓글",
   "issue.comments.empty": "아직 댓글이 없습니다.",
   "issue.comments.placeholder": "댓글을 작성하세요…",
+  "issue.comments.mentionUsers": "사용자",
+  "issue.comments.mentionIssues": "이슈",
+  "issue.comments.mentionNone": "일치하는 항목 없음",
   "issue.comments.send": "보내기",
   "issue.composer.title": "새 브랜치 만들고 시작",
   "issue.composer.type": "유형",
@@ -888,6 +949,11 @@ export const ko: Catalog = {
   "issue.new.titleField": "제목",
   "issue.new.project": "프로젝트",
   "issue.new.labels": "라벨 (쉼표로 구분)",
+  "issue.new.projectFixed": "공급자가 정합니다. 이슈는 이 저장소에 속합니다.",
+  "issue.new.labelsPick": "빠른 선택",
+  "issue.new.labelsNone": "이 저장소에는 아직 라벨이 없습니다.",
+  "issue.new.description": "설명",
+  "issue.new.descriptionHint": "Markdown 지원 — @ 로 사용자, # 로 이슈 링크",
   "issue.new.confirm": "만들기",
   "integration.createMr": "병합 요청 만들기",
   "integration.createIssue": "이슈 만들기",

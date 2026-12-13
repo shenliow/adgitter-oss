@@ -286,7 +286,9 @@
     position: relative;
     width: 100%;
     flex: 1 1 auto;
-    min-height: 320px;
+    /* Shrinks with the pane: a fixed floor here made the Settings body scroll
+       (a second scrollbar) on short windows. */
+    min-height: 0;
     border-radius: 8px;
     overflow: hidden;
     border: 1px solid var(--panel-border);
