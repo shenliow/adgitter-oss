@@ -309,8 +309,16 @@ pub fn git_error_code(e: &git2::Error) -> &'static str {
     if e.code() == Code::NotFastForward || has(&["non-fast-forward", "non-fastforwardable"]) {
         return "PUSH_REJECTED";
     }
+    // On Windows libgit2's HTTP transport is WinHTTP, which reports a host it
+    // cannot reach as class `Os`, not `Net`/`Http`: its own fixed wording
+    // followed by the (localized) Windows message, e.g. "failed to send
+    // request: A connection with the server could not be established". Only
+    // that fixed prefix is stable across locales, so match on it.
+    let winhttp_unreachable =
+        e.class() == Class::Os && has(&["failed to send request", "failed to connect to host"]);
     if e.code() == Code::Certificate
         || network_class
+        || winhttp_unreachable
         || has(&[
             "failed to resolve address",
             "could not resolve",
@@ -630,6 +638,18 @@ mod tests {
             ),
             (
                 git_err(K::GenericError, C::Http, "unexpected http status code: 502"),
+                "NETWORK_ERROR",
+            ),
+            (
+                git_err(
+                    K::GenericError,
+                    C::Os,
+                    "failed to send request: A connection with the server could not be established\r\n",
+                ),
+                "NETWORK_ERROR",
+            ),
+            (
+                git_err(K::GenericError, C::Os, "failed to connect to host: x"),
                 "NETWORK_ERROR",
             ),
             (

@@ -434,6 +434,17 @@ mod tests {
         crate::workdir::commit(dir.to_path_buf(), format!("add {name}"), false).unwrap()
     }
 
+    /// A `file://` URL libgit2 resolves on every OS: `file:///tmp/x` on Unix and
+    /// `file:///C:/Users/...` on Windows, where `file://C:\Users\...` fails.
+    fn file_url(p: &Path) -> String {
+        let path = p.display().to_string().replace('\\', "/");
+        if path.starts_with('/') {
+            format!("file://{path}")
+        } else {
+            format!("file:///{path}")
+        }
+    }
+
     #[test]
     fn probe_classifies_a_repo_directory() {
         let dir = tempfile::TempDir::new().unwrap();
@@ -560,14 +571,7 @@ mod tests {
 
         let dest_dir = tempfile::TempDir::new().unwrap();
         let dest = dest_dir.path().join("cloned"); // must not exist yet
-
-        // `file:///C:/...` on Windows (`file://C:\...` does not resolve there).
-        let path = src.path().display().to_string().replace('\\', "/");
-        let url = if path.starts_with('/') {
-            format!("file://{path}")
-        } else {
-            format!("file:///{path}")
-        };
+        let url = file_url(src.path());
 
         let mut last = (0usize, 0usize);
         clone_repository(url, dest.clone(), CloneAuth::None, |r, t| last = (r, t)).unwrap();
@@ -593,7 +597,7 @@ mod tests {
 
         let repo = init_repo(sup);
         commit(sup, "top.txt", "top");
-        let sub_url = format!("file://{}", sub.display());
+        let sub_url = file_url(sub);
         let mut sm = repo
             .submodule(&sub_url, Path::new("libs/sub"), true)
             .unwrap();
@@ -606,7 +610,7 @@ mod tests {
         let parent = repo.head().unwrap().peel_to_commit().unwrap();
         repo.commit(Some("HEAD"), &sig, &sig, "add submodule", &tree, &[&parent])
             .unwrap();
-        format!("file://{}", sup.display())
+        file_url(sup)
     }
 
     #[test]
