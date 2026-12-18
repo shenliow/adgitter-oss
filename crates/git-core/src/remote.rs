@@ -272,6 +272,112 @@ pub fn push_branch(
     push_ref(&repo, remote, auth, false, url, refname, pushed_oid)
 }
 
+/// Publish a local branch emulating `git push --force-with-lease=refs/heads/<branch>`.
+///
+/// libgit2 has no native lease, so it is checked by hand: the remote's current
+/// `refs/heads/<branch>` must equal our remote-tracking ref
+/// (`refs/remotes/<remote>/<branch>`, "absent" when we have none). If the remote
+/// holds the branch at any other value (someone else advanced it, or we never
+/// fetched it) the push is refused and nothing is sent — except that a pure
+/// fast-forward is always allowed: when the remote's commit is an ancestor of
+/// (or equal to) the local tip nothing on the remote would be discarded, so the
+/// push proceeds even without a matching tracking ref. Otherwise the branch is
+/// force-pushed, so rewritten local history (squash/amend) goes through, and the
+/// tracking ref advances like any push. Not atomic against a racing push between
+/// the check and the send — acceptable for a single-writer log branch.
+pub fn push_branch_with_lease(
+    repo_path: PathBuf,
+    branch: String,
+    remote: String,
+    auth: CloneAuth,
+    url: Option<String>,
+) -> AdgitterResult<()> {
+    let _lock = lock_mutations();
+    let repo = open_repo(&repo_path)?;
+    let local = repo.find_branch(&branch, git2::BranchType::Local)?;
+    let reference = local.get();
+    let refname = reference
+        .name()
+        .ok_or_else(|| AdgitterError::Internal("invalid branch ref".into()))?
+        .to_string();
+    let pushed_oid = reference
+        .target()
+        .ok_or_else(|| AdgitterError::Internal("unborn branch cannot be pushed".into()))?;
+
+    let expected = match repo.find_reference(&format!("refs/remotes/{remote}/{branch}")) {
+        Ok(r) => r.target(),
+        Err(e) if e.code() == git2::ErrorCode::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    let actual = remote_head_oid(&repo, &remote, &auth, url.clone(), &refname)?;
+    if actual != expected {
+        // The probe fetch brought the remote's objects in, so ancestry is
+        // decidable. Only refuse when the push would discard remote commits.
+        let fast_forward = match actual {
+            Some(a) => a == pushed_oid || repo.graph_descendant_of(pushed_oid, a)?,
+            None => false,
+        };
+        if !fast_forward {
+            return Err(AdgitterError::Internal(format!(
+                "log push refused: remote {branch} moved; fetch first"
+            )));
+        }
+    }
+    push_ref(&repo, remote, auth, true, url, refname, pushed_oid)
+}
+
+/// Oid of `refname` on the push target (named remote or `url` override), or
+/// `None` when the remote does not have it.
+fn remote_head_oid(
+    repo: &git2::Repository,
+    remote: &str,
+    auth: &CloneAuth,
+    url: Option<String>,
+    refname: &str,
+) -> AdgitterResult<Option<git2::Oid>> {
+    let url = authenticated_remote_override(repo, remote, url, auth, true)?;
+    // Always probe through an ANONYMOUS remote: a named remote's configured
+    // fetch refspec would opportunistically advance `refs/remotes/<remote>/*`
+    // during the probe, and a refused push would then sail through on retry,
+    // clobbering whoever moved the branch. Use the push URL the push will use.
+    let target = match url {
+        Some(u) => u,
+        None => {
+            let named = repo.find_remote(remote)?;
+            named
+                .pushurl()
+                .or(named.url())
+                .ok_or_else(|| AdgitterError::Internal(format!("remote {remote} has no URL")))?
+                .to_string()
+        }
+    };
+    let mut rmt = repo.remote_anonymous(&target)?;
+    let mut cb = RemoteCallbacks::new();
+    set_credentials(&mut cb, auth.clone());
+    // Probe by fetching the single ref into a scratch ref rather than listing
+    // heads: git2 0.19's `Remote::list` builds a slice from a NULL pointer when
+    // the remote has no refs at all (a freshly created bare repo) and aborts in
+    // debug builds. A fetch of a missing ref is simply a no-op.
+    let branch = refname.strip_prefix("refs/heads/").unwrap_or(refname);
+    let scratch = format!("refs/adgitter/lease-probe/{branch}");
+    if let Ok(mut old) = repo.find_reference(&scratch) {
+        let _ = old.delete();
+    }
+    let mut fo = FetchOptions::new();
+    fo.remote_callbacks(cb);
+    rmt.fetch(&[format!("+{refname}:{scratch}")], Some(&mut fo), None)?;
+    let found = match repo.find_reference(&scratch) {
+        Ok(mut r) => {
+            let oid = r.target();
+            let _ = r.delete();
+            oid
+        }
+        Err(e) if e.code() == git2::ErrorCode::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    Ok(found)
+}
+
 fn push_ref(
     repo: &git2::Repository,
     remote: String,
@@ -459,6 +565,166 @@ mod tests {
                 .target(),
             Some(log)
         );
+    }
+
+    fn make_log_commit(repo: &Repository, parent: Option<git2::Oid>, msg: &str) -> git2::Oid {
+        let base = repo.head().unwrap().target().unwrap();
+        let tree = repo.find_commit(base).unwrap().tree().unwrap();
+        let sig = repo.signature().unwrap();
+        let parent = repo.find_commit(parent.unwrap_or(base)).unwrap();
+        repo.commit(None, &sig, &sig, msg, &tree, &[&parent])
+            .unwrap()
+    }
+
+    fn remote_log(bare: &Path) -> Option<git2::Oid> {
+        Repository::open(bare)
+            .unwrap()
+            .find_reference("refs/heads/adgitter-log")
+            .ok()
+            .and_then(|r| r.target())
+    }
+
+    fn lease_push(src: &Path, bare: &Path) -> AdgitterResult<()> {
+        push_branch_with_lease(
+            src.to_path_buf(),
+            "adgitter-log".into(),
+            "origin".into(),
+            CloneAuth::None,
+            Some(file_url(bare)),
+        )
+    }
+
+    #[test]
+    fn lease_push_fresh_fast_forward_and_rewrite_succeed() {
+        let src = tempfile::TempDir::new().unwrap();
+        let bare = tempfile::TempDir::new().unwrap();
+        seed_bare(src.path(), bare.path());
+        let repo = Repository::open(src.path()).unwrap();
+
+        // Fresh: remote has no log branch, we have no tracking ref.
+        let c1 = make_log_commit(&repo, None, "c1");
+        repo.reference("refs/heads/adgitter-log", c1, true, "t")
+            .unwrap();
+        lease_push(src.path(), bare.path()).unwrap();
+        assert_eq!(remote_log(bare.path()), Some(c1));
+
+        // Fast-forward.
+        let c2 = make_log_commit(&repo, Some(c1), "c2");
+        repo.reference("refs/heads/adgitter-log", c2, true, "t")
+            .unwrap();
+        lease_push(src.path(), bare.path()).unwrap();
+        assert_eq!(remote_log(bare.path()), Some(c2));
+
+        // Rewritten history (amend-like): lease matches, force goes through.
+        let rewritten = make_log_commit(&repo, None, "squashed");
+        repo.reference("refs/heads/adgitter-log", rewritten, true, "t")
+            .unwrap();
+        lease_push(src.path(), bare.path()).unwrap();
+        assert_eq!(remote_log(bare.path()), Some(rewritten));
+        assert_eq!(
+            repo.find_reference("refs/remotes/origin/adgitter-log")
+                .unwrap()
+                .target(),
+            Some(rewritten)
+        );
+    }
+
+    #[test]
+    fn lease_push_refused_when_remote_moved_and_remote_untouched() {
+        let src = tempfile::TempDir::new().unwrap();
+        let bare = tempfile::TempDir::new().unwrap();
+        seed_bare(src.path(), bare.path());
+        let repo = Repository::open(src.path()).unwrap();
+        let c1 = make_log_commit(&repo, None, "c1");
+        repo.reference("refs/heads/adgitter-log", c1, true, "t")
+            .unwrap();
+        lease_push(src.path(), bare.path()).unwrap();
+
+        // Someone else advances the remote; our tracking ref is now stale.
+        let theirs = make_log_commit(&repo, Some(c1), "theirs");
+        repo.remote_anonymous(&file_url(bare.path()))
+            .unwrap()
+            .push(&[format!("{theirs}:refs/heads/adgitter-log")], None)
+            .unwrap();
+        assert_eq!(remote_log(bare.path()), Some(theirs));
+
+        let mine = make_log_commit(&repo, Some(c1), "mine");
+        repo.reference("refs/heads/adgitter-log", mine, true, "t")
+            .unwrap();
+        let err = lease_push(src.path(), bare.path()).unwrap_err();
+        assert!(
+            err.to_string().contains("remote adgitter-log moved"),
+            "{err}"
+        );
+        assert_eq!(remote_log(bare.path()), Some(theirs), "remote unchanged");
+
+        // Remote has the branch but we have no tracking ref → also refused.
+        repo.find_reference("refs/remotes/origin/adgitter-log")
+            .unwrap()
+            .delete()
+            .unwrap();
+        assert!(lease_push(src.path(), bare.path()).is_err());
+        assert_eq!(remote_log(bare.path()), Some(theirs));
+    }
+
+    #[test]
+    fn lease_push_without_tracking_ref_allows_pure_fast_forward() {
+        let src = tempfile::TempDir::new().unwrap();
+        let bare = tempfile::TempDir::new().unwrap();
+        seed_bare(src.path(), bare.path());
+        let repo = Repository::open(src.path()).unwrap();
+        let c1 = make_log_commit(&repo, None, "c1");
+        repo.reference("refs/heads/adgitter-log", c1, true, "t")
+            .unwrap();
+        lease_push(src.path(), bare.path()).unwrap();
+
+        // Drop the tracking ref; local is a fast-forward of what the remote has.
+        repo.find_reference("refs/remotes/origin/adgitter-log")
+            .unwrap()
+            .delete()
+            .unwrap();
+        let c2 = make_log_commit(&repo, Some(c1), "c2");
+        repo.reference("refs/heads/adgitter-log", c2, true, "t")
+            .unwrap();
+        lease_push(src.path(), bare.path()).unwrap();
+        assert_eq!(remote_log(bare.path()), Some(c2));
+    }
+
+    #[test]
+    fn lease_refusal_on_named_remote_is_sticky_across_retries() {
+        // The probe fetch must not opportunistically advance the tracking ref
+        // through the named remote's fetch refspec, or a retry would force-push
+        // over someone else's update.
+        let src = tempfile::TempDir::new().unwrap();
+        let bare = tempfile::TempDir::new().unwrap();
+        seed_bare(src.path(), bare.path());
+        let repo = Repository::open(src.path()).unwrap();
+        let named = || {
+            push_branch_with_lease(
+                src.path().to_path_buf(),
+                "adgitter-log".into(),
+                "origin".into(),
+                CloneAuth::None,
+                None,
+            )
+        };
+        let c1 = make_log_commit(&repo, None, "c1");
+        repo.reference("refs/heads/adgitter-log", c1, true, "t")
+            .unwrap();
+        named().unwrap();
+
+        let theirs = make_log_commit(&repo, Some(c1), "theirs");
+        repo.remote_anonymous(&file_url(bare.path()))
+            .unwrap()
+            .push(&[format!("{theirs}:refs/heads/adgitter-log")], None)
+            .unwrap();
+        let mine = make_log_commit(&repo, Some(c1), "mine");
+        repo.reference("refs/heads/adgitter-log", mine, true, "t")
+            .unwrap();
+
+        assert!(named().is_err());
+        assert!(named().is_err(), "retry must still be refused");
+        assert_eq!(remote_log(bare.path()), Some(theirs), "remote unchanged");
     }
 
     #[test]

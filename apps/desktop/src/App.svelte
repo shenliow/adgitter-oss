@@ -152,8 +152,6 @@
     initDeepLinks,
     restoreSession,
     refreshAccountProfile,
-    completeSignIn,
-    getPendingCallback,
   } from './lib/auth.svelte';
   import {
     createRefreshScheduler,
@@ -412,22 +410,14 @@
     if (authState().status === 'signed-in') void retryUnresolvedThemes();
   });
 
-  // --- Auth: close the login→unlock loop ----------------------------
-  // Once a deep-link callback lands (auth → signing-in with pending params),
-  // exchange the Clerk session JWT for a signed license and refresh entitlement.
-  // Non-fatal (try/catch, free-tier default) exactly like the surrounding sign-in
-  // code; leaves state at signing-in if the handshake JWT isn't provisioned yet.
+  // --- Auth: refresh entitlement once a sign-in lands -------------------
+  // The license exchange itself lives in auth.svelte.ts (`finishLoopbackSignIn`
+  // and `receiveDeepLink` each run exactly one `completeSignIn`, with this
+  // install's device id). It must NOT be repeated here: an earlier effect did,
+  // passing the telemetry `installId`, which registered a second device and
+  // stored licences bound to the wrong id.
   $effect(() => {
-    if (authState().status !== 'signing-in') return;
-    if (!getPendingCallback()) return;
-    void (async () => {
-      try {
-        const ok = await completeSignIn(settings.installId);
-        if (ok) void refreshEntitlement();
-      } catch (e) {
-        console.error('completeSignIn failed', e);
-      }
-    })();
+    if (authState().status === 'signed-in') void refreshEntitlement();
   });
 
   // --- Telemetry & crash reporting -------------------------------------
@@ -670,6 +660,9 @@
   // --- Log Anytime: foreground snapshot timer -------------------------
   // While enabled with a repo open, snapshot the working tree to the log branch
   // every interval. Re-arms on config/repo change; errors are non-fatal.
+  // Entitled (LogAnytimeSquash) pushes use the paid force-with-lease command,
+  // because a squash rewrites the log branch and a plain push would be rejected;
+  // free pushes stay non-force.
   // Suppressed while the guided tutorial runs: step 20 simulates snapshots on
   // the demo instead, and nothing may write on its own mid-step.
   $effect(() => {
@@ -680,6 +673,8 @@
     const blocked = remoteBlocked;
     const auth = remoteAuth();
     const target = remoteTargetUrl();
+    const leasePush =
+      pro && hasFeature('LogAnytimeSquash') ? pro.pushLogBranch : null;
     if (!enabled || !path || dryRun || backgroundRunning) return;
     const ms = Math.max(1, intervalMin) * 60_000;
     let running = false;
@@ -690,7 +685,11 @@
       try {
         const sha = await logCommit(path, branch);
         if (sha && autoPush && !blocked && !cancelled) {
-          await pushBranch(path, branch, 'origin', auth, target);
+          if (leasePush) {
+            await leasePush(path, branch, 'origin', auth, target);
+          } else {
+            await pushBranch(path, branch, 'origin', auth, target);
+          }
         }
       } catch (e) {
         // A failed push leaves the successfully recorded local snapshot intact.

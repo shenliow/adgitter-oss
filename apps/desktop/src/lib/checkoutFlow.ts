@@ -134,8 +134,15 @@ async function resolveAndOpen(
 export async function signInFirst(opts: {
   signal?: AbortSignal;
   timeoutMs?: number;
+  /**
+   * Sign in again even though the app believes it is signed in — for when the
+   * server has rejected the stored licence (expired, revoked, or issued by
+   * another environment's key). The local state is stale, so trusting it
+   * would just resend the same bad licence.
+   */
+  reauth?: boolean;
 }): Promise<CheckoutResult | null> {
-  if (authState().status !== "signed-in") {
+  if (opts.reauth || authState().status !== "signed-in") {
     // A sign-in may already be in flight from another entry point (the plan
     // panel's Upgrade and the theme store's Buy have independent busy flags, so
     // both can be mid-purchase at once). Join it instead of starting a second
@@ -184,12 +191,21 @@ async function openWithLazySignIn(
 
   // No license yet — the expected first-purchase path. Get an identity, then
   // resume the very same checkout without a second click.
-  const notSignedIn = await signInFirst(opts);
+  // `reauth`: the server said NOT_SIGNED_IN, so a stored licence it refused
+  // (stale / foreign environment) must be replaced even if the UI thinks we
+  // are signed in.
+  const notSignedIn = await signInFirst({ ...opts, reauth: true });
   if (notSignedIn) return notSignedIn;
 
+  // The one and only retry. Still refused with a freshly issued licence means
+  // signing in cannot fix it — say so rather than looping or going quiet.
   try {
     return await resolveAndOpen(resolve);
   } catch (error) {
+    if (isNotSignedIn(error)) {
+      console.error("[checkout] licence still rejected after sign-in");
+      return { status: "signin-failed" };
+    }
     return failure(error);
   }
 }

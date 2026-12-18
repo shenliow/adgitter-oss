@@ -633,6 +633,7 @@ export const ja: Catalog = {
   "account.manageAccount": "アカウントを管理",
   "account.password": "パスワードとセキュリティ",
   "account.mfa": "二要素認証",
+  "account.comingSoon": "近日公開",
   "account.mfaNotConfigured": "二要素認証はまだ利用できません。",
   "account.organization": "組織",
   "account.payment": "支払い方法",
@@ -702,6 +703,7 @@ export const ja: Catalog = {
   "plan.feat.seats": "チームシート",
   "plan.feat.devices": "同時利用デバイス数",
   "plan.seatsAddOn": "{seats}（追加購入可）",
+  "plan.moreSeats": "21席以上が必要ですか？お電話でお問い合わせください。",
   "deviceSeat.limitTitle": "デバイスの上限に達しました",
   "deviceSeat.limitBody":
     "「OK」をクリックすると最も古いデバイスからサインアウトし、このデバイスでサインインします。",

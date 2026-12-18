@@ -637,6 +637,7 @@ export const de: Catalog = {
   "account.manageAccount": "Konto verwalten",
   "account.password": "Passwort & Sicherheit",
   "account.mfa": "Zwei-Faktor-Authentifizierung",
+  "account.comingSoon": "Demnächst verfügbar",
   "account.mfaNotConfigured":
     "Zwei-Faktor-Authentifizierung ist noch nicht verfügbar.",
   "account.organization": "Organisation",
@@ -708,6 +709,7 @@ export const de: Catalog = {
   "plan.feat.seats": "Team-Plätze",
   "plan.feat.devices": "Gleichzeitige Geräte",
   "plan.seatsAddOn": "{seats} (Zusatzplätze erhältlich)",
+  "plan.moreSeats": "Mehr als 20 Plätze nötig? Rufen Sie uns an.",
   "deviceSeat.limitTitle": "Gerätelimit erreicht",
   "deviceSeat.limitBody":
     "Klicke auf „OK“, um dein ältestes Gerät abzumelden und dich hier anzumelden.",

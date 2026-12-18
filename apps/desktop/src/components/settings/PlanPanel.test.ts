@@ -145,6 +145,18 @@ describe("PlanPanel", () => {
     expect(h.querySelector(".hint")).toBeNull();
   });
 
+  it("points to the website's contact page for more than 20 seats", async () => {
+    const h = render();
+    await settled();
+    const btn = h.querySelector<HTMLButtonElement>(".more-seats button");
+    expect(btn).not.toBeNull();
+    btn!.click();
+    await settled();
+    expect(ipc.openExternalUrl).toHaveBeenCalledWith(
+      expect.stringMatching(/^https:\/\/anotherdream\.tw\/[\w-]+\/company\/$/),
+    );
+  });
+
   // The defect this panel carried: a single hardcoded `'advance'` meant an
   // `advance` subscriber's Upgrade button sold them the plan they were already
   // paying for.

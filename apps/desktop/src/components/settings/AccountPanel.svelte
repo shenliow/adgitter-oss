@@ -136,7 +136,16 @@
     label: MessageKey;
     href: string | null;
     title?: MessageKey;
+    comingSoon?: boolean;
   }
+
+  /**
+   * Clerk MFA is not enabled yet (it needs Clerk Pro). While false, the
+   * Two-factor auth button is shown disabled with a "Coming soon" badge.
+   * Flip to true once MFA is enabled on the Clerk instance; the deep link to
+   * the Security tab and the `mfaNotConfigured` tooltip then work again.
+   */
+  const MFA_AVAILABLE = false;
 
   // `account`/`password`/`mfa` are always offered — every Clerk instance has
   // a user profile, and MFA is a deep link into the Security tab rather than
@@ -154,7 +163,7 @@
     // failed" — only an affirmative `false` (the probe returned and this
     // instance genuinely has no second factor set up) earns the tooltip.
     const mfaTitle: MessageKey | undefined =
-      capabilities?.mfaEnabled === false
+      MFA_AVAILABLE && capabilities?.mfaEnabled === false
         ? 'account.mfaNotConfigured'
         : undefined;
     const items: ManageItem[] = [
@@ -163,8 +172,10 @@
       {
         id: 'mfa',
         label: 'account.mfa',
-        href: securityUrl,
+        // Coming soon: no link while MFA is off, so nothing can open.
+        href: MFA_AVAILABLE ? securityUrl : null,
         title: mfaTitle,
+        comingSoon: !MFA_AVAILABLE,
       },
     ];
     if (capabilities?.organizationsEnabled) {
@@ -264,12 +275,17 @@
     <p class="hint">{t('account.manageHint')}</p>
     <div class="manage">
       {#each manageItems as m (m.id)}
-        <button
-          class="link"
-          onclick={() => openManage(m.href)}
-          disabled={!m.href}
-          title={m.title ? t(m.title) : ''}>{t(m.label)}</button
-        >
+        <span class="manage-item">
+          <button
+            class="link"
+            onclick={() => openManage(m.href)}
+            disabled={!m.href}
+            title={m.title ? t(m.title) : ''}>{t(m.label)}</button
+          >
+          {#if m.comingSoon}
+            <span class="badge-soon">{t('account.comingSoon')}</span>
+          {/if}
+        </span>
       {/each}
     </div>
 
@@ -396,6 +412,18 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+  .manage-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .badge-soon {
+    font-size: 10px;
+    color: var(--fg-muted);
+    border: 1px solid var(--panel-border);
+    border-radius: 999px;
+    padding: 1px 6px;
   }
   .link {
     border: 1px solid var(--panel-border);

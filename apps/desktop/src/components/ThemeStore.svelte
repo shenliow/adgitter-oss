@@ -176,6 +176,10 @@
     refreshing = true;
     try {
       await Promise.all([refreshOwnership(), loadCatalog(true)]);
+    } catch {
+      // `refreshOwnership` rejects only for a licence needing a fresh
+      // sign-in; the catalog re-pull is what this button shows, and the store
+      // has no row-less notice slot. Don't leak an unhandled rejection.
     } finally {
       refreshing = false;
     }

@@ -453,7 +453,7 @@ describe("AccountPanel — Clerk portal capabilities", () => {
     );
   });
 
-  it("Two-factor auth and Password & security deep-link to the Security tab — not the host root's /security, and not plain /user; Manage account still opens plain /user", async () => {
+  it("Password & security deep-links to the Security tab — not the host root's /security, and not plain /user; Manage account still opens plain /user", async () => {
     auth.portalCapabilities.mockResolvedValue({
       userProfileUrl: "https://discrete-ibex-7.accounts.dev/user",
       organizationProfileUrl: null,
@@ -463,12 +463,6 @@ describe("AccountPanel — Clerk portal capabilities", () => {
     auth.state = { status: "signed-in", user: { email: "ada@example.com" } };
     const h = render();
     await settle();
-
-    button(h, "Two-factor auth")!.click();
-    await Promise.resolve();
-    expect(auth.openExternalUrl).toHaveBeenLastCalledWith(
-      "https://discrete-ibex-7.accounts.dev/user/security",
-    );
 
     button(h, "Password & security")!.click();
     await Promise.resolve();
@@ -501,12 +495,13 @@ describe("AccountPanel — Clerk portal capabilities", () => {
     const h = render();
     await settle();
 
+    // Coming soon (MFA_AVAILABLE = false): disabled, no deep link opened.
     const mfa = button(h, "Two-factor auth");
     expect(mfa).toBeTruthy();
-    expect(mfa!.title).toBeFalsy();
+    expect(mfa!.disabled).toBe(true);
     mfa!.click();
     await Promise.resolve();
-    expect(auth.openExternalUrl).toHaveBeenCalledWith(
+    expect(auth.openExternalUrl).not.toHaveBeenCalledWith(
       "https://discrete-ibex-7.accounts.dev/user/security",
     );
 
@@ -519,7 +514,7 @@ describe("AccountPanel — Clerk portal capabilities", () => {
     );
   });
 
-  it("tooltips Two-factor auth explaining the instance has no second factor configured, and stays clickable", async () => {
+  it("marks Two-factor auth Coming soon: disabled, badge shown, never opens a link", async () => {
     auth.portalCapabilities.mockResolvedValue({
       userProfileUrl: "https://discrete-ibex-7.accounts.dev/user",
       organizationProfileUrl: null,
@@ -530,11 +525,15 @@ describe("AccountPanel — Clerk portal capabilities", () => {
     const h = render();
     await settle();
     const mfa = button(h, "Two-factor auth")!;
-    expect(mfa.title).toBeTruthy();
-    expect(
-      mfa.disabled,
-      "always clickable, per the user's decision — never disabled",
-    ).toBe(false);
+    expect(mfa.disabled).toBe(true);
+    expect(mfa.title).toBeFalsy();
+    expect(h.querySelector(".badge-soon")?.textContent?.trim()).toBe(
+      "Coming soon",
+    );
+    auth.openExternalUrl.mockClear();
+    mfa.click();
+    await Promise.resolve();
+    expect(auth.openExternalUrl).not.toHaveBeenCalled();
   });
 
   it("no tooltip on Two-factor auth once the instance has a second factor configured", async () => {

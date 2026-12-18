@@ -48,6 +48,7 @@
   } from '../../lib/themes/storeOwnership.svelte';
   import GraphThemePreview from './GraphThemePreview.svelte';
   import { checkoutNotice } from '../../lib/checkoutFlow';
+  import { isAdgitterError } from '../../lib/ipc';
   import { t, getLocale } from '../../lib/i18n/index.svelte';
   import type { MessageKey } from '../../lib/i18n/messages';
   import type { TutorialAction } from '../../lib/tutorial/types';
@@ -242,8 +243,16 @@
     notice = null;
     try {
       await refreshOwnership();
-    } catch {
-      notice = { id, key: 'checkout.unavailable' };
+    } catch (e) {
+      // A licence that cannot be renewed (signed out, or bound to another
+      // device) needs a fresh sign-in, not a retry.
+      notice = {
+        id,
+        key:
+          isAdgitterError(e) && e.code === 'NOT_SIGNED_IN'
+            ? 'checkout.signInFailed'
+            : 'checkout.unavailable',
+      };
     }
   }
 </script>

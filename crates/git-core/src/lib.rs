@@ -59,7 +59,9 @@ pub use rebase::{
     drop_commit, rebase, rebase_branch, rebase_onto, squash_range, RebaseAction, RebaseStep,
 };
 pub use remap::{HistoryOpOutcome, RemapOutcome};
-pub use remote::{ahead_behind, fetch, pull, push, push_branch, remote_url, AheadBehind};
+pub use remote::{
+    ahead_behind, fetch, pull, push, push_branch, push_branch_with_lease, remote_url, AheadBehind,
+};
 pub use repo::{
     clone_repository, clone_repository_with, init_repository, probe_path, CloneAuth, ProbeKind,
     ProbeResult,

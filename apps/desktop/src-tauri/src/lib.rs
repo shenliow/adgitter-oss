@@ -77,8 +77,6 @@ fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tracing_subscriber::fmt()
