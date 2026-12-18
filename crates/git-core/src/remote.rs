@@ -471,6 +471,7 @@ fn update_tracking_ref(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::file_url;
     use git2::Repository;
     use std::path::Path;
 
@@ -485,17 +486,6 @@ mod tests {
         std::fs::write(dir.join(name), content).unwrap();
         crate::workdir::stage(dir.to_path_buf(), vec![name.to_string()]).unwrap();
         crate::workdir::commit(dir.to_path_buf(), format!("add {name}"), false).unwrap()
-    }
-
-    /// A `file://` URL libgit2 resolves on every OS: `file:///tmp/x` on Unix and
-    /// `file:///C:/Users/...` on Windows, where `file://C:\Users\...` fails.
-    fn file_url(p: &Path) -> String {
-        let path = p.display().to_string().replace('\\', "/");
-        if path.starts_with('/') {
-            format!("file://{path}")
-        } else {
-            format!("file:///{path}")
-        }
     }
 
     /// Build a bare remote seeded with one commit; return (bare path, branch).

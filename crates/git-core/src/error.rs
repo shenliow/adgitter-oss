@@ -301,8 +301,19 @@ pub fn git_error_code(e: &git2::Error) -> &'static str {
     if e.code() == Code::NotFastForward || has(&["non-fast-forward", "non-fastforwardable"]) {
         return "PUSH_REJECTED";
     }
+    // Windows builds talk HTTP(S) through WinHTTP, which reports a refused or
+    // dropped connection as an OS error: libgit2's fixed English prefix, then
+    // the (localized) Win32 text, e.g. "failed to send request: A connection
+    // with the server could not be established". Only the prefix is stable.
+    let winhttp_transport = e.class() == Class::Os
+        && has(&[
+            "failed to send request",
+            "failed to receive response",
+            "failed to connect to host",
+        ]);
     if e.code() == Code::Certificate
         || network_class
+        || winhttp_transport
         || has(&[
             "failed to resolve address",
             "could not resolve",
@@ -622,6 +633,22 @@ mod tests {
             ),
             (
                 git_err(K::GenericError, C::Http, "unexpected http status code: 502"),
+                "NETWORK_ERROR",
+            ),
+            (
+                git_err(
+                    K::GenericError,
+                    C::Os,
+                    "failed to send request: A connection with the server could not be established",
+                ),
+                "NETWORK_ERROR",
+            ),
+            (
+                git_err(
+                    K::GenericError,
+                    C::Os,
+                    "failed to receive response: The connection with the server was reset",
+                ),
                 "NETWORK_ERROR",
             ),
             (

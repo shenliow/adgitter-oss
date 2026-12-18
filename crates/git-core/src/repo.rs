@@ -417,6 +417,7 @@ fn update_submodules_recursive<P: FnMut(usize, usize)>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::file_url;
     use std::fs;
     use std::path::Path;
 
@@ -561,13 +562,7 @@ mod tests {
         let dest_dir = tempfile::TempDir::new().unwrap();
         let dest = dest_dir.path().join("cloned"); // must not exist yet
 
-        // `file:///C:/...` on Windows (`file://C:\...` does not resolve there).
-        let path = src.path().display().to_string().replace('\\', "/");
-        let url = if path.starts_with('/') {
-            format!("file://{path}")
-        } else {
-            format!("file:///{path}")
-        };
+        let url = file_url(src.path());
 
         let mut last = (0usize, 0usize);
         clone_repository(url, dest.clone(), CloneAuth::None, |r, t| last = (r, t)).unwrap();
@@ -593,7 +588,7 @@ mod tests {
 
         let repo = init_repo(sup);
         commit(sup, "top.txt", "top");
-        let sub_url = format!("file://{}", sub.display());
+        let sub_url = file_url(sub);
         let mut sm = repo
             .submodule(&sub_url, Path::new("libs/sub"), true)
             .unwrap();
@@ -606,7 +601,7 @@ mod tests {
         let parent = repo.head().unwrap().peel_to_commit().unwrap();
         repo.commit(Some("HEAD"), &sig, &sig, "add submodule", &tree, &[&parent])
             .unwrap();
-        format!("file://{}", sup.display())
+        file_url(sup)
     }
 
     #[test]

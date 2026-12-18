@@ -98,4 +98,15 @@ pub(crate) mod test_support {
             .unwrap();
         repo
     }
+
+    /// A `file://` URL libgit2 resolves on every OS: `file:///tmp/x` on Unix and
+    /// `file:///C:/Users/...` on Windows, where `file://C:\Users\...` fails.
+    pub(crate) fn file_url(p: &Path) -> String {
+        let path = p.display().to_string().replace('\\', "/");
+        if path.starts_with('/') {
+            format!("file://{path}")
+        } else {
+            format!("file:///{path}")
+        }
+    }
 }
