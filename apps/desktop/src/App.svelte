@@ -2614,6 +2614,21 @@
       : { kind: 'none' };
   }
 
+  /** Push target handed to the Log Anytime background controller: the same
+   *  URL and PAT username a foreground push would use, or `null` when pushing
+   *  is blocked (a PAT on a non-HTTPS URL). */
+  function backgroundPushTarget(): {
+    url: string | null;
+    username: string | null;
+  } | null {
+    if (remoteBlocked) return null;
+    const auth = remoteAuth();
+    return {
+      url: remoteTargetUrl(),
+      username: auth.kind === 'password' ? auth.username : null,
+    };
+  }
+
   /** Connection target for pull/push: the configured Settings URL when it
    *  differs from the detected `.git` origin (priority: config URL > repo URL),
    *  else `null` to use the named `origin` remote. This is what lets an
@@ -2733,7 +2748,7 @@
     if (!tutAllows({ kind: 'logAnytimeToggle', enabled: next.enabled })) return;
     if (repoPath) {
       await setProjectLogAnytime(next);
-      void logBg?.sync(repoPath, next);
+      void logBg?.sync(repoPath, next, backgroundPushTarget());
     } else {
       await persistSettings({ ...settings, logAnytime: next });
     }
@@ -2767,7 +2782,7 @@
     void setProjectGeneral(v.general);
     void setProjectPersonalize(v.personalize);
     void setProjectLogAnytime(v.logAnytime);
-    void logBg?.sync(path, v.logAnytime);
+    void logBg?.sync(path, v.logAnytime, backgroundPushTarget());
     repoAccessToken = v.accessToken; // reflect live before the write settles
     try {
       await setRepoAccessToken(path, v.accessToken);

@@ -40,6 +40,7 @@ export const hi: Catalog = {
   "logAnytime.background": "बैकग्राउंड में चलाएँ",
   "logAnytime.periodicSquash": "नियमित स्नैपशॉट समेकन",
   "logAnytime.autoPush": "ऑटो-पुश",
+  "logAnytime.backgroundAutoPush": "बैकग्राउंड चलने पर ऑटो-पुश",
   "logAnytime.locked": "Advance प्लान आवश्यक है",
   "logAnytime.compactNow": "अभी समेकित करें",
   "logAnytime.compacting": "समेकन जारी है…",

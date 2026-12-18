@@ -41,6 +41,8 @@ export const de: Catalog = {
   "logAnytime.background": "Im Hintergrund ausführen",
   "logAnytime.periodicSquash": "Regelmäßige Snapshot-Konsolidierung",
   "logAnytime.autoPush": "Auto-Push",
+  "logAnytime.backgroundAutoPush":
+    "Beim Ausführen im Hintergrund automatisch pushen",
   "logAnytime.locked": "Erfordert den Advance-Plan",
   "logAnytime.compactNow": "Jetzt konsolidieren",
   "logAnytime.compacting": "Wird konsolidiert…",

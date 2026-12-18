@@ -40,6 +40,7 @@ export const ko: Catalog = {
   "logAnytime.background": "백그라운드에서 실행",
   "logAnytime.periodicSquash": "주기적 스냅샷 통합",
   "logAnytime.autoPush": "자동 푸시",
+  "logAnytime.backgroundAutoPush": "백그라운드 실행 시 자동 푸시",
   "logAnytime.locked": "Advance 플랜이 필요합니다",
   "logAnytime.compactNow": "지금 통합",
   "logAnytime.compacting": "통합 중…",

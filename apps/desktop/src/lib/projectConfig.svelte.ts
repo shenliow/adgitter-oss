@@ -273,6 +273,7 @@ function logAnytimeConfig(v: unknown): LogAnytimeSettings | null {
     background: bool(r.background, d.background),
     periodicSquash: bool(r.periodicSquash, d.periodicSquash),
     autoPush: bool(r.autoPush, d.autoPush),
+    backgroundAutoPush: bool(r.backgroundAutoPush, d.backgroundAutoPush),
   };
 }
 
