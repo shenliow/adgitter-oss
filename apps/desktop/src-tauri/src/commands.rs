@@ -2588,6 +2588,13 @@ pub async fn renew_license(
 ) -> AdgitterResult<LicenseStatusDto> {
     let current = stored_token(&app).ok_or(AdgitterError::NotSignedIn)?;
     let device = device_id(&app)?;
+    // A licence bound to another device id can never be renewed into one this
+    // install accepts (the result is verified against `device` below), so do
+    // not spend a round trip on it — and do not let "refresh purchases" look
+    // like it worked. Signing in again re-binds.
+    if is_bound_to_other_device(resolve_public_key(), &current, &device, now_ms()) {
+        return Err(AdgitterError::NotSignedIn);
+    }
     let url = format!("{}/license/renew", api_base().trim_end_matches('/'));
 
     let resp = reqwest::Client::new()
@@ -2621,6 +2628,22 @@ pub async fn renew_license(
         persist_token(&app, &issued.license);
     }
     Ok(dto)
+}
+
+/// Whether the stored licence's signature is genuine but it is bound to a
+/// device id other than `device` (e.g. one minted by an older build that
+/// signed in with the telemetry install id). Only that exact case: an expired
+/// or unverifiable token is left to the server, which may still renew it.
+fn is_bound_to_other_device(
+    pubkey: Option<[u8; 32]>,
+    token: &str,
+    device: &str,
+    now_ms: u64,
+) -> bool {
+    matches!(
+        resolve_status_from(pubkey, Some(token), Some(device), now_ms),
+        license::LicenseStatus::Invalid(license::LicenseError::DeviceMismatch)
+    )
 }
 
 // ── Free trial ──────────────────────────────────────────────────────────────
@@ -2778,6 +2801,12 @@ pub async fn create_checkout(
     if !resp.status().is_success() {
         let status = resp.status();
         let detail = resp.text().await.unwrap_or_default();
+        // Keep the body diagnosable even when the status is turned into the
+        // recoverable "sign in again" code below.
+        tracing::warn!(%status, body = %detail, "checkout rejected");
+        if let Some(err) = license_rejection(status.as_u16()) {
+            return Err(err);
+        }
         return Err(AdgitterError::Internal(format!(
             "checkout rejected ({status}): {detail}"
         )));
@@ -2791,6 +2820,17 @@ pub async fn create_checkout(
         .and_then(|u| u.as_str())
         .map(str::to_owned)
         .ok_or_else(|| AdgitterError::Internal("checkout response had no url".into()))
+}
+
+/// What a non-2xx from a licence-authenticated endpoint means for the *licence*.
+///
+/// A 401 says the stored licence is expired, revoked, or signed by another
+/// environment's key (e.g. a production licence sent to the sandbox API). It is
+/// recoverable: `NotSignedIn` makes the frontend sign in again, which re-issues
+/// a licence from the current API, and retry. Every other status is `None` —
+/// the caller reports it as it sees fit.
+fn license_rejection(status: u16) -> Option<AdgitterError> {
+    (status == 401).then_some(AdgitterError::NotSignedIn)
 }
 
 /// Open Polar's **customer portal** for the signed-in subscriber
@@ -3011,6 +3051,29 @@ pub async fn clerk_portal_capabilities(
     // what is, at worst, a cosmetic capability probe.
     let body: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
     Ok(parse_clerk_environment(&body))
+}
+
+#[cfg(test)]
+mod license_rejection_tests {
+    use super::*;
+
+    /// A 401 (expired / revoked / foreign-environment licence) must become the
+    /// recoverable code the frontend answers by signing in again.
+    #[test]
+    fn a_401_means_sign_in_again() {
+        assert!(matches!(
+            license_rejection(401),
+            Some(AdgitterError::NotSignedIn)
+        ));
+    }
+
+    /// Anything else is not a licence problem and stays the caller's to report.
+    #[test]
+    fn other_statuses_are_not_a_licence_rejection() {
+        for status in [400u16, 402, 403, 404, 422, 429, 500, 502, 503] {
+            assert!(license_rejection(status).is_none(), "status {status}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -3526,6 +3589,29 @@ mod license_tests {
             ..sample(plan, u64::MAX)
         };
         license::sign(&lic, &license::test_keys::signing_key())
+    }
+
+    // `renew_license` refuses a licence bound to another device id (a sign-in
+    // that used the wrong id) instead of renewing something it can never accept.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_licence_bound_to_another_device_is_flagged_for_renew() {
+        let key = resolve_public_key_from(None);
+        let token = issued_token(license::Plan::Advance, "telemetry-id");
+        assert!(is_bound_to_other_device(key, &token, "device-id", now_ms()));
+        assert!(!is_bound_to_other_device(
+            key,
+            &token,
+            "telemetry-id",
+            now_ms()
+        ));
+        // Garbage is not "bound elsewhere": the server gets to decide.
+        assert!(!is_bound_to_other_device(
+            key,
+            "junk",
+            "device-id",
+            now_ms()
+        ));
     }
 
     // The exact offline verify+map `issue_license` runs on the server's token:

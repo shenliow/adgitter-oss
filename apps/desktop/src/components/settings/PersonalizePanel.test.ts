@@ -543,6 +543,41 @@ describe("PersonalizePanel — store themes come from the catalogue", () => {
     expect(buyStoreTheme).toHaveBeenCalledWith("fx-remote");
   });
 
+  it("Refresh purchases says to sign in again when the licence cannot be renewed", async () => {
+    mockStore = false;
+    serve(listed());
+    refreshOwnership.mockRejectedValueOnce({
+      code: "NOT_SIGNED_IN",
+      message: "not signed in",
+    });
+    const h = render(value());
+    await settled();
+
+    rowFor(h, "Remote")
+      .querySelector<HTMLButtonElement>("button.refresh")!
+      .click();
+    await settled();
+
+    expect(refreshOwnership).toHaveBeenCalledTimes(1);
+    expect(notice(h, "fx-remote")?.textContent).toBe(
+      en["checkout.signInFailed"],
+    );
+  });
+
+  it("Refresh purchases stays quiet when the refresh succeeds", async () => {
+    mockStore = false;
+    serve(listed());
+    const h = render(value());
+    await settled();
+
+    rowFor(h, "Remote")
+      .querySelector<HTMLButtonElement>("button.refresh")!
+      .click();
+    await settled();
+
+    expect(notice(h, "fx-remote")).toBeNull();
+  });
+
   it("the free built-ins are listed with no catalogue at all, and never fetched", async () => {
     resetFixturePacks();
     const h = render(value());

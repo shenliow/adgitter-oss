@@ -227,6 +227,7 @@ const ipc = vi.hoisted(() => ({
   verifyLicense: vi.fn(),
   checkFeature: vi.fn(),
   issueLicense: vi.fn(),
+  getDeviceId: vi.fn(),
   mintTestLicense: vi.fn(),
   seedDevLicense: vi.fn(),
   storeLicenseToken: vi.fn(),
@@ -590,6 +591,7 @@ export function resetHarness(): void {
     features: [],
     ownedThemes: [],
   });
+  ipc.getDeviceId.mockResolvedValue("device-json-id");
   ipc.mintTestLicense.mockResolvedValue("token");
   ipc.seedDevLicense.mockResolvedValue({
     status: "invalid",

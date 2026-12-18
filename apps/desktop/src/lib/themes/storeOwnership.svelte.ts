@@ -35,7 +35,7 @@
 import { graphThemes, type GraphThemePack } from "../graphTheme";
 import { ownsTheme, refreshEntitlement } from "../license.svelte";
 import { startCheckout, type CheckoutResult } from "../checkoutFlow";
-import { renewLicense } from "../ipc";
+import { isAdgitterError, renewLicense } from "../ipc";
 import { isDevCatalogueTheme } from "./remote.svelte";
 
 /** Mock is the default; set `VITE_STORE_MOCK=false` to use real entitlement. */
@@ -165,7 +165,7 @@ export async function buyStoreTheme(id: string): Promise<StorePurchase> {
  * which the store presents as "re-check my purchases", is the user's only way
  * back. So it renews first, then re-reads.
  *
- * Renew failures are completely silent and non-fatal (the same
+ * Renew failures are silent and non-fatal, with one exception (below) (the same
  * offline-first stance as `auth.svelte.ts`'s `refreshAccountProfile`): being
  * offline, a down server, or a renew the server rejects must leave the session
  * exactly as it was and must not throw out of a button handler. The entitlement
@@ -175,19 +175,28 @@ export async function buyStoreTheme(id: string): Promise<StorePurchase> {
  * `refreshEntitlement` itself deliberately stays offline: it runs on boot and on
  * every window focus, so making *it* network-bound would hammer the API. A
  * deliberate button press is the right place for a round-trip.
+ *
+ * The exception: `NOT_SIGNED_IN`. The stored licence is gone, rejected, or
+ * bound to another device id — nothing the user does on this screen will ever
+ * pick up a purchase until they sign in again, so that one is rethrown (after
+ * the offline re-read) for the caller to surface.
  */
 export async function refreshOwnership(): Promise<void> {
   if (MOCK_STORE) {
     bought = loadBought();
     return;
   }
+  let notSignedIn: unknown = null;
   try {
     await renewLicense();
-  } catch {
+  } catch (e) {
     // Offline, server down, or a rejected renew — stay silent and fall
-    // through to the offline re-read below.
+    // through to the offline re-read below. Only a licence that cannot be
+    // renewed at all is reported.
+    if (isAdgitterError(e) && e.code === "NOT_SIGNED_IN") notSignedIn = e;
   }
   await refreshEntitlement();
+  if (notSignedIn) throw notSignedIn;
 }
 
 /** TEST-ONLY: reset the mock ownership list (both memory + storage). */

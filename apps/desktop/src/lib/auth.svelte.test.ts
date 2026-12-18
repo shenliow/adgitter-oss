@@ -458,6 +458,7 @@ describe("loopback sign-in redirect (RFC 8252)", () => {
     settle(received({ token: "jwt-loopback" }));
 
     expect(await pending).toBe("signed-in");
+    expect(issueLicense).toHaveBeenCalledTimes(1);
     expect(issueLicense).toHaveBeenCalledWith(
       "jwt-loopback",
       "device-abc",
@@ -1195,6 +1196,7 @@ describe("receiveDeepLink", () => {
     await receiveDeepLink("adgitter://callback?__clerk_db_jwt=jwt-7");
 
     expect(issueLicense).toHaveBeenCalledWith("jwt-7", "device-abc", false);
+    expect(issueLicense).toHaveBeenCalledTimes(1);
     expect(authState().status).toBe("signed-in");
     expect(authState().user?.plan).toBe("advance");
     expect(getPendingCallback()).toBeNull();

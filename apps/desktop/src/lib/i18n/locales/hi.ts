@@ -618,6 +618,7 @@ export const hi: Catalog = {
   "account.manageAccount": "खाता प्रबंधित करें",
   "account.password": "पासवर्ड और सुरक्षा",
   "account.mfa": "टू-फ़ैक्टर प्रमाणीकरण",
+  "account.comingSoon": "जल्द आ रहा है",
   "account.mfaNotConfigured": "टू-फ़ैक्टर प्रमाणीकरण अभी उपलब्ध नहीं है।",
   "account.organization": "संगठन",
   "account.payment": "भुगतान विधियाँ",
@@ -687,6 +688,7 @@ export const hi: Catalog = {
   "plan.feat.seats": "टीम सीटें",
   "plan.feat.devices": "एक साथ उपयोग किए जाने वाले डिवाइस",
   "plan.seatsAddOn": "{seats} (अतिरिक्त सीटें ख़रीदी जा सकती हैं)",
+  "plan.moreSeats": "20 से अधिक सीटें चाहिए? कृपया फ़ोन करके संपर्क करें।",
   "deviceSeat.limitTitle": "डिवाइस सीमा पूरी हो गई",
   "deviceSeat.limitBody":
     "सबसे पुराने डिवाइस से साइन आउट करके यहाँ साइन इन करने के लिए “ठीक है” पर क्लिक करें।",

@@ -39,6 +39,7 @@
   import { t, getLocale } from '../../lib/i18n/index.svelte';
   import Icon from '../../lib/icons/Icon.svelte';
   import type { MessageKey } from '../../lib/i18n/messages';
+  import { openExternalUrl } from '../../lib/ipc';
   import CheckoutReturnNotice from '../CheckoutReturnNotice.svelte';
 
   const PLANS: readonly Plan[] = [
@@ -55,6 +56,20 @@
     team: 'plan.team',
     enterprise: 'plan.enterprise',
   };
+
+  // Temporary cap (Clerk's 20-member org limit): beyond 20 seats is sold by
+  // phone, so point at the website's company/contact page (it carries the
+  // number) instead of hard-coding it here.
+  const SITE_LANG: Record<string, string> = {
+    'zh-Hant': 'zh-tw',
+    'zh-Hans': 'zh-cn',
+  };
+  function openContact() {
+    const lang = SITE_LANG[getLocale()] ?? getLocale();
+    void Promise.resolve(
+      openExternalUrl(`https://anotherdream.tw/${lang}/company/`),
+    ).catch(() => {});
+  }
 
   const current = $derived(getPlan());
   const trialing = $derived(onTrial());
@@ -267,6 +282,10 @@
       {/each}
     </tbody>
   </table>
+  <p class="more-seats">
+    <button class="link-btn" onclick={openContact}>{t('plan.moreSeats')}</button
+    >
+  </p>
 
   {#if trialing && trialEnd}
     <p class="trial-line">
@@ -445,6 +464,20 @@
   .trial-line {
     margin: 0;
     font-size: 12px;
+  }
+  .link-btn {
+    border: none;
+    background: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .more-seats {
+    margin: 0;
+    font-size: 11px;
+    color: var(--fg-muted);
   }
   .trial-note {
     font-size: 11px;

@@ -906,7 +906,6 @@ mod tests {
         verify_pack_body("t", &envelope("t", &pack)).expect_err("must be rejected")
     }
 
-
     #[test]
     fn rejects_a_png_media_type_carrying_jpeg_bytes() {
         let uri = format!("data:image/png;base64,{}", b64(&[0xFF, 0xD8, 0xFF, 0xE0]));

@@ -617,6 +617,7 @@ export const ko: Catalog = {
   "account.manageAccount": "계정 관리",
   "account.password": "비밀번호 및 보안",
   "account.mfa": "2단계 인증",
+  "account.comingSoon": "출시 예정",
   "account.mfaNotConfigured": "2단계 인증은 아직 사용할 수 없습니다.",
   "account.organization": "조직",
   "account.payment": "결제 수단",
@@ -684,6 +685,7 @@ export const ko: Catalog = {
   "plan.feat.seats": "팀 구성원 수",
   "plan.feat.devices": "동시 사용 기기 수",
   "plan.seatsAddOn": "{seats}(추가 구매 가능)",
+  "plan.moreSeats": "20석 이상이 필요하신가요? 전화로 문의해 주세요.",
   "deviceSeat.limitTitle": "기기 한도 도달",
   "deviceSeat.limitBody":
     "“확인”을 클릭하면 가장 오래된 기기에서 로그아웃하고 이 기기로 로그인합니다.",

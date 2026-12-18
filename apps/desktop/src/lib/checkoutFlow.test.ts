@@ -18,7 +18,7 @@ import {
   nextPlanAbove,
   inAppUpgradeTarget,
 } from "./checkoutFlow";
-import { signOut } from "./auth.svelte";
+import { signOut, signInMock } from "./auth.svelte";
 import type { LoopbackAuthResult } from "./ipc";
 
 // pk for frontend API host "discrete-ibex-7.clerk.accounts.dev".
@@ -478,6 +478,59 @@ describe("startCheckout — other failures", () => {
 
     expect(result.status).toBe("failed");
     expect(checkoutNotice(result)).toBe("checkout.unavailable");
+  });
+
+  it("ends in signin-failed, not a loop, when the fresh licence is refused too", async () => {
+    backend((cmd) => {
+      if (cmd === "create_checkout") throw notSignedIn;
+      if (cmd === "get_device_id") return "device-abc";
+      if (cmd === "issue_license")
+        return {
+          status: "active",
+          plan: "advance",
+          error: null,
+          expiresMs: null,
+        };
+      return undefined;
+    });
+
+    const pending = startCheckout("plan", "advance");
+    await vi.waitFor(() => expect(commands()).toContain("open_external_url"));
+    await finishSignIn();
+    const result = await pending;
+
+    expect(result).toEqual({ status: "signin-failed" });
+    expect(checkoutNotice(result)).toBe("checkout.signInFailed");
+    expect(commands().filter((c) => c === "create_checkout")).toHaveLength(2);
+  });
+
+  it("signs in again when the server rejects the licence of an already signed-in app", async () => {
+    let checkouts = 0;
+    backend((cmd) => {
+      if (cmd === "create_checkout") {
+        if (++checkouts === 1) throw notSignedIn;
+        return CHECKOUT_URL;
+      }
+      if (cmd === "get_device_id") return "device-abc";
+      if (cmd === "issue_license")
+        return {
+          status: "active",
+          plan: "advance",
+          error: null,
+          expiresMs: null,
+        };
+      return undefined;
+    });
+    signInMock();
+
+    const pending = startCheckout("plan", "advance");
+    await vi.waitFor(() => expect(commands()).toContain("open_external_url"));
+    await finishSignIn();
+    const result = await pending;
+
+    expect(result).toEqual({ status: "opened", url: CHECKOUT_URL });
+    expect(commands()).toContain("start_loopback_auth");
+    expect(commands().filter((c) => c === "create_checkout")).toHaveLength(2);
   });
 });
 

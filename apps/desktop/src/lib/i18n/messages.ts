@@ -732,6 +732,7 @@ export const en = {
   "account.manageAccount": "Manage account",
   "account.password": "Password & security",
   "account.mfa": "Two-factor auth",
+  "account.comingSoon": "Coming soon",
   // Tooltip on the always-visible "Two-factor auth" button, shown only once
   // the capability probe has returned and confirmed this instance has no
   // second factor set up yet (see AccountPanel's `manageItems`).
@@ -802,6 +803,7 @@ export const en = {
   "plan.feat.seats": "Team seats",
   "plan.feat.devices": "Concurrent devices",
   "plan.seatsAddOn": "{seats} (add-ons available)",
+  "plan.moreSeats": "Need more than 20 seats? Contact us by phone.",
   "deviceSeat.limitTitle": "Device limit reached",
   "deviceSeat.limitBody":
     "Click OK to sign out your oldest device and sign in here.",
@@ -1871,6 +1873,7 @@ const zhHant: Catalog = {
   "account.manageAccount": "管理帳號",
   "account.password": "密碼與安全性",
   "account.mfa": "兩步驟驗證",
+  "account.comingSoon": "即將推出",
   "account.mfaNotConfigured": "目前尚未提供兩步驟驗證。",
   "account.organization": "組織",
   "account.payment": "付款方式",
@@ -1935,6 +1938,7 @@ const zhHant: Catalog = {
   "plan.feat.seats": "團隊席次",
   "plan.feat.devices": "同時登入裝置",
   "plan.seatsAddOn": "{seats}（可加購）",
+  "plan.moreSeats": "需要 20 席以上？請來電洽詢。",
   "deviceSeat.limitTitle": "已達裝置上限",
   "deviceSeat.limitBody": "按「確定」將登出最舊的裝置，並在此裝置登入。",
   "devices.usage": "{used} / {max} 台裝置",

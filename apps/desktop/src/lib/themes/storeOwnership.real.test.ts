@@ -152,4 +152,21 @@ describe("refreshOwnership (real backend)", () => {
 
     expect(licenceCommands()).toEqual(["renew_license", "verify_license"]);
   });
+
+  it("re-reads entitlement, then surfaces a renew that says NOT_SIGNED_IN", async () => {
+    // The stored licence is rejected (or bound to another device): nothing on
+    // this screen can ever pick up a purchase until the user signs in again.
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "renew_license")
+        throw { code: "NOT_SIGNED_IN", message: "not signed in" };
+      return { status: "invalid", plan: null };
+    });
+    const { refreshOwnership } = await realStore();
+
+    await expect(refreshOwnership()).rejects.toMatchObject({
+      code: "NOT_SIGNED_IN",
+    });
+
+    expect(licenceCommands()).toEqual(["renew_license", "verify_license"]);
+  });
 });

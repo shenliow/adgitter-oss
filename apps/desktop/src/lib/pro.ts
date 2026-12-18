@@ -10,7 +10,7 @@
  * The paid code may import the free code freely, never the other way round.
  */
 import type { Component } from "svelte";
-import type { Commit, RefList } from "./ipc";
+import type { CloneAuth, Commit, RefList } from "./ipc";
 import type { LogAnytimeSettings } from "./settings";
 import type { SearchIssue } from "./search";
 import type { TutorialAction, TutorialEvent } from "./tutorial/types";
@@ -129,6 +129,15 @@ export interface ProModule {
     Record<string, never>,
     "value"
   >;
+  /** Foreground Log Anytime auto-push with an emulated force-with-lease
+   *  (`LogAnytimeSquash`): survives a squash that rewrote the log branch. */
+  pushLogBranch(
+    repoPath: string,
+    branch: string,
+    remote: string,
+    auth: CloneAuth,
+    url: string | null,
+  ): Promise<void>;
   /** A repository loaded its config: restore its tracker binding. A plain
    *  function, not on the surface, which only mounts once the repo is open. */
   restoreIssueBinding(path: string): void;
