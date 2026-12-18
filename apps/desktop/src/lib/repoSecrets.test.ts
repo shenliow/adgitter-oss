@@ -11,12 +11,24 @@ vi.mock("@tauri-apps/plugin-store", () => ({
   })),
 }));
 
+const kc = new Map<string, string>();
+vi.mock("./ipc", () => ({
+  gitPatGet: vi.fn(async (p: string | null) => kc.get(p ?? "global") ?? null),
+  gitPatSet: vi.fn(async (p: string | null, t: string) => {
+    if (t) kc.set(p ?? "global", t);
+    else kc.delete(p ?? "global");
+  }),
+}));
+
 import { loadRepoAccessToken, setRepoAccessToken } from "./repoSecrets";
 
 const REPO_A = "/repo-a";
 const REPO_B = "/repo-b";
 
-beforeEach(() => mem.clear());
+beforeEach(() => {
+  mem.clear();
+  kc.clear();
+});
 
 describe("loadRepoAccessToken", () => {
   it("resolves to '' for a repo that has never had a token stored", async () => {

@@ -209,7 +209,12 @@ export interface AdgitterError {
      * An untracked working-tree file would be overwritten by the operation
      * (`paths` lists them). Nothing changed; move/delete/commit and retry.
      */
-    | "UNTRACKED_WOULD_BE_OVERWRITTEN";
+    | "UNTRACKED_WOULD_BE_OVERWRITTEN"
+    /**
+     * The OS credential store (keychain / Secret Service) could not be used.
+     * Callers fall back to their previous storage rather than losing a token.
+     */
+    | "KEYCHAIN_UNAVAILABLE";
   message: string;
   /**
    * Set for the sha-carrying codes (`CONFLICT`, `MERGE_COMMIT_IN_RANGE`): the
@@ -220,6 +225,27 @@ export interface AdgitterError {
   op?: string;
   /** `UNTRACKED_WOULD_BE_OVERWRITTEN`: the untracked paths in the way. */
   paths?: string[];
+}
+
+// --- Git HTTPS access tokens (OS credential store) ---------------------------
+// `repoPath: null` addresses the global/default token.
+
+export async function gitPatGet(
+  repoPath: string | null,
+): Promise<string | null> {
+  return invoke<string | null>("git_pat_get", { repoPath });
+}
+
+/** An empty `token` deletes the entry. */
+export async function gitPatSet(
+  repoPath: string | null,
+  token: string,
+): Promise<void> {
+  return invoke<void>("git_pat_set", { repoPath, token });
+}
+
+export async function gitPatDelete(repoPath: string | null): Promise<void> {
+  return invoke<void>("git_pat_delete", { repoPath });
 }
 
 export async function ping(): Promise<string> {

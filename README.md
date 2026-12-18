@@ -25,7 +25,7 @@ this repository, and a build from this source runs without them.
   and drop
 - **Conflict resolution** without leaving the app
 - **Undo** for every history rewrite, through backup refs
-- **Remotes**: clone, fetch, pull and push over HTTPS (personal access token)
+- **Remotes**: clone, fetch, pull and push over HTTPS (personal access token, stored in the OS keychain rather than in a plaintext file)
   and SSH
 - **Log Anytime**: timed snapshots of the working tree to a dedicated branch
 - **Themes**, keyboard shortcuts, eight interface languages, and a guided
