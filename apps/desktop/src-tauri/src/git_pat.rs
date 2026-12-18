@@ -108,18 +108,29 @@ fn opt_path(repo_path: &Option<String>) -> Option<&Path> {
 }
 
 #[tauri::command]
-pub fn git_pat_get(repo_path: Option<String>) -> AdgitterResult<Option<String>> {
-    get_with(&KeyringStore, opt_path(&repo_path))
+pub async fn git_pat_get(repo_path: Option<String>) -> AdgitterResult<Option<String>> {
+    // Off the main thread: a keychain call can block (e.g. a macOS access prompt).
+    tauri::async_runtime::spawn_blocking(move || get_with(&KeyringStore, opt_path(&repo_path)))
+        .await
+        .map_err(|e| AdgitterError::Internal(e.to_string()))?
 }
 
 #[tauri::command]
-pub fn git_pat_set(repo_path: Option<String>, token: String) -> AdgitterResult<()> {
-    set_with(&KeyringStore, opt_path(&repo_path), &token)
+pub async fn git_pat_set(repo_path: Option<String>, token: String) -> AdgitterResult<()> {
+    // Off the main thread: a keychain call can block (e.g. a macOS access prompt).
+    tauri::async_runtime::spawn_blocking(move || {
+        set_with(&KeyringStore, opt_path(&repo_path), &token)
+    })
+    .await
+    .map_err(|e| AdgitterError::Internal(e.to_string()))?
 }
 
 #[tauri::command]
-pub fn git_pat_delete(repo_path: Option<String>) -> AdgitterResult<()> {
-    delete_with(&KeyringStore, opt_path(&repo_path))
+pub async fn git_pat_delete(repo_path: Option<String>) -> AdgitterResult<()> {
+    // Off the main thread: a keychain call can block (e.g. a macOS access prompt).
+    tauri::async_runtime::spawn_blocking(move || delete_with(&KeyringStore, opt_path(&repo_path)))
+        .await
+        .map_err(|e| AdgitterError::Internal(e.to_string()))?
 }
 
 #[cfg(test)]
