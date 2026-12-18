@@ -98,6 +98,8 @@ export interface LogAnytimeSettings {
   periodicSquash: boolean;
   /** Push the dedicated log branch after each successful new snapshot. */
   autoPush: boolean;
+  /** Paid (Advance+): also push the log branch from the background runner. */
+  backgroundAutoPush: boolean;
 }
 
 export interface Settings {
@@ -154,6 +156,7 @@ export const DEFAULT_SETTINGS: Settings = {
     background: false,
     periodicSquash: false,
     autoPush: false,
+    backgroundAutoPush: false,
   },
   tutorial: { completed: false, firstUseShown: false },
 };
@@ -268,6 +271,10 @@ export function mergeSettings(raw: unknown): Settings {
       background: bool(la.background, d.logAnytime.background),
       periodicSquash: bool(la.periodicSquash, d.logAnytime.periodicSquash),
       autoPush: bool(la.autoPush, d.logAnytime.autoPush),
+      backgroundAutoPush: bool(
+        la.backgroundAutoPush,
+        d.logAnytime.backgroundAutoPush,
+      ),
     },
     tutorial: {
       completed: bool(tu.completed, td.completed),

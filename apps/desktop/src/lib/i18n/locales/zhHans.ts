@@ -39,6 +39,7 @@ export const zhHans: Catalog = {
   "logAnytime.background": "在后台运行",
   "logAnytime.periodicSquash": "定期快照整合",
   "logAnytime.autoPush": "自动推送",
+  "logAnytime.backgroundAutoPush": "后台运行时自动推送",
   "logAnytime.locked": "需要 Advance 方案",
   "logAnytime.compactNow": "立即整合",
   "logAnytime.compacting": "整合中…",

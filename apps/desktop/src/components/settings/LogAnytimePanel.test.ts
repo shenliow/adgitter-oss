@@ -28,6 +28,7 @@ function defaults(over: Partial<LogAnytimeSettings> = {}): LogAnytimeSettings {
     background: false,
     periodicSquash: false,
     autoPush: false,
+    backgroundAutoPush: false,
     ...over,
   };
 }

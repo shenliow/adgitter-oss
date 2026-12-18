@@ -83,6 +83,14 @@ export interface BackgroundProject {
   lastError: string | null;
 }
 
+/** Where the background runner pushes the log branch. `url` null: the named
+ *  `origin` remote; `username` null: no access token is configured. Never
+ *  carries the token itself. */
+export interface LogBackgroundPushTarget {
+  url: string | null;
+  username: string | null;
+}
+
 /** Drives Log Anytime background execution on the free app's behalf. */
 export interface LogBackgroundController {
   /** Background execution is available (entitled to it). */
@@ -90,7 +98,11 @@ export interface LogBackgroundController {
   /** The open repo changed (null: none open): re-read its status. */
   refresh(path: string | null): Promise<void>;
   /** Log Anytime settings were saved for the repo: start or stop. */
-  sync(path: string, la: LogAnytimeSettings): Promise<void>;
+  sync(
+    path: string,
+    la: LogAnytimeSettings,
+    push: LogBackgroundPushTarget | null,
+  ): Promise<void>;
   dispose(): void;
 }
 

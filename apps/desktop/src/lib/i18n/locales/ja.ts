@@ -41,6 +41,7 @@ export const ja: Catalog = {
   "logAnytime.background": "バックグラウンドで実行",
   "logAnytime.periodicSquash": "定期的なスナップショット統合",
   "logAnytime.autoPush": "自動プッシュ",
+  "logAnytime.backgroundAutoPush": "バックグラウンド実行時に自動プッシュ",
   "logAnytime.locked": "Advance プランが必要です",
   "logAnytime.compactNow": "今すぐ統合",
   "logAnytime.compacting": "統合中…",

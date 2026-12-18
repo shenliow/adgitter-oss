@@ -109,22 +109,41 @@ describe("mergeSettings (defensive)", () => {
 
   it("keeps the paid log-anytime fields and defaults them", () => {
     const out = mergeSettings({
-      logAnytime: { background: true, periodicSquash: true, autoPush: true },
+      logAnytime: {
+        background: true,
+        periodicSquash: true,
+        autoPush: true,
+        backgroundAutoPush: true,
+      },
     });
     expect(out.logAnytime.background).toBe(true);
     expect(out.logAnytime.periodicSquash).toBe(true);
     expect(out.logAnytime.autoPush).toBe(true);
+    expect(out.logAnytime.backgroundAutoPush).toBe(true);
     // Untouched core fields still default.
     expect(out.logAnytime.branch).toBe("adgitter-log");
   });
 
   it("defaults wrong-typed paid log-anytime fields to false", () => {
     const out = mergeSettings({
-      logAnytime: { background: "yes", periodicSquash: 1, autoPush: null },
+      logAnytime: {
+        background: "yes",
+        periodicSquash: 1,
+        autoPush: null,
+        backgroundAutoPush: "on",
+      },
     });
     expect(out.logAnytime.background).toBe(false);
     expect(out.logAnytime.periodicSquash).toBe(false);
     expect(out.logAnytime.autoPush).toBe(false);
+    expect(out.logAnytime.backgroundAutoPush).toBe(false);
+  });
+
+  it("defaults backgroundAutoPush to false when absent", () => {
+    expect(
+      mergeSettings({ logAnytime: { autoPush: true } }).logAnytime
+        .backgroundAutoPush,
+    ).toBe(false);
   });
 });
 

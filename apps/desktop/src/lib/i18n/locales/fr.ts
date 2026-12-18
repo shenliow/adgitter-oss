@@ -42,6 +42,7 @@ export const fr: Catalog = {
   "logAnytime.background": "Exécuter en arrière-plan",
   "logAnytime.periodicSquash": "Regroupement périodique des instantanés",
   "logAnytime.autoPush": "Push automatique",
+  "logAnytime.backgroundAutoPush": "Push automatique en arrière-plan",
   "logAnytime.locked": "Nécessite le forfait Advance",
   "logAnytime.compactNow": "Regrouper maintenant",
   "logAnytime.compacting": "Regroupement…",

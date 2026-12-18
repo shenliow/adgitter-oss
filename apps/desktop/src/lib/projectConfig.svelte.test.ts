@@ -113,6 +113,7 @@ const LOG_ANYTIME: LogAnytimeSettings = {
   background: true,
   periodicSquash: false,
   autoPush: true,
+  backgroundAutoPush: true,
 };
 
 beforeEach(() => {
