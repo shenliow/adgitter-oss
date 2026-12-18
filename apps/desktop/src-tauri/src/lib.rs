@@ -14,6 +14,7 @@ mod dev_themes;
 #[cfg(debug_assertions)]
 mod dev_unlock;
 mod external_links;
+mod git_pat;
 mod loopback_auth;
 mod platform;
 mod themes;
@@ -267,6 +268,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            git_pat::git_pat_get,
+            git_pat::git_pat_set,
+            git_pat::git_pat_delete,
             commands::list_commits,
             commands::list_refs,
             commands::list_commit_files,

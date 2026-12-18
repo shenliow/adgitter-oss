@@ -188,6 +188,13 @@ pub enum AdgitterError {
         .paths.join(", ")
     )]
     UntrackedWouldBeOverwritten { paths: Vec<String> },
+
+    /// The operating system's credential store could not be used (no backend
+    /// such as a Secret Service daemon, a locked keyring, access denied).
+    /// Environmental rather than a fault, so it has its own code: the UI keeps
+    /// the old storage and says why instead of filing a crash report.
+    #[error("credential store unavailable: {0}")]
+    KeychainUnavailable(String),
 }
 
 impl AdgitterError {
@@ -212,6 +219,7 @@ impl AdgitterError {
             Self::RemoteUpstreamMismatch { .. } => "REMOTE_UPSTREAM_MISMATCH",
             Self::OperationInProgress { .. } => "OPERATION_IN_PROGRESS",
             Self::UntrackedWouldBeOverwritten { .. } => "UNTRACKED_WOULD_BE_OVERWRITTEN",
+            Self::KeychainUnavailable(_) => "KEYCHAIN_UNAVAILABLE",
         }
     }
 

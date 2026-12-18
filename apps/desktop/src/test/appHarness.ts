@@ -213,6 +213,9 @@ const ipc = vi.hoisted(() => ({
   setGitEmail: vi.fn(),
   openPath: vi.fn(),
   readProjectConfig: vi.fn(),
+  gitPatGet: vi.fn(),
+  gitPatSet: vi.fn(),
+  gitPatDelete: vi.fn(),
   quarantineProjectConfig: vi.fn(),
   writeProjectConfig: vi.fn(),
   listDevices: vi.fn(),
@@ -293,6 +296,20 @@ const storeApi = vi.hoisted(() => ({
 const storeFiles = vi.hoisted(() => ({
   data: new Map<string, Map<string, unknown>>(),
 }));
+
+/** In-memory stand-in for the OS keychain behind `git_pat_*`, keyed by repo
+ *  path (`"global"` for the default token). */
+const keychain = new Map<string, string>();
+
+/** Pre-seed the fake keychain: `seedKeychain(REPO_PATH, "tok")`. */
+export function seedKeychain(key: string, token: string): void {
+  keychain.set(key, token);
+}
+
+/** Read back what the app wrote to the fake keychain. */
+export function keychainGet(key: string): string | undefined {
+  return keychain.get(key);
+}
 
 /** Pre-seed a `@tauri-apps/plugin-store` file's key before `mountApp()` —
  *  e.g. `seedStoreFile("repo-secrets.json", REPO_PATH, { accessToken: "tok" })`
@@ -554,6 +571,17 @@ export function resetHarness(): void {
   // No repo has an `adgitter.config.json` by default — loadProjectConfig
   // falls back to defaults, same as a real fresh repo.
   ipc.readProjectConfig.mockResolvedValue(null);
+  keychain.clear();
+  ipc.gitPatGet.mockImplementation(
+    async (p: string | null) => keychain.get(p ?? "global") ?? null,
+  );
+  ipc.gitPatSet.mockImplementation(async (p: string | null, t: string) => {
+    if (t) keychain.set(p ?? "global", t);
+    else keychain.delete(p ?? "global");
+  });
+  ipc.gitPatDelete.mockImplementation(async (p: string | null) => {
+    keychain.delete(p ?? "global");
+  });
   ipc.writeProjectConfig.mockResolvedValue(undefined);
   ipc.quarantineProjectConfig.mockResolvedValue(null);
   ipc.listDevices.mockResolvedValue([]);
@@ -794,9 +822,7 @@ export async function mountApp(
   if (overrides.conflictState !== undefined)
     ipc.conflictState.mockResolvedValue(overrides.conflictState);
   if (overrides.repoAccessToken !== undefined)
-    seedStoreFile("repo-secrets.json", repoPath, {
-      accessToken: overrides.repoAccessToken,
-    });
+    seedKeychain(repoPath, overrides.repoAccessToken);
 
   settingsApi.loadSettings.mockResolvedValue(
     await buildSettings(overrides.settings),

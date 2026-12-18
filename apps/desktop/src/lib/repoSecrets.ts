@@ -5,10 +5,13 @@
  * `adgitter.config.json` (`projectConfig.svelte.ts`) is a plain file INSIDE
  * the repo's working tree — it can be committed, synced, or accidentally
  * shared, so a secret must never be written there. Per-repo HTTPS access
- * tokens (PATs) instead live in an app-local `@tauri-apps/plugin-store` file,
- * `repo-secrets.json`, keyed by absolute repo path — mirroring how
- * `settings.ts` owns the global store's mechanics (load/save, defensive
- * parsing), just keyed per-repo instead of a single global object.
+ * tokens (PATs) instead live in the OS credential store (keychain / Secret
+ * Service), one entry per repo, via the `git_pat_*` commands.
+ *
+ * `repo-secrets.json` (a plaintext `@tauri-apps/plugin-store` file keyed by
+ * absolute repo path) is the LEGACY location: entries found there are moved
+ * into the keychain on first load and deleted. If the keychain is unavailable
+ * the plaintext copy is kept and used, so a token is never lost.
  *
  * Cross-window note: like `projectConfig.svelte.ts`'s mutators, a save here
  * is last-write-wins across windows — two windows editing the SAME repo's
@@ -16,6 +19,8 @@
  * built for this (acceptable per the feature's scope).
  */
 import { load, type Store } from "@tauri-apps/plugin-store";
+import { gitPatGet, gitPatSet } from "./ipc";
+import { warnKeychainFallbackOnce } from "./keychainFallback";
 
 interface RepoSecret {
   accessToken: string;
@@ -37,38 +42,71 @@ function accessTokenOf(v: unknown): string {
 }
 
 /**
- * Load the repo's stored access token. Resolves to `""` when the repo has
- * none yet (most repos won't) or the store is missing/corrupt — never
- * throws, matching `settings.ts`'s `loadSettings` fallback style. Note this
- * is NOT seeded from the global `settings.general.accessToken` on a repo's
- * first open (unlike `general`/`personalize`/`logAnytime` in
- * `projectConfig.svelte.ts`) — secrets are never silently copied across
- * repos; the same precedent as issue-tracker bindings (`projectConfig`'s
- * `IssueTrackerConfig`), which also come back "disconnected" on a fresh
- * launch rather than reusing a token from elsewhere.
+ * Load the repo's access token from the keychain, migrating a legacy
+ * plaintext entry on the way. Resolves to `""` when the repo has none (most
+ * repos won't) — never throws. Not seeded from the global token: secrets are
+ * never silently copied across repos.
  */
 export async function loadRepoAccessToken(repoPath: string): Promise<string> {
+  let legacy = "";
+  let s: Store | null = null;
   try {
-    const s = await store();
-    return accessTokenOf(await s.get(repoPath));
+    s = await store();
+    legacy = accessTokenOf(await s.get(repoPath));
   } catch {
-    return "";
+    // no legacy store — fine
   }
+  let kc: string | null = null;
+  try {
+    kc = await gitPatGet(repoPath);
+  } catch (e) {
+    warnKeychainFallbackOnce(e);
+    return legacy; // keychain unavailable: keep working from plaintext
+  }
+  if (kc) {
+    if (legacy && s) await s.delete(repoPath).catch(() => {});
+    return kc;
+  }
+  if (!legacy) return "";
+  try {
+    await gitPatSet(repoPath, legacy);
+  } catch (e) {
+    warnKeychainFallbackOnce(e);
+    return legacy; // keep the plaintext copy
+  }
+  try {
+    await s?.delete(repoPath);
+  } catch {
+    // leftover plaintext is removed on the next load
+  }
+  return legacy;
 }
 
 /**
- * Persist (or, given an empty string, clear) the repo's access token. Errors
- * are left to the caller to handle/log — mirrors `projectConfig.svelte.ts`'s
- * `writeProjectConfig` call in `persist()`, which callers wrap in try/catch.
+ * Persist (or, given an empty string, clear) the repo's access token in the
+ * keychain. If the keychain is unavailable the token falls back to the legacy
+ * plaintext store so it is not lost. Other errors are left to the caller.
  */
 export async function setRepoAccessToken(
   repoPath: string,
   accessToken: string,
 ): Promise<void> {
-  const s = await store();
-  if (accessToken) {
-    await s.set(repoPath, { accessToken } satisfies RepoSecret);
-  } else {
-    await s.delete(repoPath);
+  try {
+    await gitPatSet(repoPath, accessToken);
+  } catch (e) {
+    warnKeychainFallbackOnce(e);
+    const s = await store();
+    if (accessToken) {
+      await s.set(repoPath, { accessToken } satisfies RepoSecret);
+    } else {
+      await s.delete(repoPath);
+    }
+    return;
+  }
+  // Keychain holds it now; drop any stale plaintext copy.
+  try {
+    await (await store()).delete(repoPath);
+  } catch {
+    // ignore
   }
 }

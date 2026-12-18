@@ -13,6 +13,7 @@ import {
   cleanupApp,
   dialogApi,
   ipc,
+  keychainGet,
   mountApp,
   settle,
   storeFiles,
@@ -226,9 +227,11 @@ describe("Welcome → Clone from remote", () => {
       false,
     );
     // Persisted per repo, so later pull/push reuse it without Settings.
+    // ...in the keychain, never in the plaintext store.
+    expect(keychainGet("/code/private")).toBe("ghp_secret");
     expect(
       storeFiles.data.get("repo-secrets.json")?.get("/code/private"),
-    ).toMatchObject({ accessToken: "ghp_secret" });
+    ).toBeUndefined();
   });
 
   it("confirming twice before the picker returns starts only one clone", async () => {

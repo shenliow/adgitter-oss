@@ -8,6 +8,8 @@
  */
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { load, type Store } from "@tauri-apps/plugin-store";
+import { gitPatGet, gitPatSet } from "./ipc";
+import { warnKeychainFallbackOnce } from "./keychainFallback";
 import {
   AUTO_PULL_MODES,
   AUTO_PULL_SECONDS_DEFAULT,
@@ -284,20 +286,77 @@ function store(): Promise<Store> {
   return storeP;
 }
 
-/** Load settings, falling back to defaults on a missing/corrupt store. */
+/**
+ * Resolve the global Git access token: the keychain wins; otherwise a legacy
+ * plaintext `raw` value is moved there. Returns the token to use and whether
+ * the plaintext copy may be scrubbed from settings.json.
+ */
+async function resolveGlobalToken(
+  raw: string,
+): Promise<{ token: string; scrub: boolean }> {
+  let kc: string | null = null;
+  try {
+    kc = await gitPatGet(null);
+  } catch (e) {
+    warnKeychainFallbackOnce(e);
+    return { token: raw, scrub: false };
+  }
+  if (kc) return { token: kc, scrub: raw !== "" };
+  if (!raw) return { token: "", scrub: false };
+  try {
+    await gitPatSet(null, raw);
+  } catch (e) {
+    warnKeychainFallbackOnce(e);
+    return { token: raw, scrub: false };
+  }
+  return { token: raw, scrub: true };
+}
+
+/** Load settings, falling back to defaults on a missing/corrupt store. The
+ *  global access token comes from the OS keychain (one-time migration of a
+ *  legacy plaintext value). */
 export async function loadSettings(): Promise<Settings> {
   try {
     const s = await store();
-    return mergeSettings(await s.get(KEY));
+    const stored = await s.get(KEY);
+    const merged = mergeSettings(stored);
+    const { token, scrub } = await resolveGlobalToken(
+      merged.general.accessToken,
+    );
+    const out = {
+      ...merged,
+      general: { ...merged.general, accessToken: token },
+    };
+    if (scrub) {
+      try {
+        await s.set(KEY, withoutToken(out));
+      } catch {
+        // plaintext copy lingers; scrubbed on the next save
+      }
+    }
+    return out;
   } catch {
     return mergeSettings(undefined);
   }
 }
 
-/** Persist the full settings object. */
+function withoutToken(settings: Settings): Settings {
+  return { ...settings, general: { ...settings.general, accessToken: "" } };
+}
+
+/** Persist the full settings object. The access token goes to the keychain
+ *  and is never written to settings.json (unless the keychain is unavailable,
+ *  in which case it stays in the file so it is not lost). */
 export async function saveSettings(settings: Settings): Promise<void> {
   const s = await store();
-  await s.set(KEY, settings);
+  try {
+    await gitPatSet(null, settings.general.accessToken);
+  } catch (e) {
+    warnKeychainFallbackOnce(e);
+    await s.set(KEY, settings);
+    return;
+  }
+  await s.set(KEY, withoutToken(settings));
 }
 
 /**
@@ -314,6 +373,13 @@ export async function onSettingsChanged(
 ): Promise<UnlistenFn> {
   const s = await store();
   return s.onKeyChange<Partial<Settings>>(KEY, (value) => {
-    cb(mergeSettings(value));
+    const merged = mergeSettings(value);
+    // The token isn't in the file; re-read it so this window doesn't blank it.
+    void gitPatGet(null)
+      .catch(() => null)
+      .then((kc) => {
+        if (kc) merged.general.accessToken = kc;
+        cb(merged);
+      });
   });
 }

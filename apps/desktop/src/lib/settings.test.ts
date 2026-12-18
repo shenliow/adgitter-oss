@@ -12,6 +12,11 @@ vi.mock("@tauri-apps/plugin-store", () => ({
   })),
 }));
 
+vi.mock("./ipc", () => ({
+  gitPatGet: vi.fn(async () => null),
+  gitPatSet: vi.fn(async () => undefined),
+}));
+
 import {
   DEFAULT_SETTINGS,
   mergeSettings,
@@ -237,7 +242,7 @@ describe("onSettingsChanged (multi-window best-effort sync)", () => {
     const unlisten = await onSettingsChanged(cb);
     expect(typeof unlisten).toBe("function");
     pushed?.({ general: { dryRun: true } });
-    expect(cb).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(cb).toHaveBeenCalledTimes(1));
     expect(cb.mock.calls[0][0].general.dryRun).toBe(true);
     // untouched fields still default
     expect(cb.mock.calls[0][0].personalize.theme).toBe("default");
