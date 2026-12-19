@@ -315,6 +315,10 @@ pub fn git_error_code(e: &git2::Error) -> &'static str {
             "failed to resolve address",
             "could not resolve",
             "failed to connect",
+            // WinHTTP (Windows transport) wording, reported under the OS class.
+            "failed to send request",
+            "could not be established",
+            "name or address could not be resolved",
             "connection refused",
             "connection reset",
             "connection timed out",
@@ -625,6 +629,14 @@ mod tests {
                     K::GenericError,
                     C::Net,
                     "failed to resolve address for x: Name or service not known",
+                ),
+                "NETWORK_ERROR",
+            ),
+            (
+                git_err(
+                    K::GenericError,
+                    C::Os,
+                    "failed to send request: A connection with the server could not be established\r\n",
                 ),
                 "NETWORK_ERROR",
             ),
