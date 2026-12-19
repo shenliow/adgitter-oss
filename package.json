@@ -13,8 +13,7 @@
     "check": "pnpm -r check && cargo clippy --workspace --all-targets -- -D warnings",
     "build:mac": "pnpm --filter desktop build:mac",
     "build:win": "pnpm --filter desktop build:win",
-    "build:linux": "pnpm --filter desktop build:linux",
-    "envctl": "node tools/adgitter-env.mjs"
+    "build:linux": "pnpm --filter desktop build:linux"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
