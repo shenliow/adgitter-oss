@@ -585,6 +585,17 @@ mod tests {
         assert!(last.1 > 0, "transfer progress was reported");
     }
 
+    /// A `file://` URL libgit2 resolves on every OS: `file:///tmp/x` on Unix and
+    /// `file:///C:/Users/...` on Windows, where `file://C:\Users\...` fails.
+    fn file_url(p: &Path) -> String {
+        let path = p.display().to_string().replace('\\', "/");
+        if path.starts_with('/') {
+            format!("file://{path}")
+        } else {
+            format!("file:///{path}")
+        }
+    }
+
     /// A superproject at `sup` whose `libs/sub` submodule points at `sub`
     /// (which itself carries `sub.txt`). Returns the superproject's URL.
     fn superproject_with_submodule(sup: &Path, sub: &Path) -> String {
@@ -593,7 +604,7 @@ mod tests {
 
         let repo = init_repo(sup);
         commit(sup, "top.txt", "top");
-        let sub_url = format!("file://{}", sub.display());
+        let sub_url = file_url(sub);
         let mut sm = repo
             .submodule(&sub_url, Path::new("libs/sub"), true)
             .unwrap();
@@ -606,7 +617,7 @@ mod tests {
         let parent = repo.head().unwrap().peel_to_commit().unwrap();
         repo.commit(Some("HEAD"), &sig, &sig, "add submodule", &tree, &[&parent])
             .unwrap();
-        format!("file://{}", sup.display())
+        file_url(sup)
     }
 
     #[test]
