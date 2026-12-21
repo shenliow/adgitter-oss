@@ -141,4 +141,15 @@ describe("WelcomeTour", () => {
     expect(q(h, ".choice.start").textContent).toContain("開始互動式教學");
     expect(q(h, ".choice.direct").textContent).toContain("直接使用 ADGitter");
   });
+
+  it("page 1 offers a language picker that reports the choice", () => {
+    const onLocale = vi.fn();
+    const h = render({ locale: "en", onLocale });
+    const sel = q(h, "select.lang") as HTMLSelectElement;
+    expect(sel.value).toBe("en");
+    expect(sel.options).toHaveLength(8);
+    sel.value = "ja";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onLocale).toHaveBeenCalledWith("ja");
+  });
 });

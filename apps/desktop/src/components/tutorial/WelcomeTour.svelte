@@ -7,14 +7,20 @@
 -->
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  import type { MessageKey } from '../../lib/i18n/messages';
+  import { LOCALES, type MessageKey } from '../../lib/i18n/messages';
   import Icon from '../../lib/icons/Icon.svelte';
   import type { IconName } from '../../lib/icons/windows';
 
   let {
+    locale = 'en',
+    onLocale,
     onStart,
     onUseDirectly,
   }: {
+    /** Active UI language; the picker is independent of tutorial gating. */
+    locale?: string;
+    /** The user picked a language (applied + persisted by the host). */
+    onLocale?: (locale: string) => void;
     /** "Start the interactive tutorial". */
     onStart: () => void;
     /** "Use ADGitter directly". */
@@ -72,6 +78,16 @@
     aria-label={t('welcomeTour.title')}
   >
     {#if page === 1}
+      <select
+        class="lang"
+        aria-label={t('user.language')}
+        value={locale}
+        onchange={(e) => onLocale?.(e.currentTarget.value)}
+      >
+        {#each LOCALES as l (l.code)}
+          <option value={l.code}>{l.name}</option>
+        {/each}
+      </select>
       <h1 class="title">{t('welcomeTour.title')}</h1>
       <p class="intro">{t('welcomeTour.intro')}</p>
       <ul class="cards">
@@ -152,6 +168,17 @@
     border-radius: 14px;
     box-shadow: var(--panel-shadow);
     padding: 22px 24px 16px;
+  }
+  .lang {
+    float: right;
+    margin: 0 0 6px 12px;
+    height: 28px;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    background: var(--panel-bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: 12px;
   }
   .title {
     margin: 0 0 6px;

@@ -671,6 +671,7 @@ export interface SettingsOverride {
   personalize?: Partial<Settings["personalize"]>;
   branchColors?: Record<string, string>;
   locale?: string;
+  localeChosen?: boolean;
   adConsent?: Settings["adConsent"];
   crashReports?: Settings["crashReports"];
   installId?: string;

@@ -111,6 +111,9 @@ export interface Settings {
   branchColors: Record<string, string>;
   /** Active UI locale code (lib/i18n). */
   locale: string;
+  /** True once the user picked a language; until then the OS/browser
+   *  language is detected on each launch. */
+  localeChosen: boolean;
   /** Free-tier ad consent. */
   adConsent: AdConsent;
   /** Crash/error report consent. Separate from {@link adConsent}. */
@@ -146,6 +149,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   branchColors: {},
   locale: "en",
+  localeChosen: false,
   adConsent: "unset",
   crashReports: "unset",
   installId: "",
@@ -248,6 +252,9 @@ export function mergeSettings(raw: unknown): Settings {
     },
     branchColors: strMap(r.branchColors),
     locale: str(r.locale, d.locale),
+    // Settings saved before this flag existed already hold a language the
+    // user lives with: keep it rather than re-detecting.
+    localeChosen: bool(r.localeChosen, typeof r.locale === "string"),
     adConsent: oneOf(
       r.adConsent,
       ["unset", "granted", "declined"],

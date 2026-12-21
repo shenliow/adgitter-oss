@@ -267,3 +267,19 @@ describe("onSettingsChanged (multi-window best-effort sync)", () => {
     expect(cb.mock.calls[0][0].personalize.theme).toBe("default");
   });
 });
+
+describe("localeChosen flag", () => {
+  it("is false for a fresh install", () => {
+    expect(mergeSettings(undefined).localeChosen).toBe(false);
+    expect(DEFAULT_SETTINGS.localeChosen).toBe(false);
+  });
+  it("treats legacy settings that already hold a locale as chosen", () => {
+    expect(mergeSettings({ locale: "de" }).localeChosen).toBe(true);
+  });
+  it("honours an explicit value", () => {
+    expect(
+      mergeSettings({ locale: "en", localeChosen: false }).localeChosen,
+    ).toBe(false);
+    expect(mergeSettings({ localeChosen: true }).localeChosen).toBe(true);
+  });
+});

@@ -125,6 +125,37 @@ describe("tutorial startup trigger", () => {
   });
 });
 
+describe("first-run language", () => {
+  const langs = (v: string[]) =>
+    vi.spyOn(window.navigator, "languages", "get").mockReturnValue(v);
+  afterEach(() => vi.restoreAllMocks());
+
+  it("applies the detected language when none was ever chosen", async () => {
+    langs(["de-DE"]);
+    await mountApp({
+      settings: { tutorial: { completed: false }, localeChosen: false },
+      openRepo: false,
+    });
+    expect(welcomeTour()).not.toBeNull();
+    expect(t("welcomeTour.next")).toBe("Weiter");
+    const sel = welcomeTour()!.querySelector<HTMLSelectElement>("select.lang");
+    expect(sel?.value).toBe("de");
+  });
+
+  it("keeps a language the user already chose", async () => {
+    langs(["de-DE"]);
+    await mountApp({
+      settings: {
+        tutorial: { completed: false },
+        locale: "en",
+        localeChosen: true,
+      },
+      openRepo: false,
+    });
+    expect(t("welcomeTour.next")).toBe("Next");
+  });
+});
+
 describe("use directly", () => {
   it("marks the tutorial completed and shows the first-use intro once", async () => {
     await mountApp({

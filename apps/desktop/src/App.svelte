@@ -133,6 +133,7 @@
   } from './lib/autoPull';
   import { effectiveKeymap, dispatchKey } from './lib/keymap';
   import { setLocale, t } from './lib/i18n/index.svelte';
+  import { detectBrowserLocale } from './lib/i18n/detect';
   import { localizedError } from './lib/i18n/errors';
   import { configureTelemetry, report, type Transport } from './lib/telemetry';
   import { errorReport, isExpectedError } from './lib/errorReport';
@@ -2733,7 +2734,7 @@
   /** Change the UI language live and persist it. */
   function changeLocale(locale: string) {
     setLocale(locale);
-    void persistSettings({ ...settings, locale });
+    void persistSettings({ ...settings, locale, localeChosen: true });
   }
 
   /** Persist edited settings from the modal and apply them live. */
@@ -2914,6 +2915,9 @@
     try {
       settings = await loadSettings();
       settingsLoaded = true;
+      // Never-chosen language: follow the OS/browser preference.
+      if (!settings.localeChosen)
+        settings = { ...settings, locale: detectBrowserLocale() };
       setLocale(settings.locale);
       // Generate + persist an anonymous install-id on first run.
       if (!settings.installId) {
@@ -4377,6 +4381,8 @@
 {#if tutorial.active && tutorialPresentation && overlayPresentation}
   {#if tutorialWelcome}
     <WelcomeTour
+      locale={settings.locale}
+      onLocale={changeLocale}
       onStart={() => void tutorial.start('create-demo')}
       onUseDirectly={() => void tutorial.chooseUseDirectly()}
     />
