@@ -1305,6 +1305,34 @@ describe("tutorial engine — presentation", () => {
     );
   });
 
+  it("lists a step's exact controls separately and adds them to the holes", async () => {
+    const w = makeWorld();
+    w.view = seededView();
+    const t = createTutorial(
+      w.host,
+      STEPS.filter((s) => s.id === "first-commit"),
+    );
+    await t.start();
+    const stage = '[data-tutorial="file-stage"]';
+    expect(t.presentation?.controls).toEqual([stage]);
+    expect(t.presentation?.targets).toContain(stage);
+    // listed once even though the step could have named it as a region too
+    expect(t.presentation?.targets.filter((x) => x === stage)).toHaveLength(1);
+    expect(t.presentation?.closePanels).toBeUndefined();
+  });
+
+  it("asks App to close the side panels on the step after the first commit", async () => {
+    const w = makeWorld();
+    w.view = seededView();
+    const t = createTutorial(
+      w.host,
+      STEPS.filter((s) => s.id === "seed-history"),
+    );
+    await t.start();
+    expect(t.presentation?.closePanels).toBe(true);
+    expect(t.presentation?.controls).toEqual([]);
+  });
+
   it("a one-step custom script finishes when its last info step is next()ed", async () => {
     const w = makeWorld();
     const t = createTutorial(

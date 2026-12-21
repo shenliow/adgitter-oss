@@ -1030,9 +1030,9 @@ export const ko: Catalog = {
     "브랜치 끝에 마우스를 올리면 둥근 핸들이 나타납니다. 이 핸들을 다른 브랜치 끝으로 드래그하면 두 브랜치가 병합됩니다.",
   "tutorial.firstCommit.title": "첫 커밋 만들기",
   "tutorial.firstCommit.body":
-    "ADGitter가 데모에 새 파일 몇 개를 추가했습니다. “변경된 파일” 패널을 열고 파일을 스테이지한 뒤 메시지를 입력하고 커밋하세요.",
+    "ADGitter가 데모에 새 파일 몇 개를 추가했습니다. “변경된 파일” 패널을 열고 각 파일에 마우스를 올린 뒤 “+” 버튼을 눌러 스테이지하고, 메시지를 입력해 커밋하세요.",
   "tutorial.firstCommit.hint":
-    "“변경된 파일” 패널을 열고 파일을 스테이지한 다음 커밋하세요.",
+    "파일에 마우스를 올리고 “+” 버튼을 눌러 스테이지한 다음 커밋하세요.",
   "tutorial.seedHistory.title": "더 풍성해진 기록",
   "tutorial.seedHistory.body":
     "연습용으로 ADGitter가 커밋, 브랜치 3개, 태그 2개를 추가했습니다. 둘러본 뒤 “다음”을 클릭하세요.",
@@ -1084,13 +1084,14 @@ export const ko: Catalog = {
   "tutorial.openDetail.hint": "“Add config” 커밋을 클릭하세요.",
   "tutorial.purge.title": "기록에서 파일 제거하기",
   "tutorial.purge.body":
-    "세부 정보 패널에서 secrets.env의 “기록에서 파일 제거”를 선택하고 확인하세요. 이 커밋과 이후 커밋이 모두 다시 작성됩니다.",
-  "tutorial.purge.hint": "기록에서 secrets.env 파일을 제거하세요.",
+    "세부 정보 패널에서 secrets.env에 마우스를 올리고 휴지통 버튼(“기록에서 파일 제거”)을 누른 뒤 확인하세요. 이 커밋과 이후 커밋이 모두 다시 작성됩니다.",
+  "tutorial.purge.hint":
+    "secrets.env에 마우스를 올리고 휴지통 버튼을 누르세요.",
   "tutorial.addFile.title": "과거 커밋에 파일 추가하기",
   "tutorial.addFile.body":
-    "이제 작업 폴더에 안전한 템플릿 secrets.example.env가 있습니다. 세부 정보 패널에서 “파일 추가”를 선택해 “Add config” 커밋에 추가하세요.",
+    "이제 작업 폴더에 안전한 템플릿 secrets.example.env가 있습니다. 세부 정보 패널에서 “파일 추가”를 누르고 목록에서 secrets.example.env를 선택한 뒤 확인하세요. “Add config” 커밋에 추가됩니다.",
   "tutorial.addFile.hint":
-    "secrets.example.env 파일을 “Add config” 커밋에 추가하세요.",
+    "“파일 추가”를 누른 다음 목록에서 secrets.example.env를 선택하세요.",
   "tutorial.reword.title": "커밋 메시지 고치기",
   "tutorial.reword.body":
     "“Add drak theme” 커밋에 오타가 있습니다. 해당 커밋을 선택하고, 세부 정보 패널에서 “커밋 메시지 편집”을 선택해 “Add dark theme”로 바꾸세요.",

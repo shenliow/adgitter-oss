@@ -44,6 +44,7 @@
   import { modLabel } from '../../lib/keymap';
   import type { MessageKey } from '../../lib/i18n/messages';
   import type { TutorialPresentation } from '../../lib/tutorial/types';
+  import { syncReveal } from './revealControls';
   import {
     holePath,
     ringPath,
@@ -104,6 +105,10 @@
   } = $props();
 
   let rects = $state.raw<Rect[]>([]);
+  /** The step's exact controls, for their pulsing rings. */
+  let controlRects = $state.raw<Rect[]>([]);
+  /** Hover containers currently forced visible for those controls. */
+  const revealed = new Set<Element>();
   /** What the card must not cover inside a big hole (see `placeCard`). */
   let avoidRects = $state.raw<Rect[]>([]);
   let viewport = $state<Size>({
@@ -147,6 +152,16 @@
       }
     }
     if (!sameRects(next, rects)) rects = next;
+    // Show a hover-only control before measuring it, then ring it.
+    const ctlEls = (presentation.controls ?? []).flatMap(queryAll);
+    syncReveal(ctlEls, revealed);
+    const ctl: Rect[] = [];
+    for (const el of ctlEls) {
+      const b = el.getBoundingClientRect();
+      if (b.width > 0 && b.height > 0)
+        ctl.push({ x: b.left, y: b.top, w: b.width, h: b.height });
+    }
+    if (!sameRects(ctl, controlRects)) controlRects = ctl;
     const avoid = measureAvoid(next);
     if (!sameRects(avoid, avoidRects)) avoidRects = avoid;
     const w = window.innerWidth;
@@ -204,7 +219,10 @@
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      syncReveal([], revealed);
+    };
   });
 
   // ── reach: reveal, wheel, drag ────────────────────────────────────────────
@@ -678,6 +696,18 @@
       ondragover={onDimDragOver}
     />
     <path class="ring" d={ring} fill="none" style="pointer-events:none" />
+    {#each controlRects as r, i (i)}
+      <rect
+        class="control-ring"
+        x={r.x - 4}
+        y={r.y - 4}
+        width={r.w + 8}
+        height={r.h + 8}
+        rx="8"
+        fill="none"
+        style="pointer-events:none"
+      />
+    {/each}
   </svg>
 
   <div
@@ -818,6 +848,24 @@
   .ring {
     stroke: var(--select-ring, #2f9bf0);
     stroke-width: 2.5;
+  }
+  /* An exact control to press (vs. a region hole): thicker, in the accent
+     colour, pulsing. A static ring under reduced motion. */
+  .control-ring {
+    stroke: var(--select-ring, #2f9bf0);
+    stroke-width: 3;
+    animation: control-pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes control-pulse {
+    0%,
+    100% {
+      stroke-opacity: 1;
+      stroke-width: 3;
+    }
+    50% {
+      stroke-opacity: 0.35;
+      stroke-width: 5;
+    }
   }
 
   .card {
@@ -977,6 +1025,9 @@
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
+    .control-ring {
+      animation: none;
+    }
     .spinner {
       animation-duration: 2.4s;
     }

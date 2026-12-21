@@ -1057,9 +1057,9 @@ export const ja: Catalog = {
     "ブランチの先端にマウスを重ねると、上に小さな丸いハンドルが現れます。そのハンドルを別のブランチの先端にドラッグすると、2 つをマージできます。",
   "tutorial.firstCommit.title": "最初のコミットを作る",
   "tutorial.firstCommit.body":
-    "ADGitter がデモにいくつか新しいファイルを追加しました。「変更されたファイル」パネルを開き、ファイルをステージし、メッセージを入力してコミットしてください。",
+    "ADGitter がデモにいくつか新しいファイルを追加しました。「変更されたファイル」パネルを開き、各ファイルにマウスを重ねて「+」ボタンを押してステージし、メッセージを入力してコミットしてください。",
   "tutorial.firstCommit.hint":
-    "「変更されたファイル」パネルを開き、ファイルをステージしてコミットします。",
+    "ファイルにマウスを重ねて「+」ボタンを押してステージし、コミットします。",
   "tutorial.seedHistory.title": "にぎやかな履歴",
   "tutorial.seedHistory.body":
     "練習用に、ADGitter がコミット、3 つのブランチ、2 つのタグを追加しました。グラフを確認してから「次へ」をクリックしてください。",
@@ -1111,13 +1111,13 @@ export const ja: Catalog = {
   "tutorial.openDetail.hint": "「Add config」コミットをクリックします。",
   "tutorial.purge.title": "履歴からファイルを削除する",
   "tutorial.purge.body":
-    "詳細パネルで secrets.env の「履歴からファイルを削除」を選び、確認します。このコミットと以降のコミットはすべて書き換えられます。",
-  "tutorial.purge.hint": "secrets.env を履歴から削除します。",
+    "詳細パネルで secrets.env にマウスを重ね、ゴミ箱ボタン(「履歴からファイルを削除」)を押して確認します。このコミットと以降のコミットはすべて書き換えられます。",
+  "tutorial.purge.hint": "secrets.env にマウスを重ね、ゴミ箱ボタンを押します。",
   "tutorial.addFile.title": "過去のコミットにファイルを追加する",
   "tutorial.addFile.body":
-    "作業フォルダーに安全なテンプレート secrets.example.env を用意しました。詳細パネルで「ファイルを追加」を選び、「Add config」コミットに追加します。",
+    "作業フォルダーに安全なテンプレート secrets.example.env を用意しました。詳細パネルで「ファイルを追加」を押し、一覧から secrets.example.env を選んで確認します。「Add config」コミットに追加されます。",
   "tutorial.addFile.hint":
-    "secrets.example.env を「Add config」コミットに追加します。",
+    "「ファイルを追加」を押し、一覧から secrets.example.env を選びます。",
   "tutorial.reword.title": "コミットメッセージを修正する",
   "tutorial.reword.body":
     "「Add drak theme」コミットにはタイプミスがあります。選択して、詳細パネルで「コミットメッセージを編集」を選び、「Add dark theme」に変更します。",

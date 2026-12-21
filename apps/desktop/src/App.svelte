@@ -159,6 +159,7 @@
     subscribeRepoChanged,
     createFocusGate,
     preserveSelection,
+    findRewrittenTwin,
   } from './lib/repoWatch';
   import { assignLanes, LANE_HEX } from './lib/lanes';
   import { trackClosing } from './lib/panelSlide.svelte';
@@ -620,6 +621,16 @@
     tutorialDemoPath = null;
     issueSurface?.reset();
   }
+
+  // A step that points at the graph asks for the side panels out of the way
+  // (the Files panel from step 5 would cover it). Keyed on the step id, so it
+  // fires once on entering the step and never fights a later manual toggle.
+  const closePanelsStep = $derived(
+    tutorialPresentation?.closePanels ? tutorialPresentation.id : null,
+  );
+  $effect(() => {
+    if (closePanelsStep) untrack(() => (activePanel = null));
+  });
 
   // The details panel shows a commit ⇒ `detailOpened` (step 14a).
   $effect(() => {
@@ -2093,6 +2104,7 @@
     if (!repoPath) return;
     if (!tutAllows({ kind: 'purge', sha, path })) return;
     const prev = selected;
+    const before = new Set(commits.map((c) => c.sha));
     armGraphAnimation('sources');
     const outcome = await purgePath(repoPath, sha, path).catch((e) => {
       disarmGraphAnimation();
@@ -2102,48 +2114,32 @@
     // A skipped branch is the more actionable message than the success line.
     if (!noticeRemapSkipped(outcome)) notice = t('notice.purged', { path });
     await refresh();
-    remapSelectionAfterRewrite(prev);
+    remapSelectionAfterRewrite(prev, before);
     tutNotify({ kind: 'purged', sha, path });
   }
 
   /**
    * After a history rewrite from the details panel (purge/add file), the target
    * commit gets a NEW sha, and the panel must follow it there rather than keep
-   * showing the pre-rewrite change set. Re-select the rewritten commit —
-   * matched by the identity a tree-only rewrite preserves (author +
-   * author-time + message, since only the tree changed) — and reload its files.
+   * showing the pre-rewrite change set. Re-select the rewritten commit and
+   * reload its files (see `findRewrittenTwin` for how it is told apart).
    *
-   * The subtlety is that the old commit does not go away. Every rewrite parks a
-   * backup under `refs/adgitter/`, which keeps the original reachable, so
-   * `list_commits` keeps returning it (flagged `ghost`) until that backup
-   * expires. Both halves of this function therefore have to discount ghosts:
-   * the survival check, because a sha-keyed `preserveSelection` will otherwise
-   * "preserve" the orphan; and the identity match, because the orphan is an
-   * exact identity twin of its replacement. Getting either wrong pins the panel
-   * to the tree the user just rewrote away.
+   * The subtlety is that the old commit does not go away: it stays reachable
+   * from other branches, tags and remote-tracking refs (and a `refs/adgitter/`
+   * backup), so `list_commits` keeps returning it with its old sha — live, not
+   * necessarily a ghost. A sha-keyed `preserveSelection` therefore "preserves"
+   * it, and the panel stayed on the pre-rewrite sha: every later action from
+   * the panel then targeted the original instead of the rewritten commit.
    *
-   * No-op when nothing was selected, or when the selection genuinely survived
-   * as a live commit (a skipped/no-op rewrite keeps the same sha).
+   * `before` is every sha shown ahead of the rewrite. No-op when nothing was
+   * selected or no replacement appeared (a skipped/no-op rewrite).
    */
-  function remapSelectionAfterRewrite(prev: Commit | null) {
+  function remapSelectionAfterRewrite(
+    prev: Commit | null,
+    before: ReadonlySet<string>,
+  ) {
     if (!prev) return;
-    // A rewrite does NOT delete the original commit: a `refs/adgitter/` backup
-    // keeps it alive, so `list_commits` still returns it — as a GHOST, with its
-    // old sha intact. `preserveSelection` is sha-keyed, so it happily
-    // "preserves" that ghost and hands back a non-null `selected`, which this
-    // guard used to read as "the selection survived, nothing to remap". The
-    // panel then stayed pinned to the pre-rewrite tree, still listing the file
-    // the user had just purged. Only a LIVE selection counts as survival.
-    if (selected && !selected.ghost) return;
-    const id = (c: Commit) =>
-      `${c.author_email} ${c.timestamp} ${c.subject} ${c.body}`;
-    const prevId = id(prev);
-    // Ghosts are excluded here too, for the same reason: a tree-only rewrite
-    // changes neither author, author-time nor message, so the orphaned original
-    // matches this identity *exactly*. Without the filter, `find` returns
-    // whichever of the twins the walk reaches first — and re-selecting the
-    // ghost is precisely the bug this function exists to prevent.
-    const match = commits.find((c) => !c.ghost && id(c) === prevId);
+    const match = findRewrittenTwin(prev, commits, before);
     if (!match) return;
     selected = match;
     selection = { shas: new Set([match.sha]), anchor: match.sha };
@@ -2165,6 +2161,7 @@
     if (!repoPath) return;
     if (!tutAllows({ kind: 'addFile', sha, path })) return;
     const prev = selected;
+    const before = new Set(commits.map((c) => c.sha));
     armGraphAnimation('sources');
     const outcome = await addFileToCommit(repoPath, sha, path).catch((e) => {
       disarmGraphAnimation();
@@ -2174,7 +2171,7 @@
     // A skipped branch is the more actionable message than the success line.
     if (!noticeRemapSkipped(outcome)) notice = t('notice.addedFile', { path });
     await refresh();
-    remapSelectionAfterRewrite(prev);
+    remapSelectionAfterRewrite(prev, before);
     tutNotify({ kind: 'fileAdded', sha, path });
   }
 

@@ -126,6 +126,16 @@ export interface TutorialPresentation {
    * (including dialogs the allowed operation opens) must be listed.
    */
   targets: string[];
+  /**
+   * Exact controls the step wants pressed (already listed in `targets`, so
+   * input reaches them). The overlay rings each with a pulse — a region hole
+   * says "somewhere in here", a ring says "this button" — and reveals one that
+   * is only shown on hover, so the user never has to hunt for it.
+   */
+  controls?: string[];
+  /** Close App's side panels (Files / Branches) when this step starts: they
+   *  would otherwise cover what the step points at. */
+  closePanels?: boolean;
   /** Where the coach card prefers to sit relative to the first target. */
   placement?: "auto" | "center";
   /** Keys the keyboard guard lets through (e.g. 'Enter', 'Escape'). Modifier

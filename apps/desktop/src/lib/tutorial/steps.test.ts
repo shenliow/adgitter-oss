@@ -642,3 +642,54 @@ describe("step script — without the issue tracker", () => {
     expect(STEPS.find((s) => s.id === "finish")?.n).toBe(24);
   });
 });
+
+describe("step script — pointing at exact controls", () => {
+  const ctx = newCtx();
+  const theme = (): TutorialRepoView => {
+    // feature/theme was rewritten by the purge: its "Add config" is C3p, while
+    // main, the tags and origin still carry the original C3.
+    const v = midView();
+    return patch(v, {
+      commits: [
+        ...v.commits,
+        commit("C3p", "Add config", ["C2"]),
+        commit("T1p", "Add drak theme", ["C3p"]),
+      ],
+      branches: { ...v.branches, "feature/theme": "T1p" },
+    });
+  };
+  const add = (sha: string, path: string): TutorialAction => ({
+    kind: "addFile",
+    sha,
+    path,
+  });
+
+  it("step 15 accepts the template only on the rewritten commit", () => {
+    const s = byId("add-file");
+    const v = theme();
+    expect(s.allows(add("C3p", "secrets.example.env"), v, ctx)).toBe(true);
+    // the panel still on the pre-purge commit (what the bug looked like)
+    expect(s.allows(add("C3", "secrets.example.env"), v, ctx)).toBe(false);
+    expect(s.allows(add("C3p", "secrets.env"), v, ctx)).toBe(false);
+  });
+
+  it("rings the hover-only and picker controls, not just regions", () => {
+    const v = theme();
+    expect(byId("first-commit").controls?.(v, ctx)).toEqual([
+      '[data-tutorial="file-stage"]',
+    ]);
+    expect(byId("purge").controls?.(v, ctx)).toEqual([
+      '[data-tutorial-file="secrets.env"] [data-tutorial="detail-purge"]',
+    ]);
+    expect(byId("add-file").controls?.(v, ctx)).toEqual([
+      '[data-tutorial="detail-add-file"]',
+      '[data-tutorial-addfile="secrets.example.env"]',
+    ]);
+  });
+
+  it("only step 6 (the graph after the commit) closes the side panels", () => {
+    expect(STEPS.filter((s) => s.closePanels).map((s) => s.id)).toEqual([
+      "seed-history",
+    ]);
+  });
+});

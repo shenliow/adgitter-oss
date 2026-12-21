@@ -117,3 +117,32 @@ export function preserveSelection(
   if (!previous) return null;
   return next.find((c) => c.sha === previous.sha) ?? null;
 }
+
+/**
+ * After a history rewrite, find the commit that replaced `previous`.
+ *
+ * A tree-only rewrite (purge / add file) keeps author, author-time and
+ * message, so the replacement is recognised by that identity. The original is
+ * NOT reliably a ghost: it stays reachable from other branches, tags and
+ * remote-tracking refs, so it keeps its place in the graph as a live commit
+ * and is an exact identity twin of its replacement. The replacement is
+ * therefore the twin that did not exist before the rewrite (`before` = every
+ * sha shown ahead of it). `undefined` when nothing was replaced (a no-op
+ * rewrite keeps the same sha).
+ */
+export function findRewrittenTwin(
+  previous: Commit,
+  next: Commit[],
+  before: ReadonlySet<string>,
+): Commit | undefined {
+  const id = (c: Commit) =>
+    `${c.author_email} ${c.timestamp} ${c.subject} ${c.body}`;
+  const prevId = id(previous);
+  return next.find(
+    (c) =>
+      !c.ghost &&
+      c.sha !== previous.sha &&
+      !before.has(c.sha) &&
+      id(c) === prevId,
+  );
+}

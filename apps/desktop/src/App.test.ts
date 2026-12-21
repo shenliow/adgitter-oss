@@ -323,6 +323,36 @@ describe("App — purge file from history (CommitDetails)", () => {
     );
   });
 
+  it("re-points the panel at the rewritten commit when the original stays LIVE (main / tags / origin still reach it)", async () => {
+    // Regression (guided tutorial, step 15): the purged commit is still
+    // reachable from other refs, so it is NOT a ghost. The panel stayed on the
+    // old sha and every later "Add file" targeted the original commit.
+    const h = await mountApp();
+    commitRow(h, "Add feature X")!.click();
+    await settle();
+
+    const REWRITTEN = "d4".repeat(20);
+    ipc.listCommits.mockResolvedValue({
+      // The live original comes FIRST, then its replacement.
+      commits: [
+        makeCommit(SHA3, "Add feature X", [SHA1]),
+        makeCommit(REWRITTEN, "Add feature X", [SHA1]),
+        ...defaultCommits().slice(1),
+      ],
+      truncated: false,
+      limit: 1000,
+    });
+
+    h.querySelector<HTMLButtonElement>("button.act.purge")!.click();
+    flushSync();
+    rewriteGate(h).confirm();
+    await settle();
+
+    expect(ipc.listCommitFiles.mock.calls.map((c) => c[1]).at(-1)).toBe(
+      REWRITTEN,
+    );
+  });
+
   it("cancelling the purge confirmation never calls purgePath", async () => {
     const h = await mountApp();
     commitRow(h, "Add feature X")!.click();

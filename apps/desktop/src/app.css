@@ -197,3 +197,9 @@ button {
     animation: none;
   }
 }
+
+/* Guided tutorial: a hover-only control (row actions) that the step points at
+   is shown without hovering, so the ring never marks an invisible button. */
+[data-tutorial-reveal] {
+  opacity: 1 !important;
+}

@@ -191,6 +191,44 @@ describe("TutorialOverlay — spotlight", () => {
     expect((ring.getAttribute("d")!.match(/Z/g) ?? []).length).toBe(1);
   });
 
+  it("rings an exact control (and shows a hover-only one) on top of its region hole", () => {
+    // A row whose action buttons only show on hover.
+    const acts = document.createElement("span");
+    acts.className = "acts";
+    page.appendChild(acts);
+    const stage = target(
+      "file-stage",
+      { x: 300, y: 50, w: 20, h: 20 },
+      "button",
+    );
+    acts.appendChild(stage);
+    target("region", { x: 100, y: 40, w: 400, h: 200 });
+
+    const h = render({
+      presentation: pres({
+        targets: [sel("region"), sel("file-stage")],
+        controls: [sel("file-stage")],
+      }),
+    });
+    const rings = h.querySelectorAll("rect.control-ring");
+    expect(rings).toHaveLength(1);
+    // padded by 4px around the control's own box
+    expect(rings[0].getAttribute("x")).toBe("296");
+    expect(rings[0].getAttribute("width")).toBe("28");
+    // forced visible while it is a target …
+    expect(acts.hasAttribute("data-tutorial-reveal")).toBe(true);
+    // … and released when the overlay goes away
+    unmount(app);
+    app = undefined;
+    expect(acts.hasAttribute("data-tutorial-reveal")).toBe(false);
+  });
+
+  it("draws no control ring for a plain region step", () => {
+    target("a", { x: 100, y: 100, w: 120, h: 40 });
+    const h = render({ presentation: pres({ targets: [sel("a")] }) });
+    expect(h.querySelectorAll("rect.control-ring")).toHaveLength(0);
+  });
+
   it("resolves selectors under `root` when one is given", () => {
     const inner = document.createElement("section");
     document.body.appendChild(inner);

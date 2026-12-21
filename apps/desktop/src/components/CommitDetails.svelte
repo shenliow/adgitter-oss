@@ -730,6 +730,7 @@
           {#each addFileCandidates as entry (entry.path)}
             <button
               class="addfile-item"
+              data-tutorial-addfile={entry.path}
               onclick={() => pickAddFile(entry.path)}
             >
               <span class="addfile-path">{entry.path}</span>

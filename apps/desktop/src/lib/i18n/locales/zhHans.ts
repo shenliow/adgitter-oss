@@ -960,9 +960,9 @@ export const zhHans: Catalog = {
     "将鼠标移到分支(Branch)的最新提交(Commit)上，上方会出现一个圆形小手柄。把它拖到另一个分支的最新提交上，就能合并(Merge)这两个分支。",
   "tutorial.firstCommit.title": "完成第一次提交(Commit)",
   "tutorial.firstCommit.body":
-    "ADGitter 已在演示仓库中加入几个新文件。打开“变更的文件”面板，暂存(Stage)文件，输入信息后提交(Commit)。",
+    "ADGitter 已在演示仓库中加入几个新文件。打开“变更的文件”面板，将鼠标移到每个文件上，按下它的“+”按钮来暂存(Stage)，再输入信息并提交(Commit)。",
   "tutorial.firstCommit.hint":
-    "打开“变更的文件”面板，暂存(Stage)文件，然后提交(Commit)。",
+    "将鼠标移到文件上，按下它的“+”按钮暂存(Stage)，然后提交(Commit)。",
   "tutorial.seedHistory.title": "更丰富的历史",
   "tutorial.seedHistory.body":
     "ADGitter 已加入更多提交(Commit)、三个分支(Branch)和两个标签(Tag)供你练习。浏览一下，然后点击“下一步”。",
@@ -1012,13 +1012,13 @@ export const zhHans: Catalog = {
   "tutorial.openDetail.hint": "点击“Add config”提交(Commit)。",
   "tutorial.purge.title": "从历史记录中移除文件",
   "tutorial.purge.body":
-    "在详情面板中，对 secrets.env 选择“从历史记录中移除文件”并确认。这个提交(Commit)及之后的提交都会被重写。",
-  "tutorial.purge.hint": "把 secrets.env 从历史记录中移除。",
+    "在详情面板中，将鼠标移到 secrets.env 上，按下垃圾桶按钮(“从历史记录中移除文件”)并确认。这个提交(Commit)及之后的提交都会被重写。",
+  "tutorial.purge.hint": "将鼠标移到 secrets.env 上，按下它的垃圾桶按钮。",
   "tutorial.addFile.title": "把文件添加到过去的提交(Commit)",
   "tutorial.addFile.body":
-    "你的工作文件夹中已有安全的模板 secrets.example.env。在详情面板中选择“添加文件”，把它加入“Add config”提交(Commit)。",
+    "你的工作文件夹中已有安全的模板 secrets.example.env。在详情面板中按下“添加文件”，从列表中选择 secrets.example.env 并确认，它就会加入“Add config”提交(Commit)。",
   "tutorial.addFile.hint":
-    "把 secrets.example.env 添加到“Add config”提交(Commit)。",
+    "按下“添加文件”，再从列表中选择 secrets.example.env。",
   "tutorial.reword.title": "修正提交(Commit)信息",
   "tutorial.reword.body":
     "提交(Commit)“Add drak theme”有个拼写错误。选中它，在详情面板中选择“编辑提交信息”，改成“Add dark theme”。",

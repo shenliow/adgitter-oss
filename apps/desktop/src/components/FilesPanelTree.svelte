@@ -116,6 +116,7 @@
         {/if}
         {#if onStage}
           <button
+            data-tutorial="file-stage"
             title={t('files.stage')}
             onclick={() => onStage?.(n.change.path)}>+</button
           >

@@ -224,6 +224,8 @@ const OPENED_LATER = [
   '[data-tutorial="confirm-rewrite"]',
   '[data-tutorial="create-commit-dialog"]',
   '[data-tutorial="files-panel"]',
+  '[data-tutorial="file-stage"]',
+  '[data-tutorial-addfile="secrets.example.env"]',
   '[data-tutorial="commit-bar"]',
   '[data-tutorial="merge-handle"]',
   '[data-tutorial="push-force-item"]',
@@ -439,9 +441,20 @@ async function walkthrough(page: Page, w: number, h: number) {
   await expectStep(page, "Make your first commit");
   await hit(page.locator('[data-tutorial="toolbar-files"]'));
   const panel = page.locator('[data-tutorial="files-panel"]');
-  const stage = panel.getByRole("button", { name: "+", exact: true });
+  const stage = panel.locator('[data-tutorial="file-stage"]');
+  // The "+" is hover-only in the UI; the step must show it without a hover
+  // (a real user has no idea where to look) and ring it.
   await expect(stage.first()).toBeVisible();
+  await expect(stage.first().locator("..")).toHaveCSS("opacity", "1");
+  await expect(
+    page.locator("[data-tutorial-overlay] rect.control-ring").first(),
+  ).toBeVisible();
   while ((await stage.count()) > 0) {
+    // Then act like a user: hover the row, press the ringed control.
+    await stage
+      .first()
+      .locator("xpath=ancestor::div[contains(@class,'file')][1]")
+      .hover();
     await hit(stage.first());
     await page.waitForTimeout(150);
   }
@@ -451,8 +464,8 @@ async function walkthrough(page: Page, w: number, h: number) {
 
   await expectStep(page, "A busier history");
   await expect(chip(page, "feature/login")).toBeVisible();
-  // The files panel close button sits inside the graph hole geometrically.
-  await hit(panel.locator("button.close"));
+  // The step closes the Files panel itself: it would cover the graph.
+  await expect(panel).toBeHidden();
   await next(page);
 
   // 7a / 7b
@@ -526,19 +539,28 @@ async function walkthrough(page: Page, w: number, h: number) {
   await hit(row(page, addConfig), { position: { x: 30, y: 20 } });
   await expectStep(page, "Purge a file from history");
   const secretRow = page.locator('[data-tutorial-file="secrets.env"]');
+  const purge = secretRow.locator('[data-tutorial="detail-purge"]');
+  // Ringed and visible before any hover; then hover and press it.
+  await expect(purge.locator("..")).toHaveCSS("opacity", "1");
+  await expect(
+    page.locator("[data-tutorial-overlay] rect.control-ring").first(),
+  ).toBeVisible();
   await secretRow.hover();
-  await hit(secretRow.locator('[data-tutorial="detail-purge"]'));
+  await hit(purge);
   await hit(confirmRewrite(page));
 
   // 15 add file
   await expectStep(page, "Add a file to a past commit");
+  // No re-click of the commit row: after the purge the details panel must
+  // already follow the rewritten "Add config", as it does for a real user.
   const addConfig2 = onBranch("feature/theme", "Add config");
   const details = page.locator('[data-tutorial="commit-details"]');
-  const shown = await details.locator(".hash-btn").getAttribute("title");
-  if (!shown?.includes(addConfig2))
-    await hit(row(page, addConfig2), { position: { x: 30, y: 20 } });
+  await expect(details.locator(".hash-btn")).toHaveAttribute(
+    "title",
+    new RegExp(addConfig2),
+  );
   await hit(page.locator('[data-tutorial="detail-add-file"]'));
-  await hit(page.locator(".addfile-item", { hasText: "secrets.example.env" }));
+  await hit(page.locator('[data-tutorial-addfile="secrets.example.env"]'));
   await hit(confirmRewrite(page));
 
   // 16 reword

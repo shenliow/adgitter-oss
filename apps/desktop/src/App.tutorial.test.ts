@@ -577,6 +577,30 @@ describe("leaving the tutorial", () => {
   });
 });
 
+describe("side panels around the first commit", () => {
+  const filesPanel = () =>
+    document.querySelector('[data-tutorial="files-panel"]');
+
+  it("the Files panel stays open through the commit step and closes when the next step starts", async () => {
+    const host = await mountApp();
+    await click(host.querySelector('[data-tutorial="toolbar-files"]'));
+    await settleAll();
+    expect(filesPanel()).not.toBeNull();
+
+    // Step 5 needs the panel: entering it must not close it.
+    await appExports().startTutorial("first-commit");
+    await settleAll();
+    expect(coachTitle()).toBe(tt("tutorial.firstCommit.title"));
+    expect(filesPanel()).not.toBeNull();
+
+    // The step after it points at the graph, which the panel would cover.
+    await appExports().startTutorial("seed-history");
+    await settleAll();
+    expect(coachTitle()).toBe(tt("tutorial.seedHistory.title"));
+    await vi.waitFor(() => expect(filesPanel()).toBeNull());
+  });
+});
+
 describe("spotlight targets exist in the real DOM", () => {
   it("every static step target and the per-commit / branch / file anchors render", async () => {
     const host = await mountApp();

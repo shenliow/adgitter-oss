@@ -1075,9 +1075,9 @@ export const de: Catalog = {
     "Fahre mit der Maus über die Spitze eines Branches, dann erscheint darüber ein kleiner runder Griff. Ziehe diesen Griff auf die Spitze eines anderen Branches, um die beiden zusammenzuführen.",
   "tutorial.firstCommit.title": "Deinen ersten Commit erstellen",
   "tutorial.firstCommit.body":
-    "ADGitter hat der Demo ein paar neue Dateien hinzugefügt. Öffne das Panel „Geänderte Dateien“, stelle die Dateien bereit, gib eine Nachricht ein und committe.",
+    "ADGitter hat der Demo ein paar neue Dateien hinzugefügt. Öffne das Panel „Geänderte Dateien“, fahre mit der Maus über jede Datei, drücke ihre „+“-Schaltfläche zum Bereitstellen, gib dann eine Nachricht ein und committe.",
   "tutorial.firstCommit.hint":
-    "Öffne das Panel „Geänderte Dateien“, stelle die Dateien bereit und committe dann.",
+    "Fahre über eine Datei und drücke ihre „+“-Schaltfläche zum Bereitstellen, dann committe.",
   "tutorial.seedHistory.title": "Ein belebterer Verlauf",
   "tutorial.seedHistory.body":
     "ADGitter hat zum Üben weitere Commits, drei Branches und zwei Tags hinzugefügt. Sieh dich um und klicke dann auf „Weiter“.",
@@ -1131,13 +1131,14 @@ export const de: Catalog = {
   "tutorial.openDetail.hint": "Klicke auf den Commit „Add config“.",
   "tutorial.purge.title": "Eine Datei aus dem Verlauf entfernen",
   "tutorial.purge.body":
-    "Wähle im Detail-Panel bei secrets.env „Datei aus Verlauf entfernen“ und bestätige. Dieser Commit und alle späteren werden neu geschrieben.",
-  "tutorial.purge.hint": "Entferne secrets.env aus dem Verlauf.",
+    "Fahre im Detail-Panel über secrets.env und drücke die Papierkorb-Schaltfläche („Datei aus Verlauf entfernen“), dann bestätige. Dieser Commit und alle späteren werden neu geschrieben.",
+  "tutorial.purge.hint":
+    "Fahre über secrets.env und drücke die Papierkorb-Schaltfläche.",
   "tutorial.addFile.title": "Eine Datei zu einem früheren Commit hinzufügen",
   "tutorial.addFile.body":
-    "In deinem Arbeitsordner liegt jetzt eine sichere Vorlage, secrets.example.env. Wähle im Detail-Panel „Datei hinzufügen“ und füge sie dem Commit „Add config“ hinzu.",
+    "In deinem Arbeitsordner liegt jetzt eine sichere Vorlage, secrets.example.env. Drücke im Detail-Panel „Datei hinzufügen“, wähle secrets.example.env aus der Liste und bestätige. Sie wird dem Commit „Add config“ hinzugefügt.",
   "tutorial.addFile.hint":
-    "Füge secrets.example.env zum Commit „Add config“ hinzu.",
+    "Drücke „Datei hinzufügen“ und wähle secrets.example.env aus der Liste.",
   "tutorial.reword.title": "Eine Commit-Nachricht korrigieren",
   "tutorial.reword.body":
     "Der Commit „Add drak theme“ enthält einen Tippfehler. Wähle ihn aus, klicke in seinem Detailbereich auf „Commit-Nachricht bearbeiten“ und ändere sie in „Add dark theme“.",

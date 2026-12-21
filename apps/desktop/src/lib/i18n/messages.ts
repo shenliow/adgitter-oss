@@ -1184,9 +1184,9 @@ export const en = {
     "Hover over a branch tip to show a round handle. Drag the handle onto another branch tip to merge the two.",
   "tutorial.firstCommit.title": "Make your first commit",
   "tutorial.firstCommit.body":
-    "ADGitter added a few new files to the demo. Open the Changed files panel, stage the files, enter a message and commit.",
+    "ADGitter added a few new files to the demo. Open the Changed files panel, hover over each file and press its “+” button to stage it, then enter a message and commit.",
   "tutorial.firstCommit.hint":
-    "Open the Changed files panel, stage the files, then commit.",
+    "Hover over a file and press its “+” button to stage it, then commit.",
   "tutorial.seedHistory.title": "A busier history",
   "tutorial.seedHistory.body":
     "ADGitter added more commits, three branches and two tags to practice on. Look around, then click Next.",
@@ -1237,13 +1237,13 @@ export const en = {
   "tutorial.openDetail.hint": "Click the “Add config” commit.",
   "tutorial.purge.title": "Purge a file from history",
   "tutorial.purge.body":
-    "In the details panel, choose “Remove file from history” on secrets.env, then confirm. This commit and all later ones are rewritten.",
-  "tutorial.purge.hint": "Remove secrets.env from history.",
+    "In the details panel, hover over secrets.env and press the trash button (“Remove file from history”), then confirm. This commit and all later ones are rewritten.",
+  "tutorial.purge.hint": "Hover over secrets.env and press its trash button.",
   "tutorial.addFile.title": "Add a file to a past commit",
   "tutorial.addFile.body":
-    "A safe template, secrets.example.env, is now in your working folder. In the details panel, choose “Add file” and add it to the “Add config” commit.",
+    "A safe template, secrets.example.env, is now in your working folder. In the details panel, press “Add file”, pick secrets.example.env from the list, then confirm. It is added to the “Add config” commit.",
   "tutorial.addFile.hint":
-    "Add secrets.example.env to the “Add config” commit.",
+    "Press “Add file”, then pick secrets.example.env from the list.",
   "tutorial.reword.title": "Fix a commit message",
   "tutorial.reword.body":
     "The commit “Add drak theme” has a typo. Select it, choose “Edit commit message” in its details panel and change it to “Add dark theme”.",
@@ -2269,9 +2269,9 @@ const zhHant: Catalog = {
     "將滑鼠移到分支(Branch)最新的提交上，會出現圓形把手。把把手拖到另一個分支的最新提交上，即可合併(Merge)兩者。",
   "tutorial.firstCommit.title": "完成第一次提交(Commit)",
   "tutorial.firstCommit.body":
-    "ADGitter 已在示範儲存庫加入幾個新檔案。開啟「變更的檔案」面板，暫存(Stage)檔案，輸入訊息後提交(Commit)。",
+    "ADGitter 已在示範儲存庫加入幾個新檔案。開啟「變更的檔案」面板，將滑鼠移到每個檔案上，按下它的「+」按鈕來暫存(Stage)，再輸入訊息並提交(Commit)。",
   "tutorial.firstCommit.hint":
-    "開啟「變更的檔案」面板，暫存(Stage)檔案，然後提交(Commit)。",
+    "將滑鼠移到檔案上，按下它的「+」按鈕暫存(Stage)，然後提交(Commit)。",
   "tutorial.seedHistory.title": "更豐富的歷史",
   "tutorial.seedHistory.body":
     "ADGitter 已加入更多提交(Commit)、三個分支(Branch)和兩個標籤(Tag)供你練習。瀏覽一下，再按「下一步」。",
@@ -2321,13 +2321,13 @@ const zhHant: Catalog = {
   "tutorial.openDetail.hint": "點擊「Add config」提交(Commit)。",
   "tutorial.purge.title": "從歷史紀錄移除檔案",
   "tutorial.purge.body":
-    "在詳細資料面板中，對 secrets.env 選擇「從歷史紀錄移除此檔案」並確認。這個提交(Commit)及之後的提交都會被重寫。",
-  "tutorial.purge.hint": "把 secrets.env 從歷史紀錄移除。",
+    "在詳細資料面板中，將滑鼠移到 secrets.env 上，按下垃圾桶按鈕(「從歷史紀錄移除此檔案」)並確認。這個提交(Commit)及之後的提交都會被重寫。",
+  "tutorial.purge.hint": "將滑鼠移到 secrets.env 上，按下它的垃圾桶按鈕。",
   "tutorial.addFile.title": "把檔案加入過去的提交(Commit)",
   "tutorial.addFile.body":
-    "你的工作資料夾中已有安全的範本 secrets.example.env。在詳細資料面板選擇「新增檔案」，把它加入「Add config」提交(Commit)。",
+    "你的工作資料夾中已有安全的範本 secrets.example.env。在詳細資料面板按下「新增檔案」，從清單中選擇 secrets.example.env 並確認，它就會加入「Add config」提交(Commit)。",
   "tutorial.addFile.hint":
-    "把 secrets.example.env 加入「Add config」提交(Commit)。",
+    "按下「新增檔案」，再從清單中選擇 secrets.example.env。",
   "tutorial.reword.title": "修正提交(Commit)訊息",
   "tutorial.reword.body":
     "提交(Commit)「Add drak theme」有個錯字。選取它，在詳細資料面板中選擇「編輯提交訊息」，改成「Add dark theme」。",

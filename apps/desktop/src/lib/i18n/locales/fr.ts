@@ -1069,9 +1069,9 @@ export const fr: Catalog = {
     "Survolez la pointe d'une branche : une petite poignée ronde apparaît au-dessus. Faites glisser cette poignée sur la pointe d'une autre branche pour fusionner les deux.",
   "tutorial.firstCommit.title": "Faire votre premier commit",
   "tutorial.firstCommit.body":
-    "ADGitter a ajouté quelques fichiers à la démo. Ouvrez le panneau « Fichiers modifiés », indexez les fichiers, saisissez un message et validez.",
+    "ADGitter a ajouté quelques fichiers à la démo. Ouvrez le panneau « Fichiers modifiés », survolez chaque fichier et appuyez sur son bouton « + » pour l'indexer, puis saisissez un message et validez.",
   "tutorial.firstCommit.hint":
-    "Ouvrez le panneau « Fichiers modifiés », indexez les fichiers, puis faites le commit.",
+    "Survolez un fichier et appuyez sur son bouton « + » pour l'indexer, puis faites le commit.",
   "tutorial.seedHistory.title": "Un historique plus fourni",
   "tutorial.seedHistory.body":
     "ADGitter a ajouté des commits, trois branches et deux tags pour vous entraîner. Jetez un œil, puis cliquez sur « Suivant ».",
@@ -1125,13 +1125,14 @@ export const fr: Catalog = {
   "tutorial.openDetail.hint": "Cliquez sur le commit « Add config ».",
   "tutorial.purge.title": "Supprimer un fichier de l'historique",
   "tutorial.purge.body":
-    "Dans le panneau de détails, choisissez « Supprimer le fichier de l'historique » sur secrets.env, puis confirmez. Ce commit et tous les suivants sont réécrits.",
-  "tutorial.purge.hint": "Supprimez secrets.env de l'historique.",
+    "Dans le panneau de détails, survolez secrets.env et appuyez sur le bouton corbeille (« Supprimer le fichier de l'historique »), puis confirmez. Ce commit et tous les suivants sont réécrits.",
+  "tutorial.purge.hint":
+    "Survolez secrets.env et appuyez sur son bouton corbeille.",
   "tutorial.addFile.title": "Ajouter un fichier à un ancien commit",
   "tutorial.addFile.body":
-    "Un modèle sûr, secrets.example.env, se trouve maintenant dans votre dossier de travail. Dans le panneau de détails, choisissez « Ajouter un fichier » et ajoutez-le au commit « Add config ».",
+    "Un modèle sûr, secrets.example.env, se trouve maintenant dans votre dossier de travail. Dans le panneau de détails, appuyez sur « Ajouter un fichier », choisissez secrets.example.env dans la liste, puis confirmez. Il est ajouté au commit « Add config ».",
   "tutorial.addFile.hint":
-    "Ajoutez secrets.example.env au commit « Add config ».",
+    "Appuyez sur « Ajouter un fichier », puis choisissez secrets.example.env dans la liste.",
   "tutorial.reword.title": "Corriger un message de commit",
   "tutorial.reword.body":
     "Le commit « Add drak theme » contient une faute de frappe. Sélectionnez-le, choisissez « Modifier le message de commit » dans son panneau de détails et remplacez-le par « Add dark theme ».",

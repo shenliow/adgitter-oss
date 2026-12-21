@@ -100,6 +100,11 @@ export interface TutorialStep {
   allowKeys?: string[];
   /** Spotlight selectors. Empty ⇒ full block with a centred card. */
   targets(view: TutorialRepoView | null, ctx: TutorialCtx): string[];
+  /** Exact controls to ring and reveal (see `TutorialPresentation.controls`);
+   *  the engine adds them to the holes. */
+  controls?(view: TutorialRepoView | null, ctx: TutorialCtx): string[];
+  /** Close App's side panels when this step starts. */
+  closePanels?: boolean;
   /** May this user action run now? (`tutorial-nav` is handled by the engine.) */
   allows(
     action: TutorialAction,
@@ -148,6 +153,9 @@ export const commitSel = (sha: string) =>
 export const branchSel = (name: string) =>
   `[data-tutorial-branch="${esc(name)}"]`;
 export const fileSel = (path: string) => `[data-tutorial-file="${esc(path)}"]`;
+/** The "Add file" picker's row for `path` (it opens with the picker). */
+export const addFileItemSel = (path: string) =>
+  `[data-tutorial-addfile="${esc(path)}"]`;
 const T = tutorialTarget;
 
 /**
@@ -387,6 +395,9 @@ export const STEPS: TutorialStep[] = [
       T("create-commit"),
       T("create-commit-dialog"),
     ],
+    // The "+" next to each file only shows on hover: ring it and force it
+    // visible so nobody has to guess where it is.
+    controls: () => [T("file-stage")],
     async setup(host, ctx) {
       ctx.seededFiles = await host.seedFiles(ctx.repoPath);
     },
@@ -413,6 +424,8 @@ export const STEPS: TutorialStep[] = [
     titleKey: "tutorial.seedHistory.title",
     bodyKey: "tutorial.seedHistory.body",
     targets: () => [T("graph")],
+    // The Files panel from step 5 would cover the graph this step shows.
+    closePanels: true,
     async setup(host, ctx) {
       await host.seedHistory(ctx.repoPath);
     },
@@ -674,6 +687,8 @@ export const STEPS: TutorialStep[] = [
         ...CONFIRMS,
       ];
     },
+    // The trash button only shows while its row is hovered.
+    controls: () => [`${fileSel(DEMO.secret)} ${T("detail-purge")}`],
     allows: (a, view) => {
       const sha = addConfigSha(view);
       if (!sha) return false;
@@ -707,6 +722,8 @@ export const STEPS: TutorialStep[] = [
         ...CONFIRMS,
       ];
     },
+    // The button, then (once its picker is open) the template's row in it.
+    controls: () => [T("detail-add-file"), addFileItemSel(DEMO.secretExample)],
     allows: (a, view) => {
       const sha = addConfigSha(view);
       if (!sha) return false;
@@ -734,6 +751,7 @@ export const STEPS: TutorialStep[] = [
         ...CONFIRMS,
       ];
     },
+    controls: () => [T("detail-reword")],
     allows: (a, view) => {
       const sha = typoSha(view);
       if (!sha) return false;

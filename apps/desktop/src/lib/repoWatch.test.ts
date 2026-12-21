@@ -14,6 +14,7 @@ import {
   createRefreshScheduler,
   createFocusGate,
   preserveSelection,
+  findRewrittenTwin,
   DEBOUNCE_MS,
 } from "./repoWatch";
 import type { Commit } from "./ipc";
@@ -118,5 +119,45 @@ describe("preserveSelection", () => {
   });
   it("returns null when nothing selected", () => {
     expect(preserveSelection(null, [commit("abc")])).toBeNull();
+  });
+});
+
+describe("findRewrittenTwin", () => {
+  // A purge keeps author / time / message, so the replacement is an identity
+  // twin of the original — and the original stays LIVE (main, tags and origin
+  // still reach it), so it is not necessarily a ghost.
+  const twin = (sha: string, over: Partial<Commit> = {}): Commit => ({
+    ...commit("Add config"),
+    sha,
+    timestamp: 5,
+    ...over,
+  });
+  const old = twin("old");
+
+  it("returns the replacement that appeared, not the live original", () => {
+    const next = [twin("new"), twin("old")];
+    expect(findRewrittenTwin(old, next, new Set(["old"]))?.sha).toBe("new");
+    // order of the twins in the list does not matter
+    expect(
+      findRewrittenTwin(old, [...next].reverse(), new Set(["old"]))?.sha,
+    ).toBe("new");
+  });
+
+  it("never picks a ghost or a commit that already existed", () => {
+    const next = [twin("g", { ghost: true }), twin("other"), twin("old")];
+    expect(
+      findRewrittenTwin(old, next, new Set(["old", "other"])),
+    ).toBeUndefined();
+  });
+
+  it("is undefined when the rewrite changed nothing", () => {
+    expect(
+      findRewrittenTwin(old, [twin("old")], new Set(["old"])),
+    ).toBeUndefined();
+  });
+
+  it("does not match a different commit with the same subject", () => {
+    const next = [twin("new", { timestamp: 9 }), twin("old")];
+    expect(findRewrittenTwin(old, next, new Set(["old"]))).toBeUndefined();
   });
 });

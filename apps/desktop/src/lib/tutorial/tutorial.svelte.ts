@@ -153,7 +153,10 @@ export function createTutorial(
     if (tick < 0) return null;
     const step = steps[index];
     if (!step) return null;
-    const targets = step.targets(host.repoView(), ctx);
+    const controls = step.controls?.(host.repoView(), ctx) ?? [];
+    // Controls are holes too: input must reach the button the ring marks.
+    const base = step.targets(host.repoView(), ctx);
+    const targets = [...base, ...controls.filter((c) => !base.includes(c))];
     return {
       id: step.id,
       index: step.n,
@@ -163,6 +166,8 @@ export function createTutorial(
       hintKey: busy ? "tutorial.hint.busy" : step.hintKey,
       mode: step.mode,
       targets,
+      controls,
+      closePanels: step.closePanels,
       placement: step.placement ?? (targets.length ? "auto" : "center"),
       allowKeys: step.allowKeys,
       busy,
@@ -340,7 +345,16 @@ export function createTutorial(
     let ok = false;
     if (!busy && !error && step?.mode === "action")
       ok = step.allows(action, host.repoView(), ctx);
-    if (!ok) flashBlocked();
+    if (!ok) {
+      // Dev builds only: say what was refused and what the step expected, so a
+      // "blocked a correct click" report can be diagnosed from the console.
+      if (import.meta.env.DEV)
+        console.debug("[tutorial] refused", action, {
+          step: step?.id,
+          targets: step?.targets(host.repoView(), ctx),
+        });
+      flashBlocked();
+    }
     return ok;
   }
 
