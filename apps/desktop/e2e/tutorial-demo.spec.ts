@@ -67,6 +67,24 @@ function gitOrNull(dir: string, args: string[]): string | null {
   }
 }
 
+/** Can this process create symlinks? Windows only lets an unprivileged user
+ *  do so in Developer Mode, so the cases that need one skip (with this
+ *  reason) instead of failing in their own setup. */
+const canSymlink = (() => {
+  const dir = mkdtempSync(join(tmpdir(), "adgitter-e2e-symlink-"));
+  try {
+    mkdirSync(join(dir, "target"));
+    symlinkSync(join(dir, "target"), join(dir, "link"));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+})();
+const NO_SYMLINKS =
+  "this OS refuses to create symlinks (Windows: enable Developer Mode)";
+
 let root: string;
 let base: string;
 let bridge: Bridge;
@@ -1008,6 +1026,7 @@ test.describe("path confinement (refuses anything outside <base>/demo-<ms>/repo)
   });
 
   test("write_file refuses symlink escapes", () => {
+    test.skip(!canSymlink, NO_SYMLINKS);
     const { repo } = demoWithC2();
     const outside = join(root, "outside");
     mkdirSync(outside);
@@ -1093,6 +1112,10 @@ test.describe("path confinement (refuses anything outside <base>/demo-<ms>/repo)
         ),
       );
     }
+    // Compare the directory's real entries rather than probing each name:
+    // on NTFS `GIT~1` is the 8.3 alias of the existing `.git`, so a probe
+    // would "find" it without anything having been written.
+    const entries = readdirSync(repo);
     for (const stray of [
       ".git.",
       ".git ",
@@ -1101,7 +1124,7 @@ test.describe("path confinement (refuses anything outside <base>/demo-<ms>/repo)
       "notes:1.md",
       "dir:x",
     ]) {
-      expect(existsSync(join(repo, stray)), `${stray} was created`).toBe(false);
+      expect(entries, `${stray} was created`).not.toContain(stray);
     }
     expect(readFileSync(join(repo, ".git/config"), "utf8")).not.toContain(
       "pwned",
@@ -1224,6 +1247,7 @@ test.describe("path confinement (refuses anything outside <base>/demo-<ms>/repo)
     });
 
     test("a symlinked .git is refused", () => {
+      test.skip(!canSymlink, NO_SYMLINKS);
       enclose();
       const { repoPath: repo } = call<DemoRepo>("tutorial_demo_create");
       rmSync(join(repo, ".git"), { recursive: true, force: true });
@@ -1293,11 +1317,12 @@ test.describe("stale demo cleanup", () => {
     writeFileSync(join(base, "notes.txt"), "keep");
     // A *file* named like a demo is not a demo directory.
     writeFileSync(join(base, "demo-777"), "keep");
-    // A symlink named like a demo: never followed, never removed.
+    // A symlink named like a demo: never followed, never removed. (Only where
+    // the OS lets us make one; the rest of the cleanup is checked regardless.)
     const outside = join(root, "outside");
     mkdirSync(outside);
     writeFileSync(join(outside, "precious.txt"), "precious");
-    symlinkSync(outside, join(base, "demo-123"));
+    if (canSymlink) symlinkSync(outside, join(base, "demo-123"));
 
     const fresh = call<DemoRepo>("tutorial_demo_create");
 
@@ -1313,7 +1338,9 @@ test.describe("stale demo cleanup", () => {
     }
     expect(readFileSync(join(base, "notes.txt"), "utf8")).toBe("keep");
     expect(readFileSync(join(base, "demo-777"), "utf8")).toBe("keep");
-    expect(lstatSync(join(base, "demo-123")).isSymbolicLink()).toBe(true);
+    if (canSymlink) {
+      expect(lstatSync(join(base, "demo-123")).isSymbolicLink()).toBe(true);
+    }
     expect(readFileSync(join(outside, "precious.txt"), "utf8")).toBe(
       "precious",
     );

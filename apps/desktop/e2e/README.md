@@ -109,6 +109,18 @@ pnpm --filter desktop e2e:ui       # Playwright's interactive UI mode
 pnpm --filter desktop exec playwright install chromium
 ```
 
+**Requires git >= 2.40 on `PATH`**: the bridge replays history with
+`git merge-tree --write-tree --merge-base`. `e2e/global-setup.ts` checks this
+before any spec runs. Ubuntu 22.04 ships 2.34 — upgrade with
+`sudo add-apt-repository ppa:git-core/ppa && sudo apt-get install git`.
+On Linux, Chromium also needs `libnss3`/`libnspr4`
+(`pnpm --filter desktop exec playwright install-deps chromium` installs
+everything it needs).
+
+The suite is independent of your git config's line endings: it pins
+`core.autocrlf=false` for every git it spawns (`playwright.config.ts`). On
+Windows, the specs that create symlinks are skipped unless Developer Mode is on.
+
 `pnpm e2e` starts its own dev server (`vite.e2e.config.ts` on port 4173) via
 Playwright's `webServer` config and tears it down after — no manual `pnpm dev`
 needed first. These specs are **not** part of `pnpm test` (vitest) — they

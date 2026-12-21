@@ -8,9 +8,19 @@ import { defineConfig, devices } from "@playwright/test";
  * shim under `e2e/shims/` that routes `invoke()` to the Node-side git bridge
  * (`e2e/bridge.ts`).
  */
+
+// Specs assert the exact bytes git writes, so the developer's own git config
+// must not rewrite them: Git for Windows installs with core.autocrlf=true,
+// which turns LF into CRLF on checkout. Pin it off for every git this process,
+// its workers and the bridge spawn (GIT_CONFIG_COUNT wins over all config files).
+process.env.GIT_CONFIG_COUNT = "1";
+process.env.GIT_CONFIG_KEY_0 = "core.autocrlf";
+process.env.GIT_CONFIG_VALUE_0 = "false";
+
 export default defineConfig({
   testDir: "e2e",
   testMatch: "*.spec.ts",
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
