@@ -40,7 +40,7 @@ describe("ad gate", () => {
     expect(saved.crashReports).toBe("declined"); // untouched
   });
 
-  it("never asks in a build without Carbon codes, and shows no strip", async () => {
+  it("never asks in a build without Carbon codes, whose strip is a house ad", async () => {
     vi.stubEnv("VITE_CARBON_SERVE", "");
     vi.stubEnv("VITE_CARBON_PLACEMENT", "");
     const h = await mountApp({
@@ -49,7 +49,14 @@ describe("ad gate", () => {
     });
     await settle();
     expect(gate(h)).toBeNull();
-    expect(h.ownerDocument.querySelector(".ad")).toBeNull();
+    expect(h.ownerDocument.querySelector(".ad .house")).not.toBeNull();
+    expect(h.ownerDocument.querySelector("iframe.ad-frame")).toBeNull();
+    // Its buttons are wired to Settings.
+    h.ownerDocument.querySelector<HTMLButtonElement>(".ad .remove")!.click();
+    await settle();
+    expect(
+      h.ownerDocument.querySelector(".tabs button.active")?.textContent?.trim(),
+    ).toBe("Plan");
     // Nothing was decided on the user's behalf either.
     const calls = settingsApi.saveSettings.mock.calls;
     expect(calls.every(([s]) => s.adConsent === "unset")).toBe(true);

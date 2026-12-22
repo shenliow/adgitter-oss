@@ -420,6 +420,24 @@ for (const [w, h] of [
     await walkthrough(page, w, h);
   });
 
+// The bridge's licence is a paid one, so only this run has the free tier's ad
+// strip in play: it must not take the room the steps need.
+test("walkthrough at 1024×700 on the free tier", async ({ page }) => {
+  // DEV_PLAN_STORAGE_KEY in src/lib/devPlan.svelte.ts.
+  await page.addInitScript(() =>
+    localStorage.setItem("adgitter.dev.plan-override", "free"),
+  );
+  await walkthrough(page, 1024, 700);
+  // The override took: this really was the free tier. (Not a static import
+  // specifier, so TypeScript doesn't try to resolve the dev server's URL.)
+  const license = "/src/lib/license.svelte.ts";
+  const plan = await page.evaluate(
+    async (url) => (await import(url)).getPlan(),
+    license,
+  );
+  expect(plan).toBe("free");
+});
+
 async function walkthrough(page: Page, w: number, h: number) {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: w, height: h });

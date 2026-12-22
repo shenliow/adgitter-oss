@@ -659,6 +659,14 @@ export const fr: Catalog = {
   "ad.fallback":
     "Cet espace publicitaire finance la version gratuite d’ADGitter. Passez à une formule payante pour le retirer.",
   "ad.remove": "Retirer la publicité",
+  "ad.house.support.title": "Vous aimez ADGitter ?",
+  "ad.house.support.body":
+    "Un forfait payant retire cette bannière et nous aide à continuer d’améliorer l’application.",
+  "ad.house.plans": "Voir les forfaits",
+  "ad.house.themes.title": "Donnez un nouveau style à votre graphe",
+  "ad.house.themes.body":
+    "Changez le thème du graphe dans les paramètres. Les thèmes intégrés sont gratuits.",
+  "ad.house.themes.cta": "Choisir un thème",
   "crashConsent.label": "Rapports d’erreur",
   "crashConsent.message":
     "Envoyer des rapports de plantage et d'erreur pour nous aider à corriger les problèmes ? Ils passent par Sentry, les adresses e-mail et chemins de fichiers sont retirés, et votre code n'est jamais inclus. Vous pouvez changer cela dans Paramètres → Confidentialité.",
