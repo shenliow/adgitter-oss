@@ -104,6 +104,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: adgitter-${{ runner.os }}
+          # Bundles are ~100 MB per OS and every push to main makes a set:
+          # keep them briefly so they never fill the Actions storage quota.
+          retention-days: 3
           # Each OS produces only its own formats; the others match nothing.
           path: |
             target/release/bundle/dmg/*.dmg
@@ -134,5 +137,6 @@ jobs:
         if: failure()
         with:
           name: playwright-traces
+          retention-days: 7
           path: apps/desktop/test-results/
           if-no-files-found: ignore
