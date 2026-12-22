@@ -891,7 +891,7 @@ export const de: Catalog = {
   "error.LOCKED":
     "Ein anderer Git-Prozess verwendet dieses Repository — warten Sie, bis er fertig ist (oder entfernen Sie die verwaiste .lock-Datei), und versuchen Sie es erneut",
   "error.UNCOMMITTED_CHANGES":
-    "Ihre lokalen Änderungen würden überschrieben — committen oder stashen Sie sie zuerst",
+    "Sie haben nicht committete Änderungen, die dabei überschrieben würden. Committen oder stashen Sie sie und versuchen Sie es erneut.",
   "error.ALREADY_EXISTS": "Dieser Name existiert bereits",
   "error.INVALID_NAME": "Kein gültiger Name",
   "error.FILE_ACCESS_DENIED":

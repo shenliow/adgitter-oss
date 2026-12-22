@@ -857,7 +857,7 @@ export const ko: Catalog = {
   "error.LOCKED":
     "다른 Git 프로세스가 이 저장소를 사용 중입니다 — 끝날 때까지 기다리거나 남은 .lock 파일을 삭제한 뒤 다시 시도하세요",
   "error.UNCOMMITTED_CHANGES":
-    "로컬 변경 사항을 덮어쓰게 됩니다 — 먼저 커밋하거나 스태시하세요",
+    "커밋하지 않은 변경 사항이 있어 이 작업이 덮어쓰게 됩니다. 커밋하거나 스태시한 뒤 다시 시도하세요.",
   "error.ALREADY_EXISTS": "같은 이름이 이미 있습니다",
   "error.INVALID_NAME": "올바른 이름이 아닙니다",
   "error.FILE_ACCESS_DENIED":

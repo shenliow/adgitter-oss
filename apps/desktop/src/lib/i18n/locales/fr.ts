@@ -885,7 +885,7 @@ export const fr: Catalog = {
   "error.LOCKED":
     "Un autre processus Git utilise ce dépôt — attendez qu'il se termine (ou supprimez le fichier .lock resté en place), puis réessayez",
   "error.UNCOMMITTED_CHANGES":
-    "Vos modifications locales seraient écrasées — committez-les ou mettez-les de côté (stash) d'abord",
+    "Cette opération écraserait vos modifications non validées. Committez-les ou mettez-les de côté (stash), puis réessayez.",
   "error.ALREADY_EXISTS": "Ce nom existe déjà",
   "error.INVALID_NAME": "Nom invalide",
   "error.FILE_ACCESS_DENIED":

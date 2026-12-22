@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { localizedError } from "./errors";
+import { errorSeverity, localizedError } from "./errors";
 import { setLocale } from "./index.svelte";
 import { catalogs, en } from "./messages";
 import { AuthError } from "../http/transport";
@@ -197,5 +197,36 @@ describe("localizedError — hints for expected failures", () => {
 
   it("an issue tracker rejecting the token points at its settings", () => {
     expect(localizedError(new AuthError(401))).toBe(en["error.TRACKER_AUTH"]);
+  });
+});
+
+describe("expected refusals", () => {
+  const dirty = {
+    code: "UNCOMMITTED_CHANGES" as const,
+    message: "git error: 1 conflict prevents checkout; class=Checkout (20)",
+  };
+
+  it("shows UNCOMMITTED_CHANGES without the raw libgit2 detail", () => {
+    expect(localizedError(dirty)).toBe(
+      "You have uncommitted changes that this would overwrite. Commit or stash them, then try again.",
+    );
+    setLocale("zh-Hant");
+    expect(localizedError(dirty)).not.toContain("git error");
+  });
+
+  it("rates the refusals the user can fix as warnings", () => {
+    expect(errorSeverity(dirty)).toBe("warning");
+    expect(
+      errorSeverity({
+        code: "UNTRACKED_WOULD_BE_OVERWRITTEN",
+        message: "x",
+      }),
+    ).toBe("warning");
+  });
+
+  it("rates everything else as an error", () => {
+    expect(errorSeverity({ code: "GIT_ERROR", message: "x" })).toBe("error");
+    expect(errorSeverity(new Error("boom"))).toBe("error");
+    expect(errorSeverity("boom")).toBe("error");
   });
 });

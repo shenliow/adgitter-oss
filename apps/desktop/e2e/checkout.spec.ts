@@ -9,6 +9,8 @@
  * system `git` CLI, not a UI toast.
  */
 import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, expect } from "./helpers";
 
 function currentBranch(dir: string): string {
@@ -38,6 +40,23 @@ test.describe("checkout", () => {
     await chip.dblclick();
 
     await expect.poll(() => currentBranch(repo.dir)).toBe(repo.topicBranch);
+  });
+
+  test("a checkout that would overwrite local edits warns without raw git detail", async ({
+    page,
+    repo,
+  }) => {
+    writeFileSync(join(repo.dir, "file.txt"), "local edit\n");
+
+    await page
+      .locator(`.chip-branch[title^="${repo.topicBranch} "]`)
+      .dblclick();
+
+    const toast = page.locator(".toast.warning");
+    await expect(toast).toContainText("Commit or stash them, then try again.");
+    await expect(toast).not.toContainText("git");
+    await expect(page.locator(".toast.error")).toHaveCount(0);
+    expect(currentBranch(repo.dir)).toBe("main");
   });
 
   test("double-clicking a branch row in the Branches panel checks it out for real", async ({

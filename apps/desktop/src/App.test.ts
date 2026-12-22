@@ -1834,6 +1834,23 @@ describe("App — conflict resolution mode", () => {
     expect(banner(h)).not.toBeNull();
   });
 
+  it("a checkout refused for uncommitted changes shows a warning, not an error", async () => {
+    const h = await mountApp();
+    ipc.checkout.mockRejectedValue({
+      code: "UNCOMMITTED_CHANGES",
+      message: "git error: 1 conflict prevents checkout",
+    });
+    h.querySelector<SVGElement>(
+      '.chip-branch[title^="feature "]',
+    )!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await settle();
+    expect(ipc.checkout).toHaveBeenCalledWith(REPO_PATH, "feature");
+
+    expect(h.querySelector(".toast.warning")).not.toBeNull();
+    expect(h.querySelector(".toast.error")).toBeNull();
+    expect(errorToast(h)).not.toContain("git error");
+  });
+
   it("UNTRACKED_WOULD_BE_OVERWRITTEN lists the paths (truncated when long)", async () => {
     const h = await mountApp();
     ipc.merge.mockRejectedValue({

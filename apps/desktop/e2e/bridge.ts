@@ -292,7 +292,22 @@ function listRefs(repoPath: string): RefListDto {
 // ---------------------------------------------------------------------------
 
 function checkout(repoPath: string, target: string): void {
-  git(repoPath, ["checkout", target]);
+  try {
+    git(repoPath, ["checkout", target]);
+  } catch (e) {
+    // Tagged like git-core's refusal, so the UI sees the same code.
+    if (String(e).includes("local changes to the following files")) {
+      // The prefix is how a typed error survives `exposeFunction`
+      // (see `shims/core.ts`).
+      throw new Error(
+        `E2E_IPC_ERROR:${JSON.stringify({
+          code: "UNCOMMITTED_CHANGES",
+          message: "git error: 1 conflict prevents checkout",
+        })}`,
+      );
+    }
+    throw e;
+  }
 }
 
 function createBranch(repoPath: string, name: string, from: string): void {

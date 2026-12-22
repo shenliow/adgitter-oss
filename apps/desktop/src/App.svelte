@@ -134,7 +134,7 @@
   import { effectiveKeymap, dispatchKey } from './lib/keymap';
   import { setLocale, t } from './lib/i18n/index.svelte';
   import { detectBrowserLocale } from './lib/i18n/detect';
-  import { localizedError } from './lib/i18n/errors';
+  import { errorSeverity, localizedError } from './lib/i18n/errors';
   import { configureTelemetry, report, type Transport } from './lib/telemetry';
   import { errorReport, isExpectedError } from './lib/errorReport';
   import type { GraphAnimationHint } from './lib/graphAnimation';
@@ -256,6 +256,9 @@
   let truncated = $state(false);
   let loading = $state(false);
   let error = $state<string | null>(null);
+  // The toast text that is only a warning (see `errorSeverity`). Compared by
+  // value, so any later plain `error = …` is red again without resetting it.
+  let warningText = $state<string | null>(null);
   let ipcOk = $state(false);
 
   let activePanel = $state<'branches' | 'files' | null>(null);
@@ -731,9 +734,15 @@
     report(code, message);
   }
 
+  /** Put a failure in the toast, at the level its code calls for. */
+  function showFailure(e: unknown, message = localizedError(e)) {
+    error = message;
+    warningText = errorSeverity(e) === 'warning' ? message : null;
+  }
+
   /** Show a localized error toast and report it (unless expected). */
   function setError(e: unknown) {
-    error = localizedError(e);
+    showFailure(e);
     reportFailure(e);
     // A mutation refused because an op is paused: make sure the banner shows.
     if (isAdgitterError(e) && e.code === 'OPERATION_IN_PROGRESS') {
@@ -2589,7 +2598,10 @@
       canUndo = true;
       await refresh();
     } catch (e) {
-      error = t('autoPull.failed', { before, reason: localizedError(e) });
+      showFailure(
+        e,
+        t('autoPull.failed', { before, reason: localizedError(e) }),
+      );
       reportFailure(e);
       return false;
     } finally {
@@ -3096,7 +3108,7 @@
     const thrown = e.error ?? e.message;
     if (isExpectedError(thrown)) {
       e.preventDefault();
-      error = localizedError(thrown);
+      showFailure(thrown);
       return;
     }
     reportFailure(thrown);
@@ -3105,7 +3117,7 @@
   function onUnhandledRejection(e: PromiseRejectionEvent) {
     if (isExpectedError(e.reason)) {
       e.preventDefault();
-      error = localizedError(e.reason);
+      showFailure(e.reason);
       return;
     }
     reportFailure(e.reason);
@@ -3836,7 +3848,7 @@
          expected push rejection → 17b's push menu). -->
     <Toast
       message={error}
-      kind="error"
+      kind={error === warningText ? 'warning' : 'error'}
       duration={tutorial.active ? 6000 : 0}
       placement={tutorial.active ? 'bottom' : 'top'}
       onDismiss={() => (error = null)}

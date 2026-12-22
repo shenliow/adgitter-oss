@@ -983,7 +983,7 @@ export const en = {
   "error.LOCKED":
     "Another Git process is using this repository — wait for it to finish (or remove the stale .lock file), then try again",
   "error.UNCOMMITTED_CHANGES":
-    "Your local changes would be overwritten — commit or stash them first",
+    "You have uncommitted changes that this would overwrite. Commit or stash them, then try again.",
   "error.ALREADY_EXISTS": "That name already exists",
   "error.INVALID_NAME": "Not a valid name",
   "error.FILE_ACCESS_DENIED":
@@ -2099,7 +2099,8 @@ const zhHant: Catalog = {
     "無法連線到遠端——請檢查網路連線、Proxy 或 VPN 後再試一次",
   "error.LOCKED":
     "另一個 Git 程序正在使用此儲存庫——請等它完成（或移除殘留的 .lock 檔）後再試一次",
-  "error.UNCOMMITTED_CHANGES": "本地變更將被覆寫——請先提交或暫存（stash）",
+  "error.UNCOMMITTED_CHANGES":
+    "你有尚未提交的變更，此操作會覆寫它們。請先提交或暫存（stash），然後再試一次。",
   "error.ALREADY_EXISTS": "此名稱已存在",
   "error.INVALID_NAME": "名稱無效",
   "error.FILE_ACCESS_DENIED": "沒有本機檔案的存取權限——請檢查資料夾權限",

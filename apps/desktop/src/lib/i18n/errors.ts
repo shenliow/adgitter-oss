@@ -21,7 +21,21 @@ const SELF_CONTAINED = new Set([
   "AUTH_REQUIRED",
   "AUTH_FAILED",
   "DISK_FULL",
+  "UNCOMMITTED_CHANGES",
 ]);
+
+/**
+ * Codes for a refusal that is expected and that the user can fix: nothing
+ * failed and nothing changed, so it is shown as a warning, not an error.
+ */
+const WARNING_CODES = new Set([
+  "UNCOMMITTED_CHANGES",
+  "UNTRACKED_WOULD_BE_OVERWRITTEN",
+]);
+
+export function errorSeverity(e: unknown): "warning" | "error" {
+  return isAdgitterError(e) && WARNING_CODES.has(e.code) ? "warning" : "error";
+}
 
 export function localizedError(e: unknown): string {
   if (isAdgitterError(e)) {

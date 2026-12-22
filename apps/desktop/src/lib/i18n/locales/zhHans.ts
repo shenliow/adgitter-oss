@@ -794,7 +794,8 @@ export const zhHans: Catalog = {
   "error.NETWORK_ERROR": "无法连接到远程——请检查网络连接、代理或 VPN 后重试",
   "error.LOCKED":
     "另一个 Git 进程正在使用此仓库——请等待其完成（或删除残留的 .lock 文件）后重试",
-  "error.UNCOMMITTED_CHANGES": "本地更改将被覆盖——请先提交或储藏（stash）",
+  "error.UNCOMMITTED_CHANGES":
+    "你有尚未提交的更改，此操作会覆盖它们。请先提交或储藏（stash），然后重试。",
   "error.ALREADY_EXISTS": "该名称已存在",
   "error.INVALID_NAME": "名称无效",
   "error.FILE_ACCESS_DENIED": "没有本地文件的访问权限——请检查文件夹权限",

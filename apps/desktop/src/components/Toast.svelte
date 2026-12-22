@@ -22,7 +22,9 @@
     onDismiss = () => {},
   }: {
     message: string;
-    kind?: 'notice' | 'error';
+    /** `warning`: an expected refusal the user can fix; behaves like an
+     *  error (stays put, announced as an alert) but reads as less severe. */
+    kind?: 'notice' | 'warning' | 'error';
     /** Auto-dismiss delay in ms; 0 (or less) never auto-dismisses. */
     duration?: number;
     /** Top (default) or bottom of the host. The guided tutorial moves errors
@@ -60,10 +62,13 @@
   class="toast {kind}"
   class:leaving
   class:bottom={placement === 'bottom'}
-  role={kind === 'error' ? 'alert' : 'status'}
+  role={kind === 'notice' ? 'status' : 'alert'}
   style="--fade-ms:{FADE_MS}ms"
 >
   <div class="row">
+    {#if kind === 'warning'}
+      <span class="icon" aria-hidden="true">⚠</span>
+    {/if}
     <strong>{message}</strong>
     <button onclick={() => onDismiss()} aria-label={t('common.dismiss')}
       ><Icon name="close" size={12} /></button
@@ -111,6 +116,16 @@
     background: #dcfce7;
     color: #166534;
     border-color: #bbf7d0;
+  }
+  /* Same amber as App's `.remote-warning` bar. */
+  .toast.warning {
+    background: #fef3c7;
+    color: #92400e;
+    border-color: #fcd34d;
+  }
+  .icon {
+    flex: none;
+    font-size: 15px;
   }
   .row {
     display: flex;

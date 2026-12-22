@@ -880,7 +880,7 @@ export const ja: Catalog = {
   "error.LOCKED":
     "別の Git プロセスがこのリポジトリを使用中です — 終了を待つか（残った .lock ファイルを削除して）から再試行してください",
   "error.UNCOMMITTED_CHANGES":
-    "ローカルの変更が上書きされます — 先にコミットするかスタッシュしてください",
+    "コミットされていない変更があり、この操作で上書きされてしまいます。コミットまたはスタッシュしてから再試行してください。",
   "error.ALREADY_EXISTS": "その名前はすでに存在します",
   "error.INVALID_NAME": "無効な名前です",
   "error.FILE_ACCESS_DENIED":
