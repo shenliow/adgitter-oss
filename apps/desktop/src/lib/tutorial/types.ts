@@ -104,6 +104,9 @@ export interface TutorialRepoView {
   /** Local branch name → tip sha. */
   branches: Record<string, string>;
   tags: Record<string, string>;
+  /** The commit the details panel shows (null: closed). Lets a step ring the
+   *  panel's button only while the panel is on the step's own commit. */
+  detailSha?: string | null;
 }
 
 /** What the overlay needs from the engine for the current step. */

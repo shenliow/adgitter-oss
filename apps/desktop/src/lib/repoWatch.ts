@@ -121,8 +121,10 @@ export function preserveSelection(
 /**
  * After a history rewrite, find the commit that replaced `previous`.
  *
- * A tree-only rewrite (purge / add file) keeps author, author-time and
- * message, so the replacement is recognised by that identity. The original is
+ * A rewrite keeps author and author-time, and (except a reword) the message,
+ * so the replacement is recognised by that identity. When `newMessage` says
+ * `previous` itself was reworded, it is recognised by its unchanged parents
+ * and the new subject instead. The original is
  * NOT reliably a ghost: it stays reachable from other branches, tags and
  * remote-tracking refs, so it keeps its place in the graph as a live commit
  * and is an exact identity twin of its replacement. The replacement is
@@ -134,10 +136,17 @@ export function findRewrittenTwin(
   previous: Commit,
   next: Commit[],
   before: ReadonlySet<string>,
+  newMessage?: string,
 ): Commit | undefined {
-  const id = (c: Commit) =>
-    `${c.author_email} ${c.timestamp} ${c.subject} ${c.body}`;
-  const prevId = id(previous);
+  const reworded = newMessage !== undefined;
+  const id = (c: Commit, subject = c.subject) =>
+    `${c.author_email} ${c.timestamp} ${subject} ${
+      reworded ? c.parents.join(",") : c.body
+    }`;
+  const prevId = id(
+    previous,
+    reworded ? newMessage.trim().split("\n")[0].trim() : previous.subject,
+  );
   return next.find(
     (c) =>
       !c.ghost &&

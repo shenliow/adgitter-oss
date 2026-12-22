@@ -158,6 +158,22 @@ export const addFileItemSel = (path: string) =>
   `[data-tutorial-addfile="${esc(path)}"]`;
 const T = tutorialTarget;
 
+/** The details panel is on `sha`, so its buttons act on the right commit. */
+const panelOn = (view: TutorialRepoView | null, sha: string | undefined) =>
+  !!sha && view?.detailSha === sha;
+
+/** What to ring in a details-panel step: the panel's `button` while it shows
+ *  the step's commit, else that commit's graph row. A ringed button on any
+ *  other commit would only be refused. */
+function panelControls(
+  view: TutorialRepoView | null,
+  sha: string | undefined,
+  ...buttons: string[]
+): string[] {
+  if (panelOn(view, sha)) return buttons;
+  return sha ? [`.row${commitSel(sha)}`] : [];
+}
+
 /**
  * The commit with exactly `subject` that is reachable from `branch`'s tip
  * (breadth-first over `parents`, so the nearest one wins). Subjects repeat
@@ -688,7 +704,12 @@ export const STEPS: TutorialStep[] = [
       ];
     },
     // The trash button only shows while its row is hovered.
-    controls: () => [`${fileSel(DEMO.secret)} ${T("detail-purge")}`],
+    controls: (view) =>
+      panelControls(
+        view,
+        addConfigSha(view),
+        `${fileSel(DEMO.secret)} ${T("detail-purge")}`,
+      ),
     allows: (a, view) => {
       const sha = addConfigSha(view);
       if (!sha) return false;
@@ -723,7 +744,13 @@ export const STEPS: TutorialStep[] = [
       ];
     },
     // The button, then (once its picker is open) the template's row in it.
-    controls: () => [T("detail-add-file"), addFileItemSel(DEMO.secretExample)],
+    controls: (view) =>
+      panelControls(
+        view,
+        addConfigSha(view),
+        T("detail-add-file"),
+        addFileItemSel(DEMO.secretExample),
+      ),
     allows: (a, view) => {
       const sha = addConfigSha(view);
       if (!sha) return false;
@@ -746,12 +773,15 @@ export const STEPS: TutorialStep[] = [
       const sha = typoSha(view);
       return [
         ...(sha ? [commitSel(sha)] : []),
-        T("detail-reword"),
-        T("commit-details"),
+        // The panel is a hole only once it shows the typo commit: after step
+        // 15 it is still on "Add config", whose Edit button is refused.
+        ...(panelOn(view, sha)
+          ? [T("detail-reword"), T("commit-details")]
+          : []),
         ...CONFIRMS,
       ];
     },
-    controls: () => [T("detail-reword")],
+    controls: (view) => panelControls(view, typoSha(view), T("detail-reword")),
     allows: (a, view) => {
       const sha = typoSha(view);
       if (!sha) return false;

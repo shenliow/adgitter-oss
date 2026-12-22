@@ -566,10 +566,38 @@ async function walkthrough(page: Page, w: number, h: number) {
   // 16 reword
   await expectStep(page, "Fix a commit message");
   const typo = onBranch("feature/theme", "Add drak theme");
-  await hit(row(page, typo), { position: { x: 30, y: 20 } });
+  // The panel is left open, still on "Add config" from step 15, and the old
+  // "Add drak theme" (kept by origin) is listed above the right one. A user
+  // who clicks that first match is refused and the panel does not change.
+  const hash = details.locator(".hash-btn");
+  const first = page
+    .locator("button.row", { hasText: "Add drak theme" })
+    .first();
+  expect(await first.getAttribute("data-tutorial-commit")).not.toBe(typo);
+  const firstBox = (await first.boundingBox())!;
+  await page.mouse.click(firstBox.x + 30, firstBox.y + 20);
+  // Step 15 added a file, so "Add config" has a new sha again.
+  const addConfig3 = new RegExp(onBranch("feature/theme", "Add config"));
+  await expect(hash).toHaveAttribute("title", addConfig3);
+  // Then they follow the ring. It must not sit on the Edit button of the
+  // wrong commit (which refuses), but on the row to select.
+  const ring = page.locator("[data-tutorial-overlay] rect.control-ring");
+  await expect(ring).toHaveCount(1);
+  const ringBox = (await ring.boundingBox())!;
+  await page.mouse.click(
+    ringBox.x + Math.min(30, ringBox.width / 2),
+    ringBox.y + ringBox.height / 2,
+  );
+  await expect(hash).toHaveAttribute("title", new RegExp(typo));
   await hit(page.locator('[data-tutorial="detail-reword"]'));
   await page.locator(".edit-textarea").fill("Add dark theme");
   await hit(details.locator(".edit-actions .primary"));
+  // The panel follows the reworded commit, not the old copy origin keeps.
+  await expect(coachTitle(page)).toHaveText("Push your work");
+  await expect(hash).toHaveAttribute(
+    "title",
+    new RegExp(onBranch("feature/theme", "Add dark theme")),
+  );
 
   // 17a / 17b
   await expectStep(page, "Push your work");

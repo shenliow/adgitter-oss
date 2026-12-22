@@ -459,6 +459,33 @@ describe("step rules that need more than the playthrough", () => {
     expect(allowed("reword", { kind: "reword", sha: "T1" }, v)).toBe(false);
   });
 
+  it("rings the panel's button only while the panel shows the step's commit", () => {
+    for (const [id, own] of [
+      ["purge", "C3"],
+      ["add-file", "C3"],
+      ["reword", "T1r"],
+    ] as const) {
+      const step = byId(id);
+      const onOwn = patch(midView(), { detailSha: own });
+      const elsewhere = patch(midView(), { detailSha: "C1" });
+      const row = `.row${commitSel(own)}`;
+      expect(step.controls!(onOwn, ctx), id).not.toContain(row);
+      expect(step.controls!(elsewhere, ctx), id).toEqual([row]);
+      expect(
+        step.controls!(patch(midView(), { detailSha: null }), ctx),
+        id,
+      ).toEqual([row]);
+    }
+    const reword = byId("reword");
+    const edit = '[data-tutorial="detail-reword"]';
+    expect(
+      reword.targets(patch(midView(), { detailSha: "T1r" }), ctx),
+    ).toContain(edit);
+    expect(
+      reword.targets(patch(midView(), { detailSha: "C3" }), ctx),
+    ).not.toContain(edit);
+  });
+
   it("steps that need a commit refuse (rather than guess) when it cannot be resolved", () => {
     const empty = patch(seededView(), { commits: [], branches: {} });
     for (const [id, a] of [
@@ -674,7 +701,8 @@ describe("step script — pointing at exact controls", () => {
   });
 
   it("rings the hover-only and picker controls, not just regions", () => {
-    const v = theme();
+    // the details panel is on the rewritten "Add config"
+    const v = patch(theme(), { detailSha: "C3p" });
     expect(byId("first-commit").controls?.(v, ctx)).toEqual([
       '[data-tutorial="file-stage"]',
     ]);

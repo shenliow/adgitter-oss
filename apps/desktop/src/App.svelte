@@ -472,8 +472,8 @@
   let isMainWindow = $state(false);
 
   /** What the engine reasons about: the open repo's commits (with parents),
-   *  local branch tips, tags and HEAD. Derived, so it is rebuilt only when the
-   *  graph data actually changes. */
+   *  local branch tips, tags, HEAD and the commit in the details panel.
+   *  Derived, so it is rebuilt only when one of those changes. */
   const tutorialView = $derived.by((): TutorialRepoView | null => {
     if (!repoPath || !refs) return null;
     const branches: Record<string, string> = {};
@@ -490,6 +490,7 @@
       })),
       branches,
       tags,
+      detailSha: selected?.sha ?? null,
     };
   });
 
@@ -1913,6 +1914,11 @@
     // e.g. a conflict, which pauses the op rather than completing it).
     let outcomeEvent: TutorialEvent | null = null;
     const headBefore = refs?.head.branch ?? '';
+    // For the panel to follow its commit if this op rewrites it.
+    const prev = selected;
+    const before = new Set(commits.map((c) => c.sha));
+    let rewrote = false;
+    let newMessage: string | undefined;
     switch (pending.kind) {
       case 'revert':
       case 'merge':
@@ -1959,7 +1965,10 @@
           const outcome = resolveOrOutcome(
             await dropCommit(repoPath, pending.commit.sha),
           );
-          if (outcome) noticeRemapSkipped(outcome);
+          if (outcome) {
+            noticeRemapSkipped(outcome);
+            rewrote = true;
+          }
           break;
         }
         case 'reword': {
@@ -1970,6 +1979,8 @@
           if (outcome) {
             noticeRemapSkipped(outcome);
             outcomeEvent = { kind: 'reworded', sha, message };
+            rewrote = true;
+            if (prev?.sha === sha) newMessage = message;
           }
           break;
         }
@@ -1998,6 +2009,7 @@
           if (outcome) {
             noticeRemapSkipped(outcome);
             outcomeEvent = { kind: 'rebased', branch: headBefore, onto };
+            rewrote = true;
           }
           break;
         }
@@ -2018,6 +2030,7 @@
           if (outcome) {
             noticeRemapSkipped(outcome);
             outcomeEvent = { kind: 'rebased', branch, onto };
+            rewrote = true;
           }
           break;
         }
@@ -2042,6 +2055,7 @@
       pending = null;
       selectedBranch = null;
       await refresh();
+      if (rewrote) remapSelectionAfterRewrite(prev, before, newMessage);
       if (outcomeEvent) tutNotify(outcomeEvent);
     } catch (e) {
       disarmGraphAnimation();
@@ -2061,6 +2075,8 @@
     if (!repoPath || !selected) return;
     const sha = selected.sha;
     if (!tutAllows({ kind: 'reword', sha })) return;
+    const prev = selected;
+    const before = new Set(commits.map((c) => c.sha));
     armGraphAnimation('sources');
     const outcome = resolveOrOutcome(
       await reword(repoPath, sha, message).catch((e) => {
@@ -2073,7 +2089,10 @@
       canUndo = true;
     }
     await refresh();
-    if (outcome) tutNotify({ kind: 'reworded', sha, message });
+    if (outcome) {
+      remapSelectionAfterRewrite(prev, before, message);
+      tutNotify({ kind: 'reworded', sha, message });
+    }
   }
 
   /**
@@ -2119,8 +2138,8 @@
   }
 
   /**
-   * After a history rewrite from the details panel (purge/add file), the target
-   * commit gets a NEW sha, and the panel must follow it there rather than keep
+   * After a history rewrite (purge, add file, reword, rebase, drop), the
+   * selected commit may get a NEW sha, and the panel must follow it there rather than keep
    * showing the pre-rewrite change set. Re-select the rewritten commit and
    * reload its files (see `findRewrittenTwin` for how it is told apart).
    *
@@ -2132,14 +2151,17 @@
    * the panel then targeted the original instead of the rewritten commit.
    *
    * `before` is every sha shown ahead of the rewrite. No-op when nothing was
-   * selected or no replacement appeared (a skipped/no-op rewrite).
+   * selected, the user has moved on to another commit, or no replacement
+   * appeared (a skipped/no-op rewrite). `newMessage`: the selected commit was
+   * reworded to this.
    */
   function remapSelectionAfterRewrite(
     prev: Commit | null,
     before: ReadonlySet<string>,
+    newMessage: string | undefined = undefined,
   ) {
-    if (!prev) return;
-    const match = findRewrittenTwin(prev, commits, before);
+    if (!prev || (selected && selected.sha !== prev.sha)) return;
+    const match = findRewrittenTwin(prev, commits, before, newMessage);
     if (!match) return;
     selected = match;
     selection = { shas: new Set([match.sha]), anchor: match.sha };

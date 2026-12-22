@@ -353,6 +353,42 @@ describe("App — purge file from history (CommitDetails)", () => {
     );
   });
 
+  it("follows the reworded commit after an edit from the panel, though the original stays live", async () => {
+    const h = await mountApp();
+    commitRow(h, "Add feature X")!.click();
+    await settle();
+
+    const REWRITTEN = "d4".repeat(20);
+    ipc.reword.mockResolvedValue({
+      status: "completed",
+      outcome: { remapped: [], skipped: [] },
+    });
+    ipc.listCommits.mockResolvedValue({
+      commits: [
+        makeCommit(SHA3, "Add feature X", [SHA1]),
+        makeCommit(REWRITTEN, "Add feature Y", [SHA1]),
+        ...defaultCommits().slice(1),
+      ],
+      truncated: false,
+      limit: 1000,
+    });
+
+    h.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t("commitDetails.editMessage")}"]`,
+    )!.click();
+    flushSync();
+    const box = h.querySelector<HTMLTextAreaElement>(".edit-textarea")!;
+    box.value = "Add feature Y";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    h.querySelector<HTMLButtonElement>(".edit-actions .primary")!.click();
+    await settle();
+
+    expect(ipc.listCommitFiles.mock.calls.map((c) => c[1]).at(-1)).toBe(
+      REWRITTEN,
+    );
+  });
+
   it("cancelling the purge confirmation never calls purgePath", async () => {
     const h = await mountApp();
     commitRow(h, "Add feature X")!.click();

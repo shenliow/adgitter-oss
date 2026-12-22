@@ -150,6 +150,18 @@ describe("findRewrittenTwin", () => {
     ).toBeUndefined();
   });
 
+  it("follows a reword by parents and new subject, not the old message", () => {
+    const next = [
+      twin("sibling", { subject: "Fixed", parents: ["other"] }),
+      twin("new", { subject: "Fixed", parents: ["p"] }),
+      twin("old", { parents: ["p"] }),
+    ];
+    const prev = twin("old", { parents: ["p"] });
+    expect(
+      findRewrittenTwin(prev, next, new Set(["old"]), "  Fixed\n\nwhy\n")?.sha,
+    ).toBe("new");
+  });
+
   it("is undefined when the rewrite changed nothing", () => {
     expect(
       findRewrittenTwin(old, [twin("old")], new Set(["old"])),
