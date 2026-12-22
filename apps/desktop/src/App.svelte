@@ -4126,10 +4126,11 @@
       {/if}
     </main>
 
-    <AdBanner
-      consent={settings.adConsent}
-      onRemoveAds={() => openSettings('Plan')}
-    />
+    <!-- Not during the tutorial: its overlay blocks the strip's buttons, and in
+         a small window its steps need the room. -->
+    {#if !tutorial.active}
+      <AdBanner consent={settings.adConsent} onOpenSettings={openSettings} />
+    {/if}
     <StatusBar
       branch={refs?.head.branch ?? null}
       ahead={sync?.ahead ?? 0}

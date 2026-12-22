@@ -655,6 +655,14 @@ export const ja: Catalog = {
   "ad.fallback":
     "この広告枠が ADGitter 無料版を支えています。有料プランに切り替えると表示されなくなります。",
   "ad.remove": "広告を消す",
+  "ad.house.support.title": "ADGitter を気に入っていただけましたか？",
+  "ad.house.support.body":
+    "有料プランに切り替えるとこのバナーは表示されなくなり、今後の改善の支えにもなります。",
+  "ad.house.plans": "プランを見る",
+  "ad.house.themes.title": "グラフの見た目を変えてみませんか",
+  "ad.house.themes.body":
+    "グラフテーマは設定で変更できます。組み込みのテーマは無料です。",
+  "ad.house.themes.cta": "テーマを選ぶ",
   "crashConsent.label": "エラーレポート",
   "crashConsent.message":
     "問題の修正のため、クラッシュとエラーのレポートを送信しますか？レポートは Sentry 経由で送信され、メールアドレスとファイルパスは削除され、コードは含まれません。「設定 → プライバシー」で変更できます。",

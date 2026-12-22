@@ -1,44 +1,58 @@
 <!--
-  Bottom ad strip. Renders only on the free tier of a build that has Carbon
-  codes (lib/ads/config.ts) — without them there is no strip at all. The ad
-  runs in a sandboxed iframe via the AdProvider abstraction and is disposed
-  instantly on upgrade or unmount (no leftover iframe/script). The consent is
-  asked by AdGate, not here; until it is granted (or where declining is
-  allowed and the user declined) the strip stays blank.
+  Bottom ad strip, free tier only. What it shows is fixed by the build
+  (lib/ads/config.ts):
+
+  - With Carbon codes, a Carbon ad. It runs in a sandboxed iframe via the
+    AdProvider abstraction and is disposed instantly on upgrade or unmount (no
+    leftover iframe/script). The consent is asked by AdGate, not here; until it
+    is granted (or where declining is allowed and the user declined) the strip
+    stays blank.
+  - Without them, one of ADGitter's own messages (lib/ads/houseAds.ts). Those
+    load and send nothing, so they ask no consent.
 
   The frame has an opaque origin, so it can't follow the app's theme or
   language on its own: both are resolved here and handed to the provider, and
   the frame is rebuilt when either changes.
 -->
 <script lang="ts">
-  import { getPlan } from '../lib/license.svelte';
+  import { getPlan, entitlementReady } from '../lib/license.svelte';
   import { t, getLocale } from '../lib/i18n/index.svelte';
   import { CarbonAdsProvider } from '../lib/ads/CarbonAdsProvider';
   import { carbonConfig, adsConfigured } from '../lib/ads/config';
   import { adColors, type AdColors } from '../lib/ads/adLook';
+  import { pickHouseAd, type HouseAdTab } from '../lib/ads/houseAds';
+  import HouseAd from './HouseAd.svelte';
   import type { AdProvider } from '../lib/ads/AdProvider';
   import type { AdConsent } from '../lib/settings';
 
   let {
     consent = 'unset',
-    onRemoveAds,
+    onOpenSettings,
   }: {
     consent?: AdConsent;
-    /** Take the user to the paid plans. Absent ⇒ no "Remove ads" button. */
-    onRemoveAds?: () => void;
+    /** Open Settings on a tab. Absent ⇒ the strip offers no buttons. */
+    onOpenSettings?: (tab: HouseAdTab) => void;
   } = $props();
 
   let strip = $state<HTMLElement | null>(null);
   let slot = $state<HTMLDivElement | null>(null);
   let provider: AdProvider | null = null;
 
-  // Fixed for the build: no codes, no strip.
+  // Fixed for the build: Carbon's ads, or our own.
   const config = carbonConfig();
-  const available = adsConfigured();
+  const carbon = adsConfigured();
 
-  /** The strip exists: an ad build, on the free tier. */
-  const shown = $derived(available && getPlan() === 'free');
-  const showAd = $derived(shown && consent === 'granted');
+  // Every plan reads as free until the entitlement is in, so a house ad waits
+  // for it: a paying user must not see one flash at startup.
+  const seed = Math.random();
+  const houseAd = $derived(
+    !carbon && entitlementReady() ? pickHouseAd(seed) : null,
+  );
+
+  /** The strip exists. */
+  const shown = $derived(getPlan() === 'free' && (carbon || houseAd !== null));
+  const showCarbon = $derived(shown && carbon && consent === 'granted');
+  const showAd = $derived(showCarbon || (shown && houseAd !== null));
 
   // The strip's resolved colours and font. `applyTheme` restyles the app by
   // rewriting `:root`'s inline style, so that is what to watch; `theme` only
@@ -73,7 +87,7 @@
   // Mount the provider only while showing an ad; dispose on any change away
   // (upgrade, decline, unmount). The cleanup guarantees no leftover iframe.
   $effect(() => {
-    if (!showAd || !slot || !theme) {
+    if (!showCarbon || !slot || !theme) {
       provider?.dispose();
       provider = null;
       return;
@@ -106,9 +120,15 @@
     style:--ad-text={theme?.text}
     style:--ad-muted={theme?.muted}
   >
-    <div class="slot" bind:this={slot}></div>
-    {#if showAd && onRemoveAds}
-      <button class="remove" onclick={onRemoveAds}>{t('ad.remove')}</button>
+    {#if houseAd}
+      <HouseAd ad={houseAd} {onOpenSettings} />
+    {:else}
+      <div class="slot" bind:this={slot}></div>
+    {/if}
+    {#if showAd && onOpenSettings}
+      <button class="remove" onclick={() => onOpenSettings('Plan')}
+        >{t('ad.remove')}</button
+      >
     {/if}
   </aside>
 {/if}
@@ -132,7 +152,7 @@
     border: 0;
     display: block;
   }
-  /* Sits over the frame's corner: the frame keeps that margin clear. */
+  /* Sits over the ad's corner: both kinds of ad keep that margin clear. */
   .remove {
     position: absolute;
     top: 8px;

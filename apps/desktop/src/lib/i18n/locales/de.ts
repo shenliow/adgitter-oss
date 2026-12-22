@@ -661,6 +661,14 @@ export const de: Catalog = {
   "ad.fallback":
     "Diese Werbefläche finanziert die kostenlose Version von ADGitter. Mit einem kostenpflichtigen Plan entfällt sie.",
   "ad.remove": "Werbung entfernen",
+  "ad.house.support.title": "Gefällt dir ADGitter?",
+  "ad.house.support.body":
+    "Ein kostenpflichtiger Plan entfernt dieses Banner und hilft uns, die App weiter zu verbessern.",
+  "ad.house.plans": "Pläne ansehen",
+  "ad.house.themes.title": "Ein neuer Look für deinen Graphen",
+  "ad.house.themes.body":
+    "Ändere das Graph-Thema in den Einstellungen. Die eingebauten Themen sind kostenlos.",
+  "ad.house.themes.cta": "Thema wählen",
   "crashConsent.label": "Fehlerberichte",
   "crashConsent.message":
     "Absturz- und Fehlerberichte senden, damit wir Probleme beheben können? Die Berichte gehen über Sentry, E-Mail-Adressen und Dateipfade werden entfernt, dein Code ist nie enthalten. Du kannst das unter Einstellungen → Datenschutz ändern.",
