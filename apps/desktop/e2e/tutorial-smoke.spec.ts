@@ -372,6 +372,39 @@ async function settle(page: Page, ...ls: Locator[]) {
   );
 }
 
+/** Wheel the graph, as a user would and only as far as needed, until the
+ *  commit row `target` shows; returns a point near the row's left end. The
+ *  row is then what lies there once the overlay's dim is looked through (not
+ *  the toolbar, the status bar or the coach card), and `dimmed` tells whether
+ *  the dim covers it, i.e. whether the row is outside the step's holes. */
+async function wheelToRow(page: Page, target: Locator) {
+  const aim = async () => {
+    await settle(page, target);
+    const box = (await target.boundingBox())!;
+    const x = box.x + 30;
+    const y = box.y + 20;
+    const hit = await target.evaluate(
+      (el, [px, py]) => {
+        const stack = document.elementsFromPoint(px, py);
+        const dimmed = !!stack[0]?.matches("[data-tutorial-overlay] path.dim");
+        return { dimmed, shows: el.contains(stack[dimmed ? 1 : 0] ?? null) };
+      },
+      [x, y] as const,
+    );
+    return { x, y, ...hit };
+  };
+  const middle = page.viewportSize()!.height / 2;
+  let at = await aim();
+  for (let i = 0; i < 40 && !at.shows; i++) {
+    // Over the rows' left end: the coach card covers the middle of the graph.
+    await page.mouse.move(at.x, middle);
+    await page.mouse.wheel(0, at.y < middle ? -100 : 100);
+    at = await aim();
+  }
+  expect(at.shows, "the commit row is on screen").toBe(true);
+  return at;
+}
+
 /** A real native HTML5 drag (Chromium starts one from mouse input) from
  *  `source` to the centre of `target`, with `key` held on the keyboard the
  *  whole time — the way a user does an Alt-drag. `grabY` is where in the
@@ -566,21 +599,26 @@ async function walkthrough(page: Page, w: number, h: number) {
   // 16 reword
   await expectStep(page, "Fix a commit message");
   const typo = onBranch("feature/theme", "Add drak theme");
-  // The panel is left open, still on "Add config" from step 15, and the old
-  // "Add drak theme" (kept by origin) is listed above the right one. A user
-  // who clicks that first match is refused and the panel does not change.
+  // The panel is left open, still on "Add config" from step 15, and the graph
+  // also lists the old "Add drak theme" (kept by origin). A user who clicks
+  // that copy is refused and the panel does not change. It is picked by sha,
+  // never by position: rows sort by commit time in whole seconds, so which
+  // copy is on top depends on how long ago the demo history was seeded.
   const hash = details.locator(".hash-btn");
-  const first = page
-    .locator("button.row", { hasText: "Add drak theme" })
-    .first();
-  expect(await first.getAttribute("data-tutorial-commit")).not.toBe(typo);
-  const firstBox = (await first.boundingBox())!;
-  await page.mouse.click(firstBox.x + 30, firstBox.y + 20);
+  const oldTypo = onBranch("origin/feature/theme", "Add drak theme");
+  expect(oldTypo).not.toBe(typo);
+  // A raw click (Playwright's own waits for the overlay to get out of the way),
+  // so make sure it lands on that copy and not beside it.
+  const wrong = await wheelToRow(page, row(page, oldTypo));
+  expect(wrong.dimmed).toBe(true);
+  await page.mouse.click(wrong.x, wrong.y);
   // Step 15 added a file, so "Add config" has a new sha again.
   const addConfig3 = new RegExp(onBranch("feature/theme", "Add config"));
   await expect(hash).toHaveAttribute("title", addConfig3);
   // Then they follow the ring. It must not sit on the Edit button of the
-  // wrong commit (which refuses), but on the row to select.
+  // wrong commit (which refuses), but on the row to select. Back to that row
+  // first: on a slow run the two copies are more than a screen apart.
+  await wheelToRow(page, row(page, typo));
   const ring = page.locator("[data-tutorial-overlay] rect.control-ring");
   await expect(ring).toHaveCount(1);
   const ringBox = (await ring.boundingBox())!;
