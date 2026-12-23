@@ -16,6 +16,8 @@ interface ImportMetaEnv {
    * backend. Not loaded by production or test runs.
    */
   readonly VITE_MOCK_API?: string;
+  /** Public client id of the Clerk OAuth application; see `.env.example`. */
+  readonly VITE_CLERK_OAUTH_CLIENT_ID?: string;
 }
 
 interface ImportMeta {

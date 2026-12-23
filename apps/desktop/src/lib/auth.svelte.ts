@@ -61,6 +61,7 @@ import {
   sanitizeDisplayField,
 } from "./accountProfile";
 import { handleCheckoutReturn } from "./checkoutReturn.svelte";
+import { clerkPortalHost } from "./clerkHosts";
 import { withSeatEvictionPrompt } from "./deviceSeat.svelte";
 import {
   awaitLoopbackAuth,
@@ -111,6 +112,15 @@ export function clerkPublishableKey(): string | undefined {
 }
 
 /**
+ * The public client id of the instance's OAuth application, when this build has
+ * one. Selects the OAuth sign-in flow ({@link startSignIn}).
+ */
+function oauthClientId(): string | undefined {
+  const id = import.meta.env.VITE_CLERK_OAUTH_CLIENT_ID as string | undefined;
+  return id?.trim() || undefined;
+}
+
+/**
  * The Clerk Frontend API host encoded in the publishable key. The key is
  * `pk_(test|live)_<base64("<host>$")>`, e.g. decoding to
  * `discrete-ibex-7.clerk.accounts.dev`.
@@ -127,10 +137,8 @@ export function clerkFrontendApi(): string | null {
 }
 
 /**
- * Hosted Account Portal sign-in URL (system-browser flow). For dev instances
- * the portal host drops the `clerk.` sub-label of the Frontend API host
- * (`x.clerk.accounts.dev` → `x.accounts.dev`); production custom domains will
- * be revisited when the prod instance is provisioned.
+ * Hosted Account Portal sign-in URL, for the bridge flow (see
+ * {@link startSignIn}).
  *
  * `redirect` is **required and must be an http(s) URL** — the Account Portal
  * ignores a custom-scheme redirect and strands the user on the web page, so
@@ -140,8 +148,7 @@ export function clerkFrontendApi(): string | null {
 export function clerkSignInUrl(redirect: string): string | null {
   const fapi = clerkFrontendApi();
   if (!fapi) return null;
-  const portalHost = fapi.replace(".clerk.", ".");
-  const url = new URL(`https://${portalHost}/sign-in`);
+  const url = new URL(`https://${clerkPortalHost(fapi)}/sign-in`);
   url.searchParams.set("redirect_url", redirect);
   return url.toString();
 }
@@ -423,16 +430,21 @@ export async function initDeepLinks(): Promise<void> {
 /**
  * Begin sign-in (RFC 8252 loopback):
  *
- *  1. ask Rust to bind `http://127.0.0.1:<port>/bridge` and mint a `state`
+ *  1. ask Rust to bind a `http://127.0.0.1:<port>` listener and mint a `state`
  *     nonce ({@link startLoopbackAuth});
- *  2. build the Account Portal URL around that redirect and open the **system
- *     browser** at it;
+ *  2. open the **system browser**: at the authorization URL Rust built (OAuth
+ *     code + PKCE, when the build has an OAuth client id), or at the Account
+ *     Portal with the listener's `/bridge` page as the redirect;
  *  3. park at `signing-in` and let the listener finish the job in the
  *     background ({@link finishLoopbackSignIn}).
  *
  * Resolves as soon as the browser is open — the contract callers rely on
  * (`checkoutFlow` starts the sign-in, then awaits {@link waitForSignIn}); it
  * deliberately does **not** await the round-trip.
+ *
+ * The bridge flow needs the session on the URL, which only a Clerk development
+ * instance puts there. A production key without an OAuth client id is therefore
+ * a broken build, and fails here instead of after the user has signed in.
  *
  * No-op (stays signed-out) when Clerk is not configured. Every failure before
  * the browser opens settles at `signed-out` so nothing waits on a sign-in that
@@ -445,12 +457,21 @@ export async function startSignIn(): Promise<void> {
   signedOutCause = "cancelled";
   setView({ status: "signing-in" });
 
+  const clientId = oauthClientId();
+  if (!clientId && key.startsWith("pk_live_")) {
+    console.error(
+      "[auth] sign-in needs VITE_CLERK_OAUTH_CLIENT_ID with a production Clerk key",
+    );
+    setSignedOut("failed");
+    return;
+  }
+
   let started: Awaited<ReturnType<typeof startLoopbackAuth>>;
   try {
-    // The publishable key is public by design (it already ships in this
-    // bundle); Rust needs it to build the bridge page and derive the only
-    // script origin that page's CSP will allow.
-    started = await startLoopbackAuth(key);
+    // Both are public by design (they already ship in this bundle). Rust
+    // derives the Clerk host from the key: the OAuth endpoints' host, or the
+    // only script origin the bridge page's CSP will allow.
+    started = await startLoopbackAuth(key, clientId);
   } catch (e) {
     // Typically every candidate port is occupied. Not the user's doing.
     console.error("[auth] could not start the sign-in listener:", e);
@@ -458,7 +479,7 @@ export async function startSignIn(): Promise<void> {
     return;
   }
 
-  const url = clerkSignInUrl(started.redirectUrl);
+  const url = started.authorizeUrl ?? clerkSignInUrl(started.redirectUrl);
   if (!url) {
     void cancelLoopbackAuth();
     setSignedOut("failed");
@@ -513,13 +534,13 @@ async function finishLoopbackSignIn(): Promise<void> {
 
   if (result.params.error) {
     pendingCallback = null;
-    // The bridge page's own codes mean the round-trip broke *after* the user
+    // Our own codes mean the round-trip broke *after* the user
     // did their part (Clerk JS never loaded, no session behind the handshake,
-    // `getToken()` came back empty) — reporting that as "you cancelled" is
+    // `getToken()` came back empty, the code was refused) — reporting that as "you cancelled" is
     // simply untrue. Anything else is the portal bouncing back with an error,
     // in practice the user declining: their doing, not a service refusal.
     setSignedOut(
-      BRIDGE_FAILURES.has(result.params.error) ? "failed" : "cancelled",
+      SIGN_IN_FAILURES.has(result.params.error) ? "failed" : "cancelled",
     );
     return;
   }
@@ -530,16 +551,18 @@ async function finishLoopbackSignIn(): Promise<void> {
 }
 
 /**
- * `error` codes minted by the Rust bridge page itself (as opposed to Clerk's
- * own `error=access_denied` and friends). These are failures, not
- * cancellations — see {@link finishLoopbackSignIn}. Kept in sync with
- * `BRIDGE_HTML` in `loopback_auth.rs`.
+ * `error` codes minted on our side (as opposed to Clerk's own
+ * `error=access_denied` and friends). These are failures, not cancellations —
+ * see {@link finishLoopbackSignIn}. Kept in sync with `loopback_auth.rs`: the
+ * first four come from `BRIDGE_HTML`, the rest from the OAuth flow.
  */
-const BRIDGE_FAILURES = new Set([
+const SIGN_IN_FAILURES = new Set([
   "clerk_unavailable",
   "no_session",
   "no_token",
   "bridge_failed",
+  "authorization_failed",
+  "exchange_failed",
 ]);
 
 /**

@@ -18,6 +18,17 @@
 //! `http://127.0.0.1:<port>/bridge` redirect. Clerk treats that like any
 //! localhost dev origin, which it natively supports.
 //!
+//! # Two flows
+//!
+//! * **OAuth code + PKCE** ([`Flow::OAuthCode`], `clerk_oauth.rs`): the browser
+//!   comes back to `/callback` with a one-time code that this process redeems.
+//!   Used whenever the build has an OAuth client id, and the only flow a Clerk
+//!   production instance supports.
+//! * **Bridge page** ([`Flow::Bridge`], the rest of this comment): for builds
+//!   without one, which works with a Clerk development instance only.
+//!
+//! One listener serves exactly one flow; the other flow's paths are `404`.
+//!
 //! # Why a *bridge page* and not just a callback
 //!
 //! The redirect alone is not enough, and this was measured, not guessed: the
@@ -101,6 +112,8 @@ use base64::Engine as _;
 use git_core::{AdgitterError, AdgitterResult};
 use tauri::{AppHandle, Manager, State};
 
+use crate::clerk_oauth::CodeExchange;
+
 /// Ports tried, in order, for the loopback callback.
 ///
 /// **Fixed, not ephemeral.** Clerk's redirect allowlist enumerates URLs one by
@@ -111,10 +124,12 @@ use tauri::{AppHandle, Manager, State};
 /// were picked to avoid the well-known dev-server ports (3000/4200/5173/8080…).
 pub const CANDIDATE_PORTS: [u16; 3] = [47821, 47822, 47823];
 
-/// The legacy redirect path.
+/// Where the OAuth flow's code arrives ([`Flow::OAuthCode`]), and the bridge
+/// flow's legacy redirect path.
 ///
-/// No longer what we hand Clerk — the portal cannot deliver a session token by
-/// redirect at all, which is why [`BRIDGE_PATH`] exists — but still honoured:
+/// In the bridge flow it is no longer what we hand Clerk — the portal cannot
+/// deliver a session token by redirect at all, which is why [`BRIDGE_PATH`]
+/// exists — but still honoured:
 /// an already-allowlisted URL, a bookmarked portal link, or a future flow that
 /// really does carry a token on the query must not be silently dropped.
 pub const CALLBACK_PATH: &str = "/callback";
@@ -151,6 +166,9 @@ const MAX_REQUEST_HEAD: u64 = 32 * 1024;
 /// ~1 KB; 16 KB is generous and still bounds what a local process can make us
 /// buffer.
 const MAX_REQUEST_BODY: usize = 16 * 1024;
+
+/// Cap on an authorization code. Clerk's are a few dozen characters.
+const MAX_CODE: usize = 4096;
 
 /// Cap on how many header lines we drain before giving up on politeness.
 const MAX_REQUEST_HEADERS: usize = 100;
@@ -686,6 +704,28 @@ const REFUSED_HTML: &str = r#"<!doctype html>
 <p>This request was not recognised. Start sign-in from the ADGitter app.</p>
 "#;
 
+/// Shown when the authorization code arrived. The app still has to redeem it, so
+/// this does not claim that the user is signed in.
+const CODE_RECEIVED_HTML: &str = r#"<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADGitter</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+         display: grid; place-items: center; min-height: 100vh; margin: 0; }
+  main { text-align: center; padding: 2rem; max-width: 32rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .5rem; }
+  p { margin: 0; opacity: .75; }
+</style>
+<main>
+  <h1>Go back to ADGitter</h1>
+  <p>The app is finishing your sign-in. You can close this tab.</p>
+</main>
+"#;
+
 const NOT_FOUND_HTML: &str = r#"<!doctype html>
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
@@ -744,6 +784,14 @@ fn write_text(stream: &mut TcpStream, status: &str, body: &str) {
 
 // ── The server ───────────────────────────────────────────────────────────────
 
+/// Which sign-in flow a listener serves. See the module docs.
+pub enum Flow {
+    /// Serve the page that runs Clerk JS and posts the session JWT back.
+    Bridge(BridgeConfig),
+    /// Take the OAuth redirect's one-time code.
+    OAuthCode,
+}
+
 /// How a single connection was disposed of.
 #[derive(Debug, PartialEq, Eq)]
 enum Disposition {
@@ -763,18 +811,18 @@ enum Disposition {
 /// compare `state` to `nonce` byte-for-byte in constant time before doing
 /// anything. The matched `state` is stripped from the returned map — it is our
 /// own value echoed back, not something the caller should forward anywhere.
-fn handle_connection(
-    stream: &mut TcpStream,
-    nonce: &str,
-    bridge: &BridgeConfig,
-    port: u16,
-) -> Disposition {
+fn handle_connection(stream: &mut TcpStream, nonce: &str, flow: &Flow, port: u16) -> Disposition {
     let _ = stream.set_read_timeout(Some(CONNECTION_IO_TIMEOUT));
     let _ = stream.set_write_timeout(Some(CONNECTION_IO_TIMEOUT));
 
     let Some(request) = read_request(stream) else {
         write_response(stream, "400 Bad Request", NOT_FOUND_HTML);
         return Disposition::Ignored;
+    };
+
+    let bridge = match flow {
+        Flow::Bridge(bridge) => bridge,
+        Flow::OAuthCode => return handle_code_get(stream, &request, nonce),
     };
 
     // Order matters: the token endpoint is matched (and its method enforced)
@@ -896,6 +944,51 @@ fn handle_token_post(
     Disposition::Accepted(params)
 }
 
+/// `GET /callback` in the OAuth flow, the only thing that flow answers.
+fn handle_code_get(stream: &mut TcpStream, request: &Request, nonce: &str) -> Disposition {
+    if request.path != CALLBACK_PATH {
+        write_response(stream, "404 Not Found", NOT_FOUND_HTML);
+        return Disposition::Ignored;
+    }
+    if request.method != "GET" {
+        write_text(stream, "405 Method Not Allowed", "method not allowed");
+        return Disposition::Ignored;
+    }
+    let mut params = parse_query(&request.query);
+    if !state_matches(&params, nonce) {
+        tracing::warn!("loopback auth: rejected an OAuth redirect with a mismatched state");
+        write_response(stream, "403 Forbidden", REFUSED_HTML);
+        return Disposition::Ignored;
+    }
+    if let Some(error) = params.get("error") {
+        write_response(stream, "200 OK", CANCELLED_HTML);
+        // Declining is the user's choice; any other code is a misconfiguration
+        // or an outage, which the app must not report as "you cancelled".
+        let error = if error == "access_denied" {
+            "access_denied"
+        } else {
+            let word: String = error
+                .chars()
+                .filter(|c| c.is_ascii_lowercase() || *c == '_')
+                .take(64)
+                .collect();
+            tracing::warn!(error = %word, "loopback auth: the authorization request failed");
+            "authorization_failed"
+        };
+        return Disposition::Accepted(HashMap::from([("error".into(), error.into())]));
+    }
+    match params.remove("code") {
+        Some(code) if !code.is_empty() && code.len() <= MAX_CODE => {
+            write_response(stream, "200 OK", CODE_RECEIVED_HTML);
+            Disposition::Accepted(HashMap::from([("code".into(), code)]))
+        }
+        _ => {
+            write_response(stream, "400 Bad Request", REFUSED_HTML);
+            Disposition::Ignored
+        }
+    }
+}
+
 /// `GET /callback` — the legacy shape, unchanged.
 fn handle_callback_get(stream: &mut TcpStream, request: &Request, nonce: &str) -> Disposition {
     let mut params = parse_query(&request.query);
@@ -913,8 +1006,8 @@ fn handle_callback_get(stream: &mut TcpStream, request: &Request, nonce: &str) -
 #[derive(Debug)]
 pub enum CallbackOutcome {
     /// A `state`-verified request delivered an outcome; these are its
-    /// parameters (minus `state`). **Contains the session token — never log
-    /// it.**
+    /// parameters (minus `state`). **Contains the session token or the
+    /// authorization code — never log it.**
     Received(HashMap<String, String>),
     /// [`CALLBACK_TIMEOUT`] elapsed with no valid callback.
     TimedOut,
@@ -929,6 +1022,8 @@ pub struct CallbackServer {
     cancel: Arc<AtomicBool>,
     /// Taken by the first waiter — the listener is single-use by construction.
     rx: Option<Receiver<CallbackOutcome>>,
+    /// What redeems the code in the OAuth flow. Taken together with `rx`.
+    exchange: Option<CodeExchange>,
 }
 
 impl CallbackServer {
@@ -991,7 +1086,7 @@ pub fn bind_loopback(ports: &[u16]) -> AdgitterResult<TcpListener> {
 pub fn serve(
     listener: TcpListener,
     nonce: String,
-    bridge: BridgeConfig,
+    flow: Flow,
     timeout: Duration,
 ) -> CallbackServer {
     let port = listener.local_addr().map(|a| a.port()).unwrap_or_default();
@@ -1005,7 +1100,7 @@ pub fn serve(
     let _ = std::thread::Builder::new()
         .name("adgitter-loopback-auth".into())
         .spawn(move || {
-            let outcome = accept_loop(&listener, &nonce, &bridge, port, timeout, &thread_cancel);
+            let outcome = accept_loop(&listener, &nonce, &flow, port, timeout, &thread_cancel);
             // Dropping `listener` here frees the port before the waiter is told
             // anything, so a retry can immediately rebind it.
             drop(listener);
@@ -1016,13 +1111,14 @@ pub fn serve(
         port,
         cancel,
         rx: Some(rx),
+        exchange: None,
     }
 }
 
 fn accept_loop(
     listener: &TcpListener,
     nonce: &str,
-    bridge: &BridgeConfig,
+    flow: &Flow,
     port: u16,
     timeout: Duration,
     cancel: &AtomicBool,
@@ -1050,7 +1146,7 @@ fn accept_loop(
                 }
                 let _ = stream.set_nonblocking(false);
                 if let Disposition::Accepted(params) =
-                    handle_connection(&mut stream, nonce, bridge, port)
+                    handle_connection(&mut stream, nonce, flow, port)
                 {
                     return CallbackOutcome::Received(params);
                 }
@@ -1069,12 +1165,17 @@ fn accept_loop(
 #[derive(Default)]
 pub struct LoopbackAuthState(Mutex<Option<CallbackServer>>);
 
-/// What the frontend needs to build the Clerk URL.
+/// What the frontend needs to open the right page in the browser.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoopbackAuthStart {
-    /// `http://127.0.0.1:<port>/bridge?state=<nonce>` — pass this verbatim as
-    /// Clerk's `redirect_url`.
+    /// The OAuth flow's complete authorization URL: open it as is. `None` in the
+    /// bridge flow, where the frontend builds the Account Portal URL around
+    /// `redirect_url`.
+    pub authorize_url: Option<String>,
+    /// Bridge flow: `http://127.0.0.1:<port>/bridge?state=<nonce>` — pass this
+    /// verbatim as Clerk's `redirect_url`. OAuth flow:
+    /// `http://127.0.0.1:<port>/callback`, already inside `authorize_url`.
     pub redirect_url: String,
     /// The nonce, echoed so the frontend can log/diagnose a mismatch. The
     /// *authoritative* check happens in Rust; this is not a second gate.
@@ -1163,12 +1264,16 @@ fn focus_main_window(app: &AppHandle) {
 /// charset, decodable Frontend API host) before it is ever interpolated into
 /// the bridge page or its CSP.
 ///
-/// Returns the redirect URL to hand Clerk. Starting a new sign-in cancels any
+/// `oauth_client_id` selects the flow: the public id of the instance's OAuth
+/// application gives OAuth code + PKCE, none (or blank) the bridge page.
+///
+/// Returns the URL to open or to hand Clerk. Starting a new sign-in cancels any
 /// listener still running from a previous attempt, so the port is never leaked.
 #[tauri::command]
 pub fn start_loopback_auth(
     state: State<'_, LoopbackAuthState>,
     publishable_key: String,
+    oauth_client_id: Option<String>,
 ) -> AdgitterResult<LoopbackAuthStart> {
     // Validate before binding anything: a bad key means no bridge, and there is
     // no point holding a port for a sign-in that cannot complete.
@@ -1183,13 +1288,40 @@ pub fn start_loopback_auth(
         previous.cancel();
     }
     let nonce = new_nonce();
-    let listener = bind_loopback(&CANDIDATE_PORTS)?;
-    let server = serve(listener, nonce.clone(), bridge, CALLBACK_TIMEOUT);
+    let oauth_client_id = oauth_client_id.filter(|id| !id.trim().is_empty());
+    let (server, authorize_url, redirect_url) = if let Some(client_id) = oauth_client_id {
+        // Clerk accepts any port on a registered loopback redirect (RFC 8252
+        // 7.3), so an OS-assigned one is a usable last resort here.
+        let listener = bind_loopback(&[&CANDIDATE_PORTS[..], &[0]].concat())?;
+        let port = listener
+            .local_addr()
+            .map_err(|e| AdgitterError::Internal(format!("sign-in listener: {e}")))?
+            .port();
+        let redirect_url = format!("http://127.0.0.1:{port}{CALLBACK_PATH}");
+        let exchange = CodeExchange::new(
+            &bridge.frontend_api,
+            &client_id,
+            redirect_url.clone(),
+            new_nonce(),
+        )?;
+        let authorize_url = exchange.authorize_url(&nonce);
+        let mut server = serve(listener, nonce.clone(), Flow::OAuthCode, CALLBACK_TIMEOUT);
+        server.exchange = Some(exchange);
+        (server, Some(authorize_url), redirect_url)
+    } else {
+        let listener = bind_loopback(&CANDIDATE_PORTS)?;
+        let flow = Flow::Bridge(bridge);
+        let server = serve(listener, nonce.clone(), flow, CALLBACK_TIMEOUT);
+        let port = server.port();
+        let redirect_url = format!("http://127.0.0.1:{port}{BRIDGE_PATH}?state={nonce}");
+        (server, None, redirect_url)
+    };
     let port = server.port();
     tracing::info!(port, "loopback auth: listening for the sign-in callback");
     *slot = Some(server);
     Ok(LoopbackAuthStart {
-        redirect_url: format!("http://127.0.0.1:{port}{BRIDGE_PATH}?state={nonce}"),
+        authorize_url,
+        redirect_url,
         state: nonce,
         port,
     })
@@ -1197,7 +1329,9 @@ pub fn start_loopback_auth(
 
 /// Wait for the in-flight sign-in to settle.
 ///
-/// Resolves with the delivered parameters, or with `timedOut` / `cancelled`.
+/// Resolves with the delivered parameters, or with `timedOut` / `cancelled`. In
+/// the OAuth flow the code is redeemed here, so the caller sees `token` (or
+/// `error`) either way and never the code.
 /// Errors only when there is no sign-in to wait for (or one is already being
 /// waited on) — a state bug, not a user-visible outcome.
 #[tauri::command]
@@ -1207,7 +1341,7 @@ pub async fn await_loopback_auth(
 ) -> AdgitterResult<LoopbackAuthResult> {
     // Take the receiver out under the lock and release it before blocking: the
     // wait lasts minutes, and `cancel_loopback_auth` must stay callable.
-    let rx = {
+    let (rx, exchange, cancelled) = {
         let mut slot = state
             .0
             .lock()
@@ -1215,9 +1349,10 @@ pub async fn await_loopback_auth(
         let server = slot
             .as_mut()
             .ok_or_else(|| AdgitterError::Internal("no sign-in is in progress".into()))?;
-        server.rx.take().ok_or_else(|| {
+        let rx = server.rx.take().ok_or_else(|| {
             AdgitterError::Internal("this sign-in is already being awaited".into())
-        })?
+        })?;
+        (rx, server.exchange.take(), Arc::clone(&server.cancel))
     };
 
     // `recv` blocks for as long as the browser round-trip takes; the accept loop
@@ -1228,14 +1363,22 @@ pub async fn await_loopback_auth(
     .await
     .map_err(|e| AdgitterError::Internal(format!("sign-in wait failed: {e}")))?;
 
-    // Whatever happened, this listener is spent.
-    if let Ok(mut slot) = state.0.lock() {
-        if let Some(server) = slot.take() {
-            server.cancel();
-        }
-    }
+    // Redeem before giving up the slot: the token request can take a while, and
+    // "Cancel" (or a second sign-in) must still end this one meanwhile.
+    let outcome = match outcome {
+        Ok(CallbackOutcome::Received(params)) => Ok(CallbackOutcome::Received(
+            redeem_code(exchange, params).await,
+        )),
+        other => other,
+    };
+    let still_wanted = release(&state.0, &cancelled);
 
     let result = match outcome {
+        Ok(CallbackOutcome::Received(_)) if !still_wanted => LoopbackAuthResult {
+            params: HashMap::new(),
+            timed_out: false,
+            cancelled: true,
+        },
         Ok(CallbackOutcome::Received(params)) => LoopbackAuthResult {
             params,
             timed_out: false,
@@ -1267,6 +1410,41 @@ pub async fn await_loopback_auth(
     Ok(result)
 }
 
+/// Give up the slot of the listener whose cancel flag is `ours`: it is spent.
+/// Returns whether that sign-in was still the current one. `false` means it was
+/// cancelled or superseded, and a newer listener in the slot is left running.
+fn release(slot: &Mutex<Option<CallbackServer>>, ours: &Arc<AtomicBool>) -> bool {
+    let Ok(mut slot) = slot.lock() else {
+        return false;
+    };
+    let current = slot
+        .as_ref()
+        .is_some_and(|server| Arc::ptr_eq(&server.cancel, ours));
+    if current {
+        *slot = None;
+    }
+    current
+}
+
+/// Turn an OAuth code into sign-in parameters. Anything else (the bridge flow's
+/// token, an `error`) passes through. A failed exchange becomes an `error` the
+/// frontend reports as a failure; only its reason is logged.
+async fn redeem_code(
+    exchange: Option<CodeExchange>,
+    params: HashMap<String, String>,
+) -> HashMap<String, String> {
+    let (Some(exchange), Some(code)) = (exchange, params.get("code")) else {
+        return params;
+    };
+    match exchange.redeem(code).await {
+        Ok(params) => params,
+        Err(e) => {
+            tracing::warn!(error = %e, "loopback auth: could not redeem the authorization code");
+            HashMap::from([("error".into(), "exchange_failed".into())])
+        }
+    }
+}
+
 /// Abandon the in-flight sign-in and release the port. Idempotent.
 #[tauri::command]
 pub fn cancel_loopback_auth(state: State<'_, LoopbackAuthState>) {
@@ -1296,7 +1474,21 @@ mod tests {
     fn start(nonce: &str, timeout: Duration) -> (CallbackServer, u16) {
         let listener = bind_loopback(&[0]).expect("ephemeral loopback port");
         let port = listener.local_addr().unwrap().port();
-        (serve(listener, nonce.to_string(), bridge(), timeout), port)
+        let flow = Flow::Bridge(bridge());
+        (serve(listener, nonce.to_string(), flow, timeout), port)
+    }
+
+    /// The same, for the OAuth flow.
+    fn start_oauth(nonce: &str) -> (CallbackServer, u16) {
+        let listener = bind_loopback(&[0]).expect("ephemeral loopback port");
+        let server = serve(
+            listener,
+            nonce.to_string(),
+            Flow::OAuthCode,
+            Duration::from_secs(20),
+        );
+        let port = server.port();
+        (server, port)
     }
 
     /// Issue one raw GET against the callback port and return the response text.
@@ -2122,6 +2314,99 @@ mod tests {
         assert_eq!(BRIDGE_PATH, "/bridge");
         assert_eq!(BRIDGE_TOKEN_PATH, "/bridge/token");
         assert_eq!(CALLBACK_PATH, "/callback");
+    }
+
+    // ── The OAuth flow ───────────────────────────────────────────────────────
+
+    /// Remove the `state_matches` guard in `handle_code_get` and this must go
+    /// red: a local page could then inject its own code.
+    #[test]
+    fn oauth_takes_only_a_code_with_the_right_state() {
+        let nonce = new_nonce();
+        let (mut server, port) = start_oauth(&nonce);
+        for (target, status) in [
+            ("/callback?code=evil".to_string(), "403"),
+            ("/callback?state=wrong&code=evil".to_string(), "403"),
+            (
+                "/callback?state=wrong&error=access_denied".to_string(),
+                "403",
+            ),
+            (format!("/callback?state={nonce}"), "400"),
+            (format!("/callback?state={nonce}&code="), "400"),
+            ("/favicon.ico".to_string(), "404"),
+        ] {
+            let resp = get(port, &target).unwrap();
+            assert!(
+                resp.starts_with(&format!("HTTP/1.1 {status}")),
+                "{target}: {resp}"
+            );
+        }
+        let ok = get(port, &format!("/callback?state={nonce}&code=c0de&token=x")).unwrap();
+        assert!(ok.starts_with("HTTP/1.1 200"), "got: {ok}");
+        assert!(!ok.contains("c0de"), "the code must not be reflected");
+        match recv(&mut server) {
+            CallbackOutcome::Received(params) => {
+                // Only the code: a token on the URL is not a way in.
+                assert_eq!(params, HashMap::from([("code".into(), "c0de".into())]));
+            }
+            other => panic!("expected the code, got {other:?}"),
+        }
+    }
+
+    /// The bridge flow accepts a ready-made token. A listener waiting for a code
+    /// must not offer that path at all.
+    #[test]
+    fn oauth_does_not_serve_the_bridge_endpoints() {
+        let nonce = new_nonce();
+        let (_server, port) = start_oauth(&nonce);
+        let page = get(port, &format!("/bridge?state={nonce}")).unwrap();
+        assert!(page.starts_with("HTTP/1.1 404"), "got: {page}");
+        let body = format!("state={nonce}&token=evil");
+        let posted = post(port, BRIDGE_TOKEN_PATH, &body, None).unwrap();
+        assert!(posted.starts_with("HTTP/1.1 404"), "got: {posted}");
+    }
+
+    #[test]
+    fn oauth_tells_declining_from_failing() {
+        for (sent, reported) in [
+            ("access_denied", "access_denied"),
+            ("invalid_scope", "authorization_failed"),
+            ("server_error", "authorization_failed"),
+        ] {
+            let nonce = new_nonce();
+            let (mut server, port) = start_oauth(&nonce);
+            get(port, &format!("/callback?state={nonce}&error={sent}")).unwrap();
+            match recv(&mut server) {
+                CallbackOutcome::Received(params) => assert_eq!(params["error"], reported),
+                other => panic!("expected an error, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn releasing_a_sign_in_never_stops_a_newer_one() {
+        let (first, _) = start_oauth("a");
+        let first_flag = Arc::clone(&first.cancel);
+        let (second, _) = start_oauth("b");
+        let second_flag = Arc::clone(&second.cancel);
+        let slot = Mutex::new(Some(first));
+        *slot.lock().unwrap() = Some(second); // supersedes, and cancels, the first
+
+        assert!(
+            !release(&slot, &first_flag),
+            "the first is no longer wanted"
+        );
+        assert!(!second_flag.load(Ordering::SeqCst), "the second still runs");
+        assert!(release(&slot, &second_flag));
+        assert!(slot.lock().unwrap().is_none());
+        assert!(!release(&slot, &second_flag), "already released");
+    }
+
+    #[test]
+    fn only_an_oauth_code_is_redeemed() {
+        let token = HashMap::from([("token".to_string(), "jwt".to_string())]);
+        let out = tauri::async_runtime::block_on(redeem_code(None, token.clone()));
+        assert_eq!(out, token);
     }
 
     // ── HTTP hygiene ─────────────────────────────────────────────────────────

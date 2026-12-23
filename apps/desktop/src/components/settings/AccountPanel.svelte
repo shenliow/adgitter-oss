@@ -44,6 +44,7 @@
     clerkPublishableKey,
     refreshAccountProfile,
   } from '../../lib/auth.svelte';
+  import { clerkPortalHost } from '../../lib/clerkHosts';
   import {
     openExternalUrl,
     clerkPortalCapabilities,
@@ -76,14 +77,13 @@
     void refreshAccountProfile();
   });
 
-  // Fallback Account Portal user URL: the same string-munge sign-in has
-  // always used (`x.clerk.accounts.dev` → `x.accounts.dev`). This is what
-  // renders while `clerkPortalCapabilities` is pending or has failed — Clerk's
+  // Fallback Account Portal user URL, on Clerk's default portal host. This is
+  // what renders while `clerkPortalCapabilities` is pending or has failed — Clerk's
   // own `userProfileUrl` (below) is preferred once known, since a guess can't
-  // account for a custom-domain instance the way Clerk's own answer can.
+  // account for a customised portal domain the way Clerk's own answer can.
   const fallbackPortalUrl = $derived.by(() => {
     const fapi = clerkFrontendApi();
-    return fapi ? `https://${fapi.replace('.clerk.', '.')}/user` : null;
+    return fapi ? `https://${clerkPortalHost(fapi)}/user` : null;
   });
 
   // What this Clerk instance's Account Portal actually offers, probed once

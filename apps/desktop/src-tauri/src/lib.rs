@@ -3,6 +3,7 @@
 //! Tauri 2 splits the binary into a thin `main.rs` shim plus this library
 //! crate so the same code can be reused for mobile targets later.
 
+mod clerk_oauth;
 mod commands;
 /// DEBUG-ONLY local theme directory (`VITE_DEV_THEMES_DIR`): same boundary and
 /// same guard as `dev_unlock`; `dev_themes.rs` fails the build if it is removed.

@@ -152,6 +152,8 @@ const received = (params: Record<string, string>): LoopbackAuthResult => ({
 });
 
 beforeEach(() => {
+  // A developer's own `.env` must not pick the sign-in flow under test.
+  vi.stubEnv("VITE_CLERK_OAUTH_CLIENT_ID", "");
   mocked(openExternalUrl).mockClear();
   mocked(issueLicense).mockClear();
   mocked(getDeviceId).mockClear();
@@ -420,6 +422,52 @@ describe("sign-in flow", () => {
   });
 });
 
+describe("OAuth sign-in (code + PKCE)", () => {
+  // Frontend API host "clerk.example.com".
+  const LIVE_KEY = "pk_live_Y2xlcmsuZXhhbXBsZS5jb20k";
+  const AUTHORIZE_URL =
+    "https://clerk.example.com/oauth/authorize?client_id=client-1&state=nonce-1";
+
+  beforeEach(() => vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", LIVE_KEY));
+
+  it("opens the authorization URL Rust built, untouched", async () => {
+    vi.stubEnv("VITE_CLERK_OAUTH_CLIENT_ID", " client-1 ");
+    mocked(startLoopbackAuth).mockResolvedValueOnce({
+      authorizeUrl: AUTHORIZE_URL,
+      redirectUrl: "http://127.0.0.1:47821/callback",
+      state: "nonce-1",
+      port: 47821,
+    });
+    const settle = deferLoopbackCallback();
+    const pending = waitForSignIn();
+    await startSignIn();
+    expect(startLoopbackAuth).toHaveBeenCalledWith(LIVE_KEY, "client-1");
+    expect(openExternalUrl).toHaveBeenCalledWith(AUTHORIZE_URL);
+
+    settle(received({ token: "id.token.sig", name: "Ada" }));
+    expect(await pending).toBe("signed-in");
+    expect(issueLicense).toHaveBeenCalledWith(
+      "id.token.sig",
+      "device-abc",
+      false,
+    );
+  });
+
+  // The bridge flow cannot work with a production instance, so the user must
+  // not be sent through a sign-in page first.
+  it("fails before opening the browser when a live key has no client id", async () => {
+    vi.stubEnv("VITE_CLERK_OAUTH_CLIENT_ID", "");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const pending = waitForSignIn();
+    await startSignIn();
+    expect(await pending).toBe("failed");
+    expect(startLoopbackAuth).not.toHaveBeenCalled();
+    expect(openExternalUrl).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+});
+
 // The redirect mechanism itself (RFC 8252). Rust owns the listener and the
 // `state` check; these cover the frontend's half of the contract.
 describe("loopback sign-in redirect (RFC 8252)", () => {
@@ -446,7 +494,7 @@ describe("loopback sign-in redirect (RFC 8252)", () => {
   // divergent copy of the env plumbing.
   it("hands Rust the publishable key so it can build the bridge page", async () => {
     await startSignIn();
-    expect(startLoopbackAuth).toHaveBeenCalledWith(DEV_KEY);
+    expect(startLoopbackAuth).toHaveBeenCalledWith(DEV_KEY, undefined);
   });
 
   it("takes a verified bridge token all the way to signed-in", async () => {
@@ -524,19 +572,23 @@ describe("loopback sign-in redirect (RFC 8252)", () => {
   // The bridge page reaching Clerk and finding nothing is not the user backing
   // out — they signed in and came back. Telling them "you cancelled" would be
   // untrue, and would hide a real breakage.
-  it.each(["clerk_unavailable", "no_session", "no_token", "bridge_failed"])(
-    "reports the bridge's own %s as a failure, not a cancellation",
-    async (code) => {
-      const settle = deferLoopbackCallback();
-      const pending = waitForSignIn();
-      await startSignIn();
-      settle(received({ error: code }));
+  it.each([
+    "clerk_unavailable",
+    "no_session",
+    "no_token",
+    "bridge_failed",
+    "authorization_failed",
+    "exchange_failed",
+  ])("reports our own %s as a failure, not a cancellation", async (code) => {
+    const settle = deferLoopbackCallback();
+    const pending = waitForSignIn();
+    await startSignIn();
+    settle(received({ error: code }));
 
-      expect(await pending).toBe("failed");
-      expect(getPendingCallback()).toBeNull();
-      expect(issueLicense).not.toHaveBeenCalled();
-    },
-  );
+    expect(await pending).toBe("failed");
+    expect(getPendingCallback()).toBeNull();
+    expect(issueLicense).not.toHaveBeenCalled();
+  });
 
   // Every candidate port occupied: a real, reportable failure, and nothing may
   // be left waiting on a sign-in that never started.

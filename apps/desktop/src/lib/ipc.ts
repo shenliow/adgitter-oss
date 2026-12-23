@@ -1340,6 +1340,11 @@ export async function getDeviceId(): Promise<string> {
 
 // ── Loopback sign-in redirect (RFC 8252) ────────────────────────────────
 //
+// Two flows share these three calls. With an OAuth client id, Rust runs OAuth
+// code + PKCE: `authorizeUrl` is the page to open, and the code is redeemed in
+// Rust (`clerk_oauth.rs`). Without one, the older bridge flow described here
+// runs, which only a Clerk development instance supports.
+//
 // Clerk's hosted Account Portal will not redirect to a custom scheme, so
 // sign-in comes back over a temporary `http://127.0.0.1:<port>` listener that
 // Rust owns. The `adgitter://` scheme is untouched and still carries
@@ -1353,8 +1358,11 @@ export async function getDeviceId(): Promise<string> {
 
 /** What Rust hands back when it has started the loopback callback listener. */
 export interface LoopbackAuthStart {
+  /** OAuth flow only: the complete page to open. Absent in the bridge flow. */
+  authorizeUrl?: string | null;
   /**
-   * Pass verbatim as Clerk's `redirect_url`; already carries `?state=`.
+   * Bridge flow: pass verbatim as Clerk's `redirect_url`; already carries
+   * `?state=`.
    * `http://127.0.0.1:<port>/bridge?state=<nonce>`.
    */
   redirectUrl: string;
@@ -1386,16 +1394,23 @@ export interface LoopbackAuthResult {
  * decodes the instance's Frontend API host from it, which becomes the page's
  * only allowed script origin), and passing it here avoids a second, divergent
  * env-reading path on the Rust side. Rust re-validates it.
+ *
+ * `oauthClientId` is the **public** id of the instance's OAuth application and
+ * selects the OAuth flow; omit it for the bridge flow.
  */
 export async function startLoopbackAuth(
   publishableKey: string,
+  oauthClientId?: string,
 ): Promise<LoopbackAuthStart> {
-  return invoke<LoopbackAuthStart>("start_loopback_auth", { publishableKey });
+  return invoke<LoopbackAuthStart>("start_loopback_auth", {
+    publishableKey,
+    oauthClientId,
+  });
 }
 
 /**
- * Wait for the browser round-trip. Resolves once the bridge has posted back a
- * session token carrying the matching `state`, or with `timedOut` /
+ * Wait for the browser round-trip. Resolves once a session token (bridge) or
+ * ID token (OAuth) for the matching `state` is in hand, or with `timedOut` /
  * `cancelled`. Rejects only when no sign-in is in progress.
  */
 export async function awaitLoopbackAuth(): Promise<LoopbackAuthResult> {
