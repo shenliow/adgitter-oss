@@ -14,7 +14,8 @@
  * which is the safe direction.
  *
  * None of this applies to a build without Carbon codes (`lib/ads/config.ts`):
- * it has no ads to accept, so it asks nothing.
+ * it shows only ADGitter's own messages, which send nothing to anyone, so
+ * there is nothing to consent to.
  */
 import type { AdConsent } from "./settings";
 import type { Plan } from "./license.svelte";
@@ -34,7 +35,7 @@ export function mayDeclineAds(
 
 /**
  * Whether the gate must be up: a free user who hasn't accepted ads (and, where
- * declining is allowed, hasn't declined), in a build that has ads to show.
+ * declining is allowed, hasn't declined), in a build that has Carbon's ads.
  * Waits for the entitlement to be read so a paying user never sees it flash at
  * startup.
  */

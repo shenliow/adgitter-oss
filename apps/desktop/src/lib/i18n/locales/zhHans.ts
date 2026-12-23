@@ -596,6 +596,13 @@ export const zhHans: Catalog = {
   "ad.label": "广告",
   "ad.fallback": "这个广告位让 ADGitter 免费版得以持续。改用付费方案即可移除。",
   "ad.remove": "移除广告",
+  "ad.house.support.title": "喜欢 ADGitter 吗？",
+  "ad.house.support.body":
+    "改用付费方案即可移除这个横幅，也能支持我们持续改进。",
+  "ad.house.plans": "查看方案",
+  "ad.house.themes.title": "给你的图谱换个样子",
+  "ad.house.themes.body": "到设置里更换图谱主题，内置主题都是免费的。",
+  "ad.house.themes.cta": "选择主题",
   "crashConsent.label": "错误报告",
   "crashConsent.message":
     "要发送崩溃与错误报告帮助我们修复问题吗？报告通过 Sentry 发送，会移除邮箱和文件路径，且不包含你的代码。可在“设置 → 隐私”中更改。",

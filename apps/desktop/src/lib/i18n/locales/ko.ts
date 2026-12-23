@@ -639,6 +639,14 @@ export const ko: Catalog = {
   "ad.fallback":
     "이 광고 영역 덕분에 ADGitter 무료 버전이 유지됩니다. 유료 요금제로 바꾸면 사라집니다.",
   "ad.remove": "광고 제거",
+  "ad.house.support.title": "ADGitter가 마음에 드시나요?",
+  "ad.house.support.body":
+    "유료 플랜으로 바꾸면 이 배너가 사라지고, 앱을 계속 개선하는 데도 도움이 됩니다.",
+  "ad.house.plans": "플랜 보기",
+  "ad.house.themes.title": "그래프에 새로운 모습을",
+  "ad.house.themes.body":
+    "설정에서 그래프 테마를 바꿀 수 있습니다. 기본 제공 테마는 무료입니다.",
+  "ad.house.themes.cta": "테마 선택",
   "crashConsent.label": "오류 보고",
   "crashConsent.message":
     "문제 해결을 위해 충돌 및 오류 보고서를 보낼까요? 보고서는 Sentry를 통해 전송되며 이메일과 파일 경로는 제거되고 코드는 포함되지 않습니다. “설정 → 개인정보”에서 바꿀 수 있습니다.",

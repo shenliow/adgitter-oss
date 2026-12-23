@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mount, unmount, flushSync, type ComponentProps } from "svelte";
+
+const license = vi.hoisted(() => ({ ready: true }));
+vi.mock("../lib/license.svelte", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/license.svelte")>()),
+  entitlementReady: () => license.ready,
+}));
+
 import AdBanner from "./AdBanner.svelte";
 import { setPlan } from "../lib/license.svelte";
 import { setLocale } from "../lib/i18n/index.svelte";
@@ -10,6 +17,7 @@ let app: any;
 
 // An ad build: both Carbon codes baked in (lib/ads/config.ts).
 beforeEach(() => {
+  license.ready = true;
   setPlan("free");
   vi.stubEnv("VITE_CARBON_SERVE", "TEST");
   vi.stubEnv("VITE_CARBON_PLACEMENT", "adgitter");
@@ -22,6 +30,7 @@ afterEach(() => {
   setLocale("en");
   document.documentElement.removeAttribute("style");
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 function render(over: Partial<ComponentProps<typeof AdBanner>> = {}) {
@@ -66,21 +75,23 @@ describe("AdBanner", () => {
     expect(h.querySelector("iframe")).toBeNull();
   });
 
-  it("renders nothing in a build without Carbon codes", async () => {
-    vi.stubEnv("VITE_CARBON_SERVE", "");
-    vi.stubEnv("VITE_CARBON_PLACEMENT", "");
-    const h = render({ consent: "granted", onRemoveAds: () => {} });
-    await settle();
-    expect(h.querySelector(".ad")).toBeNull();
-    expect(h.querySelector("iframe")).toBeNull();
-    expect(h.querySelector("button")).toBeNull();
-  });
-
-  it("needs both codes, not just one", async () => {
+  it("needs both codes for a Carbon ad, not just one", async () => {
     vi.stubEnv("VITE_CARBON_PLACEMENT", "");
     const h = render({ consent: "granted" });
     await settle();
-    expect(h.querySelector(".ad")).toBeNull();
+    expect(h.querySelector("iframe")).toBeNull();
+    expect(h.querySelector(".house")).not.toBeNull();
+  });
+
+  it("never swaps a house ad in for a Carbon one", async () => {
+    for (const consent of ["unset", "declined", "granted"] as const) {
+      const h = render({ consent });
+      await settle();
+      expect(h.querySelector(".house")).toBeNull();
+      unmount(app);
+      host.remove();
+      app = undefined;
+    }
   });
 
   it("renders nothing on a paid plan", async () => {
@@ -130,18 +141,18 @@ describe("AdBanner", () => {
   });
 
   it("offers a way out of ads only alongside an ad", async () => {
-    const onRemoveAds = vi.fn();
-    const h = render({ consent: "granted", onRemoveAds });
+    const onOpenSettings = vi.fn();
+    const h = render({ consent: "granted", onOpenSettings });
     await settle();
     const button = h.querySelector("button.remove") as HTMLButtonElement;
     expect(button.textContent).toBe("Remove ads");
     button.click();
-    expect(onRemoveAds).toHaveBeenCalledOnce();
+    expect(onOpenSettings.mock.calls).toEqual([["Plan"]]);
     unmount(app);
     host.remove();
 
     // Declined (where that's allowed) is a blank strip: nothing to remove.
-    const blank = render({ consent: "declined", onRemoveAds });
+    const blank = render({ consent: "declined", onOpenSettings });
     await settle();
     expect(blank.querySelector("button.remove")).toBeNull();
     unmount(app);
@@ -161,5 +172,68 @@ describe("AdBanner", () => {
     flushSync();
     expect(h.querySelector(".ad")).toBeNull();
     expect(h.querySelector("iframe")).toBeNull();
+  });
+});
+
+describe("AdBanner without Carbon codes", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_CARBON_SERVE", "");
+    vi.stubEnv("VITE_CARBON_PLACEMENT", "");
+    vi.spyOn(Math, "random").mockReturnValue(0);
+  });
+
+  it("shows a labelled house ad whatever the ad consent, and loads nothing", async () => {
+    for (const consent of ["unset", "declined", "granted"] as const) {
+      const h = render({ consent });
+      await settle();
+      const strip = h.querySelector(".ad")!;
+      expect(strip.getAttribute("aria-label")).toBe("Advertisement");
+      expect(strip.hasAttribute("aria-hidden")).toBe(false);
+      expect(strip.querySelector(".tag")!.textContent).toBe("Advertisement");
+      expect(strip.textContent).toContain("Enjoying ADGitter?");
+      expect(h.querySelector("iframe, script, img")).toBeNull();
+      unmount(app);
+      host.remove();
+      app = undefined;
+    }
+  });
+
+  it("leads to the ad's own Settings tab, and to the plans to remove it", async () => {
+    vi.mocked(Math.random).mockReturnValue(0.99);
+    const onOpenSettings = vi.fn();
+    const h = render({ onOpenSettings });
+    await settle();
+    const cta = h.querySelector("button.cta") as HTMLButtonElement;
+    expect(cta.textContent).toBe("Choose a theme");
+    cta.click();
+    (h.querySelector("button.remove") as HTMLButtonElement).click();
+    expect(onOpenSettings.mock.calls).toEqual([["Personalize"], ["Plan"]]);
+  });
+
+  it("follows the app's language", async () => {
+    const h = render();
+    await settle();
+    setLocale("zh-Hant");
+    flushSync();
+    expect(h.querySelector(".house")!.textContent).toContain(
+      "喜歡 ADGitter 嗎？",
+    );
+  });
+
+  // Every plan reads as free until then, a paying user's included.
+  it("waits for the entitlement to be read", async () => {
+    license.ready = false;
+    const h = render();
+    await settle();
+    expect(h.querySelector(".ad")).toBeNull();
+  });
+
+  it("is gone on a paid plan, and the moment one starts", async () => {
+    const h = render();
+    await settle();
+    expect(h.querySelector(".house")).not.toBeNull();
+    setPlan("basic");
+    flushSync();
+    expect(h.querySelector(".ad")).toBeNull();
   });
 });

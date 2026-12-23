@@ -758,6 +758,14 @@ export const en = {
   "ad.fallback":
     "This ad space keeps ADGitter's free version going. Switch to a paid plan to remove it.",
   "ad.remove": "Remove ads",
+  "ad.house.support.title": "Enjoying ADGitter?",
+  "ad.house.support.body":
+    "A paid plan removes this banner and helps us keep improving the app.",
+  "ad.house.plans": "See plans",
+  "ad.house.themes.title": "Give your graph a new look",
+  "ad.house.themes.body":
+    "Change the graph's theme in Settings. The built-in themes are free.",
+  "ad.house.themes.cta": "Choose a theme",
   "crashConsent.label": "Error reports",
   "crashConsent.message":
     "Send crash and error reports to help us fix problems? Reports are sent via Sentry with emails and file paths removed, and never include your code. You can change this in Settings → Privacy.",
@@ -1896,6 +1904,13 @@ const zhHant: Catalog = {
   "ad.fallback":
     "這個廣告版位讓 ADGitter 免費版得以持續。改用付費方案即可移除。",
   "ad.remove": "移除廣告",
+  "ad.house.support.title": "喜歡 ADGitter 嗎？",
+  "ad.house.support.body":
+    "改用付費方案即可移除這個橫幅，也能支持我們持續改進。",
+  "ad.house.plans": "查看方案",
+  "ad.house.themes.title": "幫你的圖表換個樣子",
+  "ad.house.themes.body": "到設定裡更換圖表主題，內建主題都是免費的。",
+  "ad.house.themes.cta": "選擇主題",
   "crashConsent.label": "錯誤報告",
   "crashConsent.message":
     "要傳送當機與錯誤報告協助我們修正問題嗎？報告透過 Sentry 傳送，會移除電子郵件與檔案路徑，且不含你的程式碼。可在「設定 → 隱私」更改。",
