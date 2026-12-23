@@ -199,7 +199,8 @@ describe("AdBanner without Carbon codes", () => {
   });
 
   it("leads to the ad's own Settings tab, and to the plans to remove it", async () => {
-    vi.mocked(Math.random).mockReturnValue(0.99);
+    // Draws the themes ad whether or not the trial is among the candidates.
+    vi.mocked(Math.random).mockReturnValue(0.5);
     const onOpenSettings = vi.fn();
     const h = render({ onOpenSettings });
     await settle();
