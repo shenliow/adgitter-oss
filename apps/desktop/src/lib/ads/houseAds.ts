@@ -23,8 +23,9 @@ export interface HouseAd {
   body: MessageKey;
   cta: MessageKey;
   tab: HouseAdTab;
-  /** Whether it applies to this build and user. Absent ⇒ always. */
-  when?: () => boolean;
+  /** Whether it applies to this build and user. Absent ⇒ always.
+   *  `trialSeen`: this install has had a trial before. */
+  when?: (user: { trialSeen: boolean }) => boolean;
 }
 
 export const HOUSE_ADS: readonly HouseAd[] = [
@@ -50,7 +51,8 @@ export const HOUSE_ADS: readonly HouseAd[] = [
     body: "trial.note",
     cta: "ad.house.plans",
     tab: "Plan",
-    when: () => pro !== null && trialEndsMs() === null,
+    when: ({ trialSeen }) =>
+      pro !== null && !trialSeen && trialEndsMs() === null,
   },
 ];
 
@@ -61,7 +63,8 @@ export const HOUSE_ADS: readonly HouseAd[] = [
 export function pickHouseAd(
   seed: number,
   ads: readonly HouseAd[] = HOUSE_ADS,
+  trialSeen = false,
 ): HouseAd | null {
-  const eligible = ads.filter((ad) => ad.when?.() ?? true);
+  const eligible = ads.filter((ad) => ad.when?.({ trialSeen }) ?? true);
   return eligible[Math.floor(seed * eligible.length)] ?? null;
 }

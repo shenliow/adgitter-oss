@@ -7,6 +7,7 @@ const { lic, ipc, auth } = vi.hoisted(() => ({
     refresh: vi.fn(async () => {}),
     trialing: false,
     trialEnds: null as number | null,
+    paidBuild: true,
   },
   ipc: {
     openExternalUrl: vi.fn(async () => {}),
@@ -68,6 +69,11 @@ vi.mock("../../lib/auth.svelte", () => ({
     }),
 }));
 
+// This build has no paid partition; a test says which one it stands in for.
+vi.mock("../../lib/trialAvailable", () => ({
+  trialUiAvailable: () => lic.paidBuild,
+}));
+
 import PlanPanel from "./PlanPanel.svelte";
 
 let host: HTMLDivElement;
@@ -89,6 +95,7 @@ afterEach(() => {
   ipc.startTrial.mockReset();
   lic.trialing = false;
   lic.trialEnds = null;
+  lic.paidBuild = true;
   auth.configured = true;
   auth.status = "signed-out";
 });
@@ -457,5 +464,25 @@ describe("PlanPanel free trial", () => {
     buy.click();
     await settled();
     expect(ipc.createCheckout).toHaveBeenCalledWith("plan", "advance", "month");
+  });
+
+  it.each([
+    [2.5, "Advance trial — 3 days left (ends on"],
+    [0.5, "Advance trial — last day (ends on"],
+  ])("with %s days to go, says how long is left", (days, text) => {
+    lic.plan = "advance";
+    lic.trialing = true;
+    lic.trialEnds = Date.now() + days * 86_400_000;
+    expect(render().querySelector(".trial-line")?.textContent).toContain(text);
+  });
+
+  it("counts no days in a build without paid features", () => {
+    lic.plan = "advance";
+    lic.trialing = true;
+    lic.trialEnds = Date.now() + 86_400_000 * 2;
+    lic.paidBuild = false;
+    const line = render().querySelector(".trial-line")?.textContent;
+    expect(line).toContain("ends on");
+    expect(line).not.toContain("left");
   });
 });

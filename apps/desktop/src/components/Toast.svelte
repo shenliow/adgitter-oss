@@ -19,6 +19,7 @@
     kind = 'notice',
     duration = 4000,
     placement = 'top',
+    action = undefined,
     onDismiss = () => {},
   }: {
     message: string;
@@ -30,6 +31,8 @@
     /** Top (default) or bottom of the host. The guided tutorial moves errors
      *  to the bottom so they never cover the toolbar a step points at. */
     placement?: 'top' | 'bottom';
+    /** An optional button next to the message. */
+    action?: { label: string; onClick: () => void };
     onDismiss?: () => void;
   } = $props();
 
@@ -70,6 +73,9 @@
       <span class="icon" aria-hidden="true">⚠</span>
     {/if}
     <strong>{message}</strong>
+    {#if action}
+      <button class="action" onclick={action.onClick}>{action.label}</button>
+    {/if}
     <button onclick={() => onDismiss()} aria-label={t('common.dismiss')}
       ><Icon name="close" size={12} /></button
     >
@@ -141,6 +147,13 @@
     font-size: 16px;
     cursor: pointer;
     line-height: 1;
+  }
+  .toast button.action {
+    flex: none;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 12px;
   }
   /* Countdown bar pinned to the bottom edge, shrinking left→right to empty
      over `duration`. A CSS keyframe animation (not the Web Animations API), so

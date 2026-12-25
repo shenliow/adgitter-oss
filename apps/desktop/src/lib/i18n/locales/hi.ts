@@ -64,6 +64,8 @@ export const hi: Catalog = {
   "user.signedOut": "साइन इन नहीं है",
   "user.signInUnavailable": "साइन-इन उपलब्ध नहीं",
   "user.planCurrent": "वर्तमान प्लान: {plan}",
+  "user.planTrialDays": "वर्तमान प्लान: {plan} (ट्रायल · {n} दिन बाकी)",
+  "user.planTrialLastDay": "वर्तमान प्लान: {plan} (ट्रायल · आख़िरी दिन)",
   "user.manageSubscription": "सदस्यता प्रबंधित करें",
   "user.manageSubscriptionTitle":
     "ब्राउज़र में खुलता है: सदस्यता रद्द करें, भुगतान का तरीका बदलें या इनवॉइस देखें",
@@ -679,6 +681,12 @@ export const hi: Catalog = {
   "trial.failed": "ट्रायल शुरू नहीं हो सका। बाद में फिर से कोशिश करें।",
   "trial.badge": "ट्रायल",
   "trial.buy": "{plan} ख़रीदें",
+  "trial.activeDays": "{plan} ट्रायल — {n} दिन बाकी ({date} को ख़त्म होगा)।",
+  "trial.activeLastDay": "{plan} ट्रायल — आख़िरी दिन ({date} को ख़त्म होगा)।",
+  "trial.expiring": "आपका {plan} ट्रायल {n} दिन में ख़त्म होगा।",
+  "trial.expiringLastDay": "आपका {plan} ट्रायल 24 घंटे के भीतर ख़त्म होगा।",
+  "trial.endedNotice":
+    "आपका {plan} ट्रायल ख़त्म हो गया है — आप फिर से मुफ़्त प्लान पर हैं।",
   "plan.feature": "फ़ीचर",
   "plan.free": "मुफ़्त",
   "plan.basic": "Basic",

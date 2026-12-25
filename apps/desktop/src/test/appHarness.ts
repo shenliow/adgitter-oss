@@ -679,6 +679,7 @@ export interface SettingsOverride {
   /** Guided-tutorial flags. Default: both true (a returning user), so App
    *  tests never meet the first-launch welcome unless they ask for it. */
   tutorial?: Partial<Settings["tutorial"]>;
+  trial?: Settings["trial"];
 }
 
 export interface MountOverrides {

@@ -66,6 +66,8 @@ export const de: Catalog = {
   "user.signedOut": "Nicht angemeldet",
   "user.signInUnavailable": "Anmeldung nicht verfügbar",
   "user.planCurrent": "Aktueller Plan: {plan}",
+  "user.planTrialDays": "Aktueller Plan: {plan} (Test · noch {n} Tage)",
+  "user.planTrialLastDay": "Aktueller Plan: {plan} (Test · letzter Tag)",
   "user.manageSubscription": "Abo verwalten",
   "user.manageSubscriptionTitle":
     "Öffnet im Browser: kündigen, Zahlungsmethode ändern oder Rechnungen ansehen",
@@ -701,6 +703,12 @@ export const de: Catalog = {
     "Der Test konnte nicht gestartet werden. Versuche es später erneut.",
   "trial.badge": "Test",
   "trial.buy": "{plan} kaufen",
+  "trial.activeDays": "{plan}-Test – noch {n} Tage (endet am {date}).",
+  "trial.activeLastDay": "{plan}-Test – letzter Tag (endet am {date}).",
+  "trial.expiring": "Dein {plan}-Test endet in {n} Tagen.",
+  "trial.expiringLastDay": "Dein {plan}-Test endet innerhalb von 24 Stunden.",
+  "trial.endedNotice":
+    "Dein {plan}-Test ist abgelaufen – du bist wieder im kostenlosen Plan.",
   "plan.feature": "Funktion",
   "plan.free": "Kostenlos",
   "plan.basic": "Basic",

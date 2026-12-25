@@ -20,7 +20,7 @@
   import { CarbonAdsProvider } from '../lib/ads/CarbonAdsProvider';
   import { carbonConfig, adsConfigured } from '../lib/ads/config';
   import { adColors, type AdColors } from '../lib/ads/adLook';
-  import { pickHouseAd, type HouseAdTab } from '../lib/ads/houseAds';
+  import { HOUSE_ADS, pickHouseAd, type HouseAdTab } from '../lib/ads/houseAds';
   import HouseAd from './HouseAd.svelte';
   import type { AdProvider } from '../lib/ads/AdProvider';
   import type { AdConsent } from '../lib/settings';
@@ -28,8 +28,11 @@
   let {
     consent = 'unset',
     onOpenSettings,
+    trialSeen = false,
   }: {
     consent?: AdConsent;
+    /** A free trial has been had here: don't advertise one. */
+    trialSeen?: boolean;
     /** Open Settings on a tab. Absent ⇒ the strip offers no buttons. */
     onOpenSettings?: (tab: HouseAdTab) => void;
   } = $props();
@@ -46,7 +49,9 @@
   // for it: a paying user must not see one flash at startup.
   const seed = Math.random();
   const houseAd = $derived(
-    !carbon && entitlementReady() ? pickHouseAd(seed) : null,
+    !carbon && entitlementReady()
+      ? pickHouseAd(seed, HOUSE_ADS, trialSeen)
+      : null,
   );
 
   /** The strip exists. */

@@ -14,8 +14,12 @@
   import {
     getPlan,
     refreshEntitlement,
+    onTrial,
+    trialEndsMs,
     type Plan,
   } from '../lib/license.svelte';
+  import { trialDaysLeft } from '../lib/trialReminders';
+  import { trialUiAvailable } from '../lib/trialAvailable';
   import {
     startCheckout,
     startSubscriptionPortal,
@@ -98,9 +102,20 @@
   // states are never confusable, since signed-out shows "Not signed in" where
   // the name goes.
   const paid = $derived(signedIn && plan !== 'free');
-  const planTitle = $derived(
-    t('user.planCurrent', { plan: t(PLAN_LABEL[plan]) }),
-  );
+  // Days left when the plan is a running free trial, else null.
+  const trialLeft = $derived.by(() => {
+    const ends = trialEndsMs();
+    return signedIn && ends !== null && onTrial() && trialUiAvailable()
+      ? trialDaysLeft(ends, Date.now())
+      : null;
+  });
+  const planTitle = $derived.by(() => {
+    const params = { plan: t(PLAN_LABEL[plan]) };
+    if (trialLeft === null) return t('user.planCurrent', params);
+    return trialLeft > 1
+      ? t('user.planTrialDays', { ...params, n: trialLeft })
+      : t('user.planTrialLastDay', params);
+  });
 
   // ── The account button: upgrade below the top tier, manage at it ──────────
   //
@@ -224,6 +239,10 @@
       >
     {/if}
   </div>
+
+  {#if trialLeft !== null}
+    <p class="trial-plan">{planTitle}</p>
+  {/if}
 
   <select
     class="lang"
@@ -376,6 +395,11 @@ still come from the real licence. Not present in a release build."
     text-overflow: ellipsis;
   }
   /* Tier colours come from the `--plan-*` tokens in app.css, never inline. */
+  .trial-plan {
+    margin: 0;
+    font-size: 11px;
+    color: var(--fg-muted);
+  }
   .star {
     font-size: 18px;
     line-height: 1;

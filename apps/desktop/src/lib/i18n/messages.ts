@@ -110,6 +110,8 @@ export const en = {
   "user.signedOut": "Not signed in",
   "user.signInUnavailable": "Sign-in unavailable",
   "user.planCurrent": "Current plan: {plan}",
+  "user.planTrialDays": "Current plan: {plan} (trial · {n} days left)",
+  "user.planTrialLastDay": "Current plan: {plan} (trial · last day)",
   // Top tier: nothing left to buy, so the account menu's button manages the
   // existing subscription instead of selling another one. The tooltip has to
   // say what it opens — an enabled button labelled only "Manage subscription"
@@ -794,6 +796,11 @@ export const en = {
   "trial.failed": "Couldn't start the trial. Try again later.",
   "trial.badge": "Trial",
   "trial.buy": "Buy {plan}",
+  "trial.activeDays": "{plan} trial — {n} days left (ends on {date}).",
+  "trial.activeLastDay": "{plan} trial — last day (ends on {date}).",
+  "trial.expiring": "Your {plan} trial ends in {n} days.",
+  "trial.expiringLastDay": "Your {plan} trial ends within 24 hours.",
+  "trial.endedNotice": "Your {plan} trial has ended — you're back on Free.",
   "plan.feature": "Feature",
   "plan.free": "Free",
   "plan.basic": "Basic",
@@ -1360,6 +1367,8 @@ const zhHant: Catalog = {
   "user.signedOut": "尚未登入",
   "user.signInUnavailable": "目前無法登入",
   "user.planCurrent": "目前方案：{plan}",
+  "user.planTrialDays": "目前方案：{plan}（試用中 · 剩 {n} 天）",
+  "user.planTrialLastDay": "目前方案：{plan}（試用中 · 最後一天）",
   "user.manageSubscription": "管理訂閱",
   "user.manageSubscriptionTitle":
     "在瀏覽器開啟：取消訂閱、更換付款方式或查看帳單",
@@ -1938,6 +1947,11 @@ const zhHant: Catalog = {
   "trial.failed": "無法開始試用，請稍後再試。",
   "trial.badge": "試用中",
   "trial.buy": "購買 {plan}",
+  "trial.activeDays": "{plan} 試用中，剩 {n} 天（到 {date} 結束）。",
+  "trial.activeLastDay": "{plan} 試用中，最後一天（到 {date} 結束）。",
+  "trial.expiring": "你的 {plan} 試用還剩 {n} 天。",
+  "trial.expiringLastDay": "你的 {plan} 試用將在 24 小時內結束。",
+  "trial.endedNotice": "你的 {plan} 試用已結束，已回到免費方案。",
   "plan.feature": "功能",
   "plan.free": "免費",
   "plan.basic": "Basic",

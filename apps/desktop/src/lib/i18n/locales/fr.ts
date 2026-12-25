@@ -66,6 +66,8 @@ export const fr: Catalog = {
   "user.signedOut": "Non connecté",
   "user.signInUnavailable": "Connexion indisponible",
   "user.planCurrent": "Forfait actuel : {plan}",
+  "user.planTrialDays": "Forfait actuel : {plan} (essai · {n} jours restants)",
+  "user.planTrialLastDay": "Forfait actuel : {plan} (essai · dernier jour)",
   "user.manageSubscription": "Gérer l'abonnement",
   "user.manageSubscriptionTitle":
     "S'ouvre dans le navigateur : résilier, changer de moyen de paiement ou consulter les factures",
@@ -699,6 +701,14 @@ export const fr: Catalog = {
     "Impossible de démarrer l’essai pour le moment. Réessayez plus tard.",
   "trial.badge": "Essai",
   "trial.buy": "Acheter {plan}",
+  "trial.activeDays":
+    "Essai {plan} — {n} jours restants (se termine le {date}).",
+  "trial.activeLastDay": "Essai {plan} — dernier jour (se termine le {date}).",
+  "trial.expiring": "Votre essai {plan} se termine dans {n} jours.",
+  "trial.expiringLastDay":
+    "Votre essai {plan} se termine dans moins de 24 heures.",
+  "trial.endedNotice":
+    "Votre essai {plan} est terminé — vous êtes revenu au forfait gratuit.",
   "plan.feature": "Fonctionnalité",
   "plan.free": "Gratuit",
   "plan.basic": "Basic",

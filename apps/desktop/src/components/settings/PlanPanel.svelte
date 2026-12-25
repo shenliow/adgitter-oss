@@ -20,6 +20,8 @@
     onTrial,
     trialEndsMs,
   } from '../../lib/license.svelte';
+  import { trialDaysLeft } from '../../lib/trialReminders';
+  import { trialUiAvailable } from '../../lib/trialAvailable';
   import type { Plan } from '../../lib/license.svelte';
   import {
     startCheckout,
@@ -184,6 +186,15 @@
   const trialDays = $derived(trial?.days ?? 14);
   const trialPlanName = $derived(t('plan.advance'));
   const trialEnd = $derived(trial?.endsMs ?? trialEndsMs());
+  const trialLine = $derived.by(() => {
+    if (!trialEnd) return '';
+    const params = { plan: trialPlanName, date: fmtDate(trialEnd) };
+    if (!trialUiAvailable()) return t('trial.active', params);
+    const n = trialDaysLeft(trialEnd, Date.now());
+    return n > 1
+      ? t('trial.activeDays', { ...params, n })
+      : t('trial.activeLastDay', params);
+  });
   const showOffer = $derived(
     current === 'free' && (trial === null || trial.state === 'available'),
   );
@@ -288,9 +299,7 @@
   </p>
 
   {#if trialing && trialEnd}
-    <p class="trial-line">
-      {t('trial.active', { plan: trialPlanName, date: fmtDate(trialEnd) })}
-    </p>
+    <p class="trial-line">{trialLine}</p>
   {:else if showOffer}
     <div class="trial">
       <div class="trial-text">
