@@ -99,23 +99,8 @@ jobs:
           ADGITTER_OAUTH_GITHUB_CLIENT_ID: ${{ vars.ADGITTER_OAUTH_GITHUB_CLIENT_ID }}
           ADGITTER_OAUTH_GITLAB_CLIENT_ID: ${{ vars.ADGITTER_OAUTH_GITLAB_CLIENT_ID }}
         run: pnpm ${{ runner.os == 'macOS' && 'build:mac' || runner.os == 'Windows' && 'build:win' || 'build:linux' }}
-
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: adgitter-${{ runner.os }}
-          # Bundles are ~100 MB per OS and every push to main makes a set:
-          # keep them briefly so they never fill the Actions storage quota.
-          retention-days: 3
-          # Each OS produces only its own formats; the others match nothing.
-          path: |
-            target/release/bundle/dmg/*.dmg
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/msi/*.msi
-            target/release/bundle/deb/*.deb
-            target/release/bundle/rpm/*.rpm
-            target/release/bundle/appimage/*.AppImage
-          if-no-files-found: error
+        # The bundles are not uploaded: ~200 MB a push filled the Actions storage
+        # quota and blocked the Release workflow. Installers come from Release.
 
   e2e:
     name: e2e (playwright)
