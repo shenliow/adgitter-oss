@@ -11,75 +11,88 @@
 
 use crate::commands::KEYCHAIN_SERVICE;
 
-/// The raw credential store: one item per account under [`KEYCHAIN_SERVICE`].
-pub(crate) trait Backend: Send + Sync {
-    /// `Ok(None)` when there is no item.
-    fn read(&self, account: &str) -> Result<Option<String>, String>;
-    fn write(&self, account: &str, value: &str) -> Result<(), String>;
-    /// Removing a missing item is not an error. Must not read the item's data,
-    /// which on macOS would raise an authorisation prompt.
-    fn remove(&self, account: &str) -> Result<(), String>;
+fn entry(account: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, account).map_err(|e| e.to_string())
 }
 
-struct Os;
-
-impl Os {
-    fn entry(account: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(KEYCHAIN_SERVICE, account).map_err(|e| e.to_string())
+fn read_item(account: &str) -> Result<Option<String>, String> {
+    match entry(account)?.get_password() {
+        Ok(p) => Ok(Some(p)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(e.to_string()),
     }
 }
 
-impl Backend for Os {
-    fn read(&self, account: &str) -> Result<Option<String>, String> {
-        match Os::entry(account)?.get_password() {
-            Ok(p) => Ok(Some(p)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
-    }
-
-    fn write(&self, account: &str, value: &str) -> Result<(), String> {
-        Os::entry(account)?
-            .set_password(value)
-            .map_err(|e| e.to_string())
-    }
-
-    #[cfg(target_os = "macos")]
-    fn remove(&self, account: &str) -> Result<(), String> {
-        // Not `keyring`'s delete: that looks the item up together with its
-        // data first, and so prompts.
-        const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
-        match security_framework::passwords::delete_generic_password(KEYCHAIN_SERVICE, account) {
-            Ok(()) => Ok(()),
-            Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
-            Err(e) => Err(e.to_string()),
-        }
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    fn remove(&self, account: &str) -> Result<(), String> {
-        match Os::entry(account)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
-        }
-    }
+fn write_item(account: &str, value: &str) -> Result<(), String> {
+    entry(account)?
+        .set_password(value)
+        .map_err(|e| e.to_string())
 }
 
 /// Whether the credential store can be addressed at all. `false` means there is
 /// no usable backend, so nothing of ours can be stored in it.
 pub(crate) fn addressable(account: &str) -> bool {
-    Os::entry(account).is_ok()
+    entry(account).is_ok()
 }
 
 #[cfg(all(target_os = "macos", not(debug_assertions)))]
 mod store {
     use std::sync::OnceLock;
 
-    use super::{vault, Os};
+    use security_framework::item::{ItemClass, ItemSearchOptions, Limit};
+    use security_framework::os::macos::keychain::SecKeychain;
+    use security_framework::passwords::delete_generic_password;
 
-    fn vault() -> &'static vault::Vault<Os> {
-        static VAULT: OnceLock<vault::Vault<Os>> = OnceLock::new();
-        VAULT.get_or_init(|| vault::Vault::new(Os, vault::running_binary_id()))
+    use super::{read_item, vault, write_item, KEYCHAIN_SERVICE};
+
+    const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+
+    struct MacKeychain;
+
+    impl vault::Backend for MacKeychain {
+        fn list(&self) -> Result<Vec<String>, String> {
+            // Attributes only: they are not protected, so this never prompts.
+            let found = ItemSearchOptions::new()
+                .class(ItemClass::generic_password())
+                .service(KEYCHAIN_SERVICE)
+                .load_attributes(true)
+                .limit(Limit::All)
+                .search();
+            match found {
+                Ok(items) => Ok(items
+                    .iter()
+                    // "acct" is the value of `kSecAttrAccount`.
+                    .filter_map(|i| i.simplify_dict()?.remove("acct"))
+                    .collect()),
+                Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(Vec::new()),
+                Err(e) => Err(e.to_string()),
+            }
+        }
+
+        fn read(&self, account: &str) -> Result<Option<String>, String> {
+            read_item(account)
+        }
+
+        fn write(&self, account: &str, value: &str) -> Result<(), String> {
+            write_item(account, value)
+        }
+
+        fn remove_quietly(&self, account: &str) -> Result<(), String> {
+            // Not `keyring`'s delete, which reads the secret first. macOS
+            // refuses this for an item another build created; with interaction
+            // off it refuses silently instead of asking the user.
+            let _no_prompt = SecKeychain::disable_user_interaction().map_err(|e| e.to_string())?;
+            match delete_generic_password(KEYCHAIN_SERVICE, account) {
+                Ok(()) => Ok(()),
+                Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
+                Err(e) => Err(e.to_string()),
+            }
+        }
+    }
+
+    fn vault() -> &'static vault::Vault<MacKeychain> {
+        static VAULT: OnceLock<vault::Vault<MacKeychain>> = OnceLock::new();
+        VAULT.get_or_init(|| vault::Vault::new(MacKeychain, vault::running_binary_id()))
     }
 
     pub(crate) fn get(account: &str) -> Result<Option<String>, String> {
@@ -103,19 +116,22 @@ mod store {
 
 #[cfg(not(all(target_os = "macos", not(debug_assertions))))]
 mod store {
-    use super::{Backend, Os};
+    use super::{entry, read_item, write_item};
 
     pub(crate) fn get(account: &str) -> Result<Option<String>, String> {
-        Os.read(account)
+        read_item(account)
     }
 
     pub(crate) fn set(account: &str, value: &str) -> Result<(), String> {
-        Os.write(account, value)
+        write_item(account, value)
     }
 
     /// Deleting a missing entry is not an error.
     pub(crate) fn delete(account: &str) -> Result<(), String> {
-        Os.remove(account)
+        match entry(account)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
     }
 
     /// Nothing is held in memory here: every `get` already reads the OS store.
@@ -126,22 +142,42 @@ pub(crate) use store::{delete, get, reload, set};
 
 /// Compiled everywhere so it is unit tested everywhere; only used by macOS
 /// release builds.
+///
+/// macOS lets only the build that created an item read it without a prompt,
+/// and refuses to let any other build change or delete it. So the vault never
+/// relies on removing an old item:
+///
+/// - The vault is the item `vault-<n>` with the highest `n`. Item names can be
+///   listed without a prompt; only that one item is ever read.
+/// - After an app update the vault is read once (one prompt) and written to a
+///   new item, `n + 1`, which this build owns. Later launches never prompt,
+///   whichever button the user chose.
+/// - An older entry that cannot be removed is recorded as `retired` when its
+///   secret is deleted, so it is never read back.
 #[cfg_attr(not(all(target_os = "macos", not(debug_assertions))), allow(dead_code))]
 mod vault {
-    use std::collections::{BTreeMap, HashMap};
+    use std::collections::{BTreeMap, BTreeSet, HashMap};
     use std::sync::{Mutex, MutexGuard};
 
     use serde::{Deserialize, Serialize};
     use sha2::{Digest, Sha256};
 
-    use super::Backend;
-
-    /// The two accounts the vault alternates between when it is re-created.
-    pub(super) const SLOTS: [&str; 2] = ["vault-a", "vault-b"];
+    const PREFIX: &str = "vault-";
     const VERSION: u32 = 1;
 
+    pub(super) trait Backend: Send + Sync {
+        /// The account of every item of ours. Must not prompt.
+        fn list(&self) -> Result<Vec<String>, String>;
+        /// `Ok(None)` when there is no item. May prompt.
+        fn read(&self, account: &str) -> Result<Option<String>, String>;
+        fn write(&self, account: &str, value: &str) -> Result<(), String>;
+        /// Removing a missing item is not an error. Must not prompt; fails for
+        /// an item another build created.
+        fn remove_quietly(&self, account: &str) -> Result<(), String>;
+    }
+
     /// Identifies the running binary: the hex SHA-256 of its executable, or ""
-    /// when that cannot be read (which turns rebinding off).
+    /// when that cannot be read.
     pub(super) fn running_binary_id() -> String {
         std::env::current_exe()
             .and_then(std::fs::read)
@@ -154,13 +190,15 @@ mod vault {
             .unwrap_or_default()
     }
 
-    #[derive(Serialize, Deserialize)]
+    #[derive(Clone, Default, Serialize, Deserialize)]
     struct Blob {
         v: u32,
-        rev: u64,
-        /// The binary that *created* the item, i.e. the one its ACL trusts.
+        /// The binary that created the item, i.e. the one macOS trusts with it.
         writer: String,
         secrets: BTreeMap<String, String>,
+        /// Accounts whose older per-secret item must not be read any more.
+        #[serde(default)]
+        retired: BTreeSet<String>,
     }
 
     impl Blob {
@@ -178,9 +216,12 @@ mod vault {
     }
 
     struct Loaded {
-        /// Index into [`SLOTS`]; `None` until the vault is first written.
-        slot: Option<usize>,
+        /// The `n` of the active `vault-<n>`; `None` until one is written.
+        slot: Option<u64>,
         blob: Blob,
+        /// Per-secret items written by versions without a vault: `None` until
+        /// read, then the outcome. Each is read at most once per process.
+        legacy: HashMap<String, Option<Result<String, String>>>,
     }
 
     enum State {
@@ -189,19 +230,20 @@ mod vault {
         Loaded(Loaded),
     }
 
-    struct Inner {
-        state: State,
-        /// What looking at an account's legacy per-item entry found, for
-        /// entries that did not end up in the vault. Each is read at most once.
-        legacy: HashMap<String, Result<Option<String>, String>>,
-    }
-
     pub(super) struct Vault<B: Backend> {
         backend: B,
         writer: String,
         /// Held across backend reads ON PURPOSE: concurrent first readers wait
         /// for the one read in flight and so share a single prompt.
-        inner: Mutex<Inner>,
+        state: Mutex<State>,
+    }
+
+    fn slot_name(n: u64) -> String {
+        format!("{PREFIX}{n}")
+    }
+
+    fn slot_number(account: &str) -> Option<u64> {
+        account.strip_prefix(PREFIX)?.parse().ok()
     }
 
     impl<B: Backend> Vault<B> {
@@ -209,80 +251,82 @@ mod vault {
             Vault {
                 backend,
                 writer,
-                inner: Mutex::new(Inner {
-                    state: State::NotLoaded,
-                    legacy: HashMap::new(),
-                }),
+                state: Mutex::new(State::NotLoaded),
             }
         }
 
         pub(super) fn get(&self, account: &str) -> Result<Option<String>, String> {
-            let mut inner = self.lock();
-            let Inner { state, legacy } = &mut *inner;
-            let loaded = self.loaded(state, false)?;
+            let mut state = self.lock();
+            let loaded = self.loaded(&mut state, false)?;
             if let Some(v) = loaded.blob.secrets.get(account) {
                 return Ok(Some(v.clone()));
             }
-            if let Some(seen) = legacy.get(account) {
-                return seen.clone();
+            if loaded.blob.retired.contains(account) {
+                return Ok(None);
             }
-            let found = self.backend.read(account);
-            if let Ok(Some(value)) = &found {
-                let mut secrets = loaded.blob.secrets.clone();
-                secrets.insert(account.to_string(), value.clone());
-                // Only once the vault holds it may the old item go.
-                if self.commit(loaded, secrets).is_ok() {
-                    let _ = self.backend.remove(account);
-                    return found;
+            match loaded.legacy.get(account) {
+                None => return Ok(None),
+                Some(Some(seen)) => return seen.clone().map(Some),
+                Some(None) => {}
+            }
+            let value = match self.backend.read(account) {
+                Ok(Some(value)) => value,
+                Ok(None) => {
+                    loaded.legacy.remove(account);
+                    return Ok(None);
                 }
+                Err(e) => {
+                    let seen = Some(Err(e.clone()));
+                    loaded.legacy.insert(account.to_string(), seen);
+                    return Err(e);
+                }
+            };
+            let mut blob = loaded.blob.clone();
+            blob.secrets.insert(account.to_string(), value.clone());
+            if self.commit(loaded, blob).is_ok() {
+                // Only once the vault holds it may the old item go.
+                self.drop_legacy(loaded, account);
+            } else {
+                let seen = Some(Ok(value.clone()));
+                loaded.legacy.insert(account.to_string(), seen);
             }
-            legacy.insert(account.to_string(), found.clone());
-            found
+            Ok(Some(value))
         }
 
         pub(super) fn set(&self, account: &str, value: &str) -> Result<(), String> {
-            let mut inner = self.lock();
-            let Inner { state, legacy } = &mut *inner;
-            let loaded = self.loaded(state, true)?;
+            let mut state = self.lock();
+            let loaded = self.loaded(&mut state, true)?;
             if loaded.blob.secrets.get(account).map(String::as_str) != Some(value) {
-                let mut secrets = loaded.blob.secrets.clone();
-                secrets.insert(account.to_string(), value.to_string());
-                self.commit(loaded, secrets)?;
+                let mut blob = loaded.blob.clone();
+                blob.secrets.insert(account.to_string(), value.to_string());
+                self.commit(loaded, blob)?;
             }
-            legacy.remove(account);
-            let _ = self.backend.remove(account);
+            self.drop_legacy(loaded, account);
             Ok(())
         }
 
         pub(super) fn delete(&self, account: &str) -> Result<(), String> {
-            let mut inner = self.lock();
-            let Inner { state, legacy } = &mut *inner;
-            let from_vault = self.loaded(state, true).and_then(|loaded| {
-                let mut secrets = loaded.blob.secrets.clone();
-                match secrets.remove(account) {
-                    Some(_) => self.commit(loaded, secrets),
-                    None => Ok(()),
-                }
-            });
-            // Attempted even if the vault failed: removing this copy never
-            // touches the vault, and the caller wants every copy gone.
-            let from_legacy = self.backend.remove(account);
-            if from_legacy.is_ok() {
-                legacy.insert(account.to_string(), Ok(None));
+            let mut state = self.lock();
+            let loaded = self.loaded(&mut state, true)?;
+            let mut blob = loaded.blob.clone();
+            let mut changed = blob.secrets.remove(account).is_some();
+            if !self.drop_legacy(loaded, account) {
+                changed |= blob.retired.insert(account.to_string());
             }
-            from_vault.and(from_legacy)
+            if changed {
+                self.commit(loaded, blob)?;
+            }
+            Ok(())
         }
 
         pub(super) fn reload(&self) {
-            let mut inner = self.lock();
-            inner.state = State::NotLoaded;
-            inner.legacy.clear();
+            *self.lock() = State::NotLoaded;
         }
 
-        fn lock(&self) -> MutexGuard<'_, Inner> {
+        fn lock(&self) -> MutexGuard<'_, State> {
             // Memory only changes after a successful store operation, so a
             // poisoned lock still guards consistent state.
-            self.inner.lock().unwrap_or_else(|e| e.into_inner())
+            self.state.lock().unwrap_or_else(|e| e.into_inner())
         }
 
         /// The loaded vault, reading it if needed. A vault that could not be
@@ -306,102 +350,83 @@ mod vault {
             }
         }
 
-        fn read_slot(&self, slot: usize) -> Result<Option<Blob>, String> {
-            self.backend
-                .read(SLOTS[slot])?
-                .map(|json| Blob::decode(&json))
-                .transpose()
-        }
-
-        /// Any slot that cannot be read or parsed fails the whole load, so
-        /// that nothing is ever written over it.
+        /// A vault that exists but cannot be read or parsed fails the load, so
+        /// that nothing is ever written in its place.
         fn load(&self) -> Result<Loaded, String> {
-            let (slot, blob) = match (self.read_slot(0)?, self.read_slot(1)?) {
-                (None, None) => {
-                    return Ok(Loaded {
-                        slot: None,
-                        blob: Blob {
-                            v: VERSION,
-                            rev: 0,
-                            writer: self.writer.clone(),
-                            secrets: BTreeMap::new(),
-                        },
-                    })
-                }
-                (Some(a), None) => (0, a),
-                (None, Some(b)) => (1, b),
-                // Both: a rebind stopped half way. The higher revision wins.
-                (Some(a), Some(b)) => {
-                    let (slot, blob) = if b.rev > a.rev { (1, b) } else { (0, a) };
-                    let _ = self.backend.remove(SLOTS[1 - slot]);
-                    (slot, blob)
+            let accounts = self.backend.list()?;
+            let slot = accounts.iter().filter_map(|a| slot_number(a)).max();
+            let blob = match slot {
+                None => Blob {
+                    v: VERSION,
+                    writer: self.writer.clone(),
+                    ..Blob::default()
+                },
+                Some(n) => {
+                    let json = self
+                        .backend
+                        .read(&slot_name(n))?
+                        .ok_or("the stored secrets disappeared")?;
+                    Blob::decode(&json)?
                 }
             };
-            let mut loaded = Loaded {
-                slot: Some(slot),
-                blob,
-            };
-            if !self.writer.is_empty() && loaded.blob.writer != self.writer {
-                self.rebind(&mut loaded, slot);
+            let legacy = accounts
+                .into_iter()
+                .filter(|a| slot_number(a).is_none())
+                .map(|a| (a, None))
+                .collect();
+            let mut loaded = Loaded { slot, blob, legacy };
+            if slot.is_some() && loaded.blob.writer != self.writer {
+                // Best effort: on failure the old item stays in use.
+                let same = loaded.blob.clone();
+                let _ = self.commit(&mut loaded, same);
             }
             Ok(loaded)
         }
 
-        /// Move the vault to a newly created item, whose ACL trusts this
-        /// binary, so later launches of it are not prompted. Best effort: on
-        /// failure the old item stays in use.
-        fn rebind(&self, loaded: &mut Loaded, old: usize) {
-            let new = 1 - old;
-            let next = Blob {
-                v: VERSION,
-                rev: loaded.blob.rev + 1,
-                writer: self.writer.clone(),
-                secrets: loaded.blob.secrets.clone(),
+        /// Write `blob` to the active item if this binary created it, else to a
+        /// new one that then becomes the active item. Memory changes only on
+        /// success.
+        fn commit(&self, loaded: &mut Loaded, mut blob: Blob) -> Result<(), String> {
+            let n = match loaded.slot {
+                Some(n) if loaded.blob.writer == self.writer => n,
+                Some(n) => n + 1,
+                None => 1,
             };
-            let Ok(json) = next.encode() else { return };
-            // Removed first: writing over a leftover item would keep its ACL.
-            let verified = self.backend.remove(SLOTS[new]).is_ok()
-                && self.backend.write(SLOTS[new], &json).is_ok()
-                && matches!(self.backend.read(SLOTS[new]), Ok(Some(back)) if back == json);
-            if verified && self.backend.remove(SLOTS[old]).is_ok() {
-                *loaded = Loaded {
-                    slot: Some(new),
-                    blob: next,
-                };
-            } else if self.backend.remove(SLOTS[new]).is_err() {
-                // The new item is stuck there. If it is a good copy, use it;
-                // otherwise make sure later writes outrank it.
-                if verified {
-                    *loaded = Loaded {
-                        slot: Some(new),
-                        blob: next,
-                    };
-                } else {
-                    loaded.blob.rev = next.rev;
+            blob.writer = self.writer.clone();
+            let json = blob.encode()?;
+            let written = self.backend.write(&slot_name(n), &json);
+            if loaded.slot != Some(n) {
+                // A new item outranks the old one from now on, so make sure it
+                // is good before relying on it.
+                let verified = written.is_ok()
+                    && matches!(self.backend.read(&slot_name(n)), Ok(Some(back)) if back == json);
+                if !verified {
+                    let _ = self.backend.remove_quietly(&slot_name(n));
+                    return Err("the secret store could not be written".to_string());
                 }
+                if let Some(old) = loaded.slot {
+                    // Often refused, since another build created it. It is
+                    // then left behind and never read again.
+                    let _ = self.backend.remove_quietly(&slot_name(old));
+                }
+            } else {
+                written?;
             }
+            loaded.slot = Some(n);
+            loaded.blob = blob;
+            Ok(())
         }
 
-        /// Write `secrets` to the active item. Memory changes only on success.
-        fn commit(
-            &self,
-            loaded: &mut Loaded,
-            secrets: BTreeMap<String, String>,
-        ) -> Result<(), String> {
-            let slot = loaded.slot.unwrap_or(0);
-            let next = Blob {
-                v: VERSION,
-                rev: loaded.blob.rev + 1,
-                // Writing in place keeps the item's ACL, hence its creator.
-                writer: loaded.blob.writer.clone(),
-                secrets,
-            };
-            self.backend.write(SLOTS[slot], &next.encode()?)?;
-            *loaded = Loaded {
-                slot: Some(slot),
-                blob: next,
-            };
-            Ok(())
+        /// Remove an account's per-secret item. `false` when it is still there.
+        fn drop_legacy(&self, loaded: &mut Loaded, account: &str) -> bool {
+            if !loaded.legacy.contains_key(account) {
+                return true;
+            }
+            let gone = self.backend.remove_quietly(account).is_ok();
+            if gone {
+                loaded.legacy.remove(account);
+            }
+            gone
         }
     }
 }
@@ -411,382 +436,330 @@ mod tests {
     use std::collections::{HashMap, HashSet};
     use std::sync::{Arc, Mutex};
 
-    use super::vault::{running_binary_id, Vault};
-    use super::Backend;
+    use super::vault::{running_binary_id, Backend, Vault};
 
+    /// A keychain that behaves like macOS: an item belongs to the binary that
+    /// created it. Another binary's read prompts (and here the user picks
+    /// "Allow", which does not last), and its writes and removes are refused.
     #[derive(Default)]
-    struct Inner {
-        items: HashMap<String, String>,
-        reads: HashMap<String, usize>,
-        /// Every write and remove, plus reads, in call order.
-        log: Vec<String>,
-        fail_read: HashSet<String>,
+    struct Keychain {
+        items: HashMap<String, (String, String)>,
+        prompts: Vec<String>,
+        reads: Vec<String>,
+        writes: Vec<String>,
+        deny: bool,
         fail_write: HashSet<String>,
-        fail_remove: HashSet<String>,
-        /// Accounts whose writes silently store something else.
         garble_write: HashSet<String>,
     }
 
     #[derive(Clone, Default)]
-    struct Fake(Arc<Mutex<Inner>>);
+    struct Mac(Arc<Mutex<Keychain>>);
 
-    impl Backend for Fake {
+    struct App {
+        mac: Mac,
+        id: String,
+    }
+
+    impl Backend for App {
+        fn list(&self) -> Result<Vec<String>, String> {
+            Ok(self.mac.with(|k| k.items.keys().cloned().collect()))
+        }
+
         fn read(&self, a: &str) -> Result<Option<String>, String> {
             // Widen the window for the concurrency test.
             std::thread::sleep(std::time::Duration::from_millis(1));
-            let mut i = self.0.lock().unwrap();
-            *i.reads.entry(a.into()).or_default() += 1;
-            i.log.push(format!("read {a}"));
-            if i.fail_read.contains(a) {
-                return Err("denied".into());
-            }
-            Ok(i.items.get(a).cloned())
+            self.mac.with(|k| {
+                k.reads.push(a.into());
+                let Some((owner, v)) = k.items.get(a).cloned() else {
+                    return Ok(None);
+                };
+                if owner != self.id {
+                    k.prompts.push(a.into());
+                    if k.deny {
+                        return Err("denied".into());
+                    }
+                }
+                Ok(Some(v))
+            })
         }
 
         fn write(&self, a: &str, v: &str) -> Result<(), String> {
-            let mut i = self.0.lock().unwrap();
-            i.log.push(format!("write {a}"));
-            if i.fail_write.contains(a) {
-                return Err("write failed".into());
-            }
-            let v = if i.garble_write.contains(a) { "??" } else { v };
-            i.items.insert(a.into(), v.into());
-            Ok(())
-        }
-
-        fn remove(&self, a: &str) -> Result<(), String> {
-            let mut i = self.0.lock().unwrap();
-            i.log.push(format!("remove {a}"));
-            if i.fail_remove.contains(a) {
-                return Err("remove failed".into());
-            }
-            i.items.remove(a);
-            Ok(())
-        }
-    }
-
-    impl Fake {
-        fn with<R>(&self, f: impl FnOnce(&mut Inner) -> R) -> R {
-            f(&mut self.0.lock().unwrap())
-        }
-        fn item(&self, a: &str) -> Option<String> {
-            self.with(|i| i.items.get(a).cloned())
-        }
-        fn put(&self, a: &str, v: &str) {
-            self.with(|i| i.items.insert(a.into(), v.into()));
-        }
-        fn reads(&self, a: &str) -> usize {
-            self.with(|i| i.reads.get(a).copied().unwrap_or(0))
-        }
-        /// Writes and removes since the last call.
-        fn changes(&self) -> Vec<String> {
-            self.with(|i| {
-                std::mem::take(&mut i.log)
-                    .into_iter()
-                    .filter(|l| !l.starts_with("read "))
-                    .collect()
+            self.mac.with(|k| {
+                let foreign = matches!(k.items.get(a), Some((o, _)) if *o != self.id);
+                if foreign || k.fail_write.contains(a) {
+                    return Err("write refused".into());
+                }
+                k.writes.push(a.into());
+                let v = if k.garble_write.contains(a) { "??" } else { v };
+                k.items.insert(a.into(), (self.id.clone(), v.into()));
+                Ok(())
             })
         }
-        fn vault(&self, writer: &str) -> Vault<Fake> {
-            Vault::new(self.clone(), writer.into())
+
+        fn remove_quietly(&self, a: &str) -> Result<(), String> {
+            self.mac.with(|k| match k.items.get(a) {
+                Some((o, _)) if *o != self.id => Err("not the owner".into()),
+                _ => {
+                    k.items.remove(a);
+                    Ok(())
+                }
+            })
         }
     }
 
-    fn blob(rev: u64, writer: &str, key: &str, value: &str) -> String {
-        format!(r#"{{"v":1,"rev":{rev},"writer":"{writer}","secrets":{{"{key}":"{value}"}}}}"#)
+    impl Mac {
+        fn with<R>(&self, f: impl FnOnce(&mut Keychain) -> R) -> R {
+            f(&mut self.0.lock().unwrap())
+        }
+        /// Start the app: a new process of the build `id`.
+        fn launch(&self, id: &str) -> Vault<App> {
+            let app = App {
+                mac: self.clone(),
+                id: id.into(),
+            };
+            Vault::new(app, id.into())
+        }
+        fn put(&self, owner: &str, a: &str, v: &str) {
+            self.with(|k| k.items.insert(a.into(), (owner.into(), v.into())));
+        }
+        fn item(&self, a: &str) -> Option<String> {
+            self.with(|k| k.items.get(a).map(|(_, v)| v.clone()))
+        }
+        fn prompts(&self) -> Vec<String> {
+            self.with(|k| std::mem::take(&mut k.prompts))
+        }
+        fn names(&self) -> Vec<String> {
+            let mut n: Vec<_> = self.with(|k| k.items.keys().cloned().collect());
+            n.sort();
+            n
+        }
+    }
+
+    fn some(v: &str) -> Result<Option<String>, String> {
+        Ok(Some(v.to_string()))
     }
 
     #[test]
-    fn many_gets_read_once() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(1, "w", "k", "s"));
-        let v = f.vault("w");
+    fn many_gets_read_the_vault_once() {
+        let mac = Mac::default();
+        mac.launch("1").set("k", "s").unwrap();
+        mac.with(|k| k.reads.clear());
+        let v = mac.launch("1");
         for _ in 0..5 {
-            assert_eq!(v.get("k").unwrap().as_deref(), Some("s"));
-            assert_eq!(v.get("absent").unwrap(), None);
+            assert_eq!(v.get("k"), some("s"));
+            assert_eq!(v.get("absent"), Ok(None));
         }
-        assert_eq!(f.reads("vault-a"), 1);
-        assert_eq!(f.reads("vault-b"), 1);
-        assert_eq!(f.reads("absent"), 1);
-        assert!(f.changes().is_empty());
+        assert_eq!(mac.with(|k| k.reads.clone()), ["vault-1"]);
+        assert!(mac.prompts().is_empty());
     }
 
     #[test]
-    fn concurrent_first_gets_read_once() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(1, "w", "k", "s"));
-        let v = f.vault("w");
+    fn concurrent_first_gets_share_one_prompt() {
+        let mac = Mac::default();
+        mac.launch("1").set("k", "s").unwrap();
+        let v = mac.launch("2");
         std::thread::scope(|s| {
             for _ in 0..8 {
-                s.spawn(|| assert_eq!(v.get("k").unwrap().as_deref(), Some("s")));
+                s.spawn(|| assert_eq!(v.get("k"), some("s")));
             }
         });
-        assert_eq!(f.reads("vault-a"), 1);
+        assert_eq!(mac.prompts(), ["vault-1"]);
     }
 
     #[test]
-    fn migration_moves_then_deletes_legacy() {
-        let f = Fake::default();
-        f.put("license", "s1");
-        f.put("git-pat:global", "s2");
-        let v = f.vault("w");
-        assert_eq!(v.get("license").unwrap().as_deref(), Some("s1"));
-        assert_eq!(f.changes(), ["write vault-a", "remove license"]);
-        assert_eq!(v.get("git-pat:global").unwrap().as_deref(), Some("s2"));
-        assert_eq!(f.item("license"), None);
-        let again = f.vault("w");
-        assert_eq!(again.get("license").unwrap().as_deref(), Some("s1"));
-        assert_eq!(again.get("git-pat:global").unwrap().as_deref(), Some("s2"));
-        assert_eq!(f.reads("license"), 1);
+    fn each_update_prompts_once_then_never_again() {
+        let mac = Mac::default();
+        let v = mac.launch("1");
+        v.set("license", "l").unwrap();
+        v.set("git-pat:global", "g").unwrap();
+        for build in ["2", "3", "4"] {
+            let v = mac.launch(build);
+            assert_eq!(v.get("license"), some("l"));
+            assert_eq!(v.get("git-pat:global"), some("g"));
+            v.set("license", "l").unwrap();
+            assert_eq!(mac.prompts().len(), 1, "first launch of {build}");
+            let v = mac.launch(build);
+            assert_eq!(v.get("license"), some("l"));
+            v.set("other", build).unwrap();
+            assert!(mac.prompts().is_empty(), "second launch of {build}");
+        }
     }
 
     #[test]
-    fn failed_migration_keeps_legacy() {
-        let f = Fake::default();
-        f.put("license", "s");
-        f.with(|i| i.fail_write.insert("vault-a".into()));
-        let v = f.vault("w");
-        assert_eq!(v.get("license").unwrap().as_deref(), Some("s"));
-        assert_eq!(v.get("license").unwrap().as_deref(), Some("s"));
-        assert_eq!(f.reads("license"), 1);
-        assert_eq!(f.item("license").as_deref(), Some("s"));
-        assert_eq!(f.changes(), ["write vault-a"]);
+    fn migration_prompts_once_per_old_item_and_only_once_ever() {
+        let mac = Mac::default();
+        mac.put("old", "license", "l");
+        mac.put("old", "git-pat:global", "g");
+        let v = mac.launch("1");
+        assert_eq!(v.get("license"), some("l"));
+        assert_eq!(v.get("license"), some("l"));
+        assert_eq!(v.get("git-pat:global"), some("g"));
+        assert_eq!(mac.prompts(), ["license", "git-pat:global"]);
+        // The old items could not be removed, and are still never read again.
+        assert!(mac.item("license").is_some());
+        let v = mac.launch("1");
+        assert_eq!(v.get("license"), some("l"));
+        assert_eq!(v.get("git-pat:global"), some("g"));
+        assert!(mac.prompts().is_empty());
     }
 
     #[test]
-    fn denied_legacy_read_is_not_repeated_until_set() {
-        let f = Fake::default();
-        f.with(|i| i.fail_read.insert("license".into()));
-        let v = f.vault("w");
-        assert!(v.get("license").is_err());
-        assert!(v.get("license").is_err());
-        assert_eq!(f.reads("license"), 1);
+    fn migration_removes_an_old_item_it_owns() {
+        let mac = Mac::default();
+        mac.put("1", "license", "l");
+        assert_eq!(mac.launch("1").get("license"), some("l"));
+        assert_eq!(mac.names(), ["vault-1"]);
+    }
+
+    #[test]
+    fn a_deleted_secret_never_comes_back_from_an_old_item() {
+        let mac = Mac::default();
+        mac.put("old", "license", "l");
+        let v = mac.launch("1");
+        assert_eq!(v.get("license"), some("l"));
+        v.delete("license").unwrap();
+        mac.prompts();
+        for build in ["1", "2"] {
+            let v = mac.launch(build);
+            assert_eq!(v.get("license"), Ok(None));
+            v.reload();
+            assert_eq!(v.get("license"), Ok(None));
+        }
+        assert!(!mac.prompts().contains(&"license".to_string()));
+        let v = mac.launch("2");
         v.set("license", "new").unwrap();
-        assert_eq!(v.get("license").unwrap().as_deref(), Some("new"));
+        assert_eq!(mac.launch("2").get("license"), some("new"));
     }
 
     #[test]
-    fn denied_vault_is_never_written() {
-        // Either slot failing is enough, even when the other one reads.
-        for denied in ["vault-a", "vault-b"] {
-            let f = Fake::default();
-            f.put("vault-a", &blob(1, "old", "k", "s"));
-            f.with(|i| i.fail_read.insert(denied.into()));
-            let v = f.vault("w");
-            assert!(v.get("k").is_err());
-            let reads = f.reads(denied);
-            assert!(v.get("k").is_err());
-            assert!(v.get("other").is_err());
-            assert_eq!(f.reads(denied), reads, "get must not prompt again");
-            assert!(v.set("k", "x").is_err());
-            assert_eq!(f.reads(denied), reads + 1, "set retries once");
-            assert!(v.delete("k").is_err());
-            assert_eq!(f.reads(denied), reads + 2);
-            // Only the legacy per-item copy is touched.
-            assert_eq!(f.changes(), ["remove k"]);
-            assert_eq!(f.item("vault-a"), Some(blob(1, "old", "k", "s")));
-        }
+    fn deleting_an_unread_old_item_retires_it_without_a_prompt() {
+        let mac = Mac::default();
+        mac.put("old", "license", "l");
+        mac.launch("1").delete("license").unwrap();
+        assert_eq!(mac.launch("1").get("license"), Ok(None));
+        assert!(mac.prompts().is_empty());
     }
 
     #[test]
-    fn a_retry_that_succeeds_recovers() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(1, "w", "k", "s"));
-        f.with(|i| i.fail_read.insert("vault-a".into()));
-        let v = f.vault("w");
-        assert!(v.get("k").is_err());
-        f.with(|i| i.fail_read.clear());
-        v.set("j", "t").unwrap();
-        assert_eq!(v.get("k").unwrap().as_deref(), Some("s"));
-    }
-
-    #[test]
-    fn unparsable_or_unknown_blob_is_never_overwritten() {
-        for bad in [
-            "not json",
-            r#"{"v":2,"rev":1,"writer":"w","secrets":{}}"#,
-            r#"{"v":1,"rev":"SECRET","writer":"w","secrets":{}}"#,
-        ] {
-            let f = Fake::default();
-            f.put("vault-a", bad);
-            f.put("vault-b", &blob(9, "w", "k", "s"));
-            let v = f.vault("w");
-            let e = v.get("k").unwrap_err();
-            assert!(!e.contains("SECRET"));
-            assert!(v.set("k", "x").is_err());
-            assert!(f.changes().is_empty());
-            assert_eq!(f.item("vault-a").as_deref(), Some(bad));
-        }
-    }
-
-    #[test]
-    fn rebind_writes_verifies_then_removes() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(3, "old", "k", "s"));
-        let v = f.vault("new");
-        assert_eq!(v.get("k").unwrap().as_deref(), Some("s"));
-        let log = f.with(|i| i.log.clone());
+    fn failed_migration_keeps_the_old_item() {
+        let mac = Mac::default();
+        mac.put("1", "license", "l");
+        mac.with(|k| k.fail_write.insert("vault-1".into()));
+        let v = mac.launch("1");
+        assert_eq!(v.get("license"), some("l"));
+        assert_eq!(v.get("license"), some("l"));
+        assert_eq!(mac.names(), ["license"]);
         assert_eq!(
-            log,
-            [
-                "read vault-a",
-                "read vault-b",
-                "remove vault-b",
-                "write vault-b",
-                "read vault-b",
-                "remove vault-a",
-            ]
+            mac.with(|k| k.reads.iter().filter(|r| *r == "license").count()),
+            1
         );
-        assert_eq!(f.item("vault-a"), None);
-        assert_eq!(f.item("vault-b"), Some(blob(4, "new", "k", "s")));
-        // The same binary does not rebind again.
-        f.changes();
-        v.reload();
-        assert_eq!(v.get("k").unwrap().as_deref(), Some("s"));
-        assert!(f.changes().is_empty());
     }
 
     #[test]
-    fn unknown_binary_does_not_rebind() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(1, "old", "k", "s"));
-        assert_eq!(f.vault("").get("k").unwrap().as_deref(), Some("s"));
-        assert!(f.changes().is_empty());
+    fn a_denied_old_item_is_not_asked_for_again_until_set() {
+        let mac = Mac::default();
+        mac.put("old", "license", "l");
+        mac.with(|k| k.deny = true);
+        let v = mac.launch("1");
+        assert!(v.get("license").is_err());
+        assert!(v.get("license").is_err());
+        assert_eq!(mac.prompts().len(), 1);
+        v.set("license", "new").unwrap();
+        assert_eq!(v.get("license"), some("new"));
+        assert_eq!(mac.launch("1").get("license"), some("new"));
+        assert!(mac.prompts().is_empty());
     }
 
     #[test]
-    fn failed_rebind_keeps_the_old_item() {
-        type Break = fn(&mut Inner);
-        let cases: [Break; 4] = [
-            |i| {
-                i.fail_write.insert("vault-b".into());
-            },
-            |i| {
-                i.garble_write.insert("vault-b".into());
-            },
-            |i| {
-                i.fail_remove.insert("vault-b".into());
-            },
-            |i| {
-                i.fail_remove.insert("vault-a".into());
-            },
-        ];
-        for case in cases {
-            let f = Fake::default();
-            f.put("vault-a", &blob(3, "old", "k", "s"));
-            f.with(case);
-            let v = f.vault("new");
-            assert_eq!(v.get("k").unwrap().as_deref(), Some("s"));
-            assert_eq!(f.item("vault-a"), Some(blob(3, "old", "k", "s")));
-            assert_eq!(f.item("vault-b"), None);
-            // Writes go to the old item, which keeps its creator so that a
-            // later launch tries again.
-            v.set("j", "t").unwrap();
-            assert!(f.item("vault-a").unwrap().contains(r#""writer":"old""#));
-        }
-    }
-
-    #[test]
-    fn a_stuck_bad_new_item_is_outranked() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(3, "old", "k", "s"));
-        // The new item gets written, cannot be read back, and cannot be removed.
-        struct Stuck(Fake);
-        impl Backend for Stuck {
-            fn read(&self, a: &str) -> Result<Option<String>, String> {
-                match (a, self.0.item(a)) {
-                    ("vault-b", Some(_)) => Err("denied".into()),
-                    _ => self.0.read(a),
-                }
-            }
-            fn write(&self, a: &str, v: &str) -> Result<(), String> {
-                self.0.write(a, v)
-            }
-            fn remove(&self, a: &str) -> Result<(), String> {
-                if a == "vault-b" && self.0.item(a).is_some() {
-                    return Err("stuck".into());
-                }
-                self.0.remove(a)
-            }
-        }
-        let v = Vault::new(Stuck(f.clone()), "new".into());
-        v.set("j", "t").unwrap();
-        assert!(f.item("vault-a").unwrap().contains(r#""rev":5"#));
-    }
-
-    #[test]
-    fn crash_leftovers_choose_the_higher_revision() {
-        for (a, b, gone) in [(1, 2, "vault-a"), (2, 1, "vault-b")] {
-            let f = Fake::default();
-            f.put("vault-a", &blob(a, "w", "k", &format!("s{a}")));
-            f.put("vault-b", &blob(b, "w", "k", &format!("s{b}")));
-            let v = f.vault("w");
-            assert_eq!(v.get("k").unwrap().as_deref(), Some("s2"));
-            assert_eq!(f.changes(), [format!("remove {gone}")]);
-        }
-    }
-
-    #[test]
-    fn unchanged_set_does_not_write_the_vault() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(1, "w", "k", "s"));
-        f.vault("w").set("k", "s").unwrap();
-        assert_eq!(f.changes(), ["remove k"]);
-    }
-
-    #[test]
-    fn failed_set_leaves_the_old_value() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(1, "w", "k", "s"));
-        f.with(|i| i.fail_write.insert("vault-a".into()));
-        let v = f.vault("w");
-        let e = v.set("k", "SECRET").unwrap_err();
-        assert!(!e.contains("SECRET"));
-        assert_eq!(v.get("k").unwrap().as_deref(), Some("s"));
-        assert_eq!(f.changes(), ["write vault-a"]);
-    }
-
-    #[test]
-    fn delete_removes_vault_and_legacy() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(1, "w", "k", "s"));
-        f.put("k", "stale");
-        let v = f.vault("w");
-        v.delete("k").unwrap();
-        assert_eq!(v.get("k").unwrap(), None);
-        assert_eq!(f.item("k"), None);
-        assert_eq!(f.vault("w").get("k").unwrap(), None);
-        v.delete("never-there").unwrap();
-    }
-
-    #[test]
-    fn delete_reports_failures() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(1, "w", "k", "SECRET"));
-        f.with(|i| i.fail_write.insert("vault-a".into()));
-        let v = f.vault("w");
-        assert!(!v.delete("k").unwrap_err().contains("SECRET"));
-        assert_eq!(v.get("k").unwrap().as_deref(), Some("SECRET"));
-        f.with(|i| {
-            i.fail_write.clear();
-            i.fail_remove.insert("k".into());
-        });
+    fn a_denied_vault_is_never_replaced() {
+        let mac = Mac::default();
+        mac.launch("1").set("k", "s").unwrap();
+        mac.with(|k| k.deny = true);
+        let v = mac.launch("2");
+        assert!(v.get("k").is_err());
+        assert!(v.get("k").is_err());
+        assert_eq!(mac.prompts().len(), 1, "get does not ask again");
+        assert!(v.set("k", "x").is_err());
+        assert_eq!(mac.prompts().len(), 1, "an explicit save asks once more");
         assert!(v.delete("k").is_err());
+        assert_eq!(mac.names(), ["vault-1"]);
+        mac.with(|k| k.deny = false);
+        v.set("j", "t").unwrap();
+        assert_eq!(v.get("k"), some("s"));
     }
 
     #[test]
-    fn reload_rereads_and_forgets_legacy_results() {
-        let f = Fake::default();
-        f.put("vault-a", &blob(1, "w", "k", "s"));
-        let v = f.vault("w");
-        assert_eq!(v.get("late").unwrap(), None);
-        f.put("vault-a", &blob(2, "w", "k", "changed"));
-        f.put("late", "l");
-        assert_eq!(v.get("k").unwrap().as_deref(), Some("s"));
-        assert_eq!(v.get("late").unwrap(), None);
+    fn an_unparsable_or_unknown_vault_is_never_replaced() {
+        for bad in [
+            "hunter2",
+            r#"{"v":9,"writer":"1","secrets":{"k":"hunter2"}}"#,
+        ] {
+            let mac = Mac::default();
+            mac.put("1", "vault-1", bad);
+            let v = mac.launch("1");
+            for e in [
+                v.get("k").unwrap_err(),
+                v.set("k", "x").unwrap_err(),
+                v.delete("k").unwrap_err(),
+            ] {
+                assert!(!e.contains("hunter2"), "{e}");
+            }
+            assert_eq!(mac.item("vault-1").as_deref(), Some(bad));
+            assert_eq!(mac.names(), ["vault-1"]);
+        }
+    }
+
+    #[test]
+    fn a_failed_move_to_a_new_item_keeps_the_old_one() {
+        for garble in [false, true] {
+            let mac = Mac::default();
+            mac.launch("1").set("k", "s").unwrap();
+            mac.with(|k| {
+                let set = if garble {
+                    &mut k.garble_write
+                } else {
+                    &mut k.fail_write
+                };
+                set.insert("vault-2".into())
+            });
+            let v = mac.launch("2");
+            assert_eq!(v.get("k"), some("s"));
+            assert!(v.set("k", "x").is_err());
+            assert_eq!(v.get("k"), some("s"), "a failed save changes nothing");
+            assert_eq!(mac.names(), ["vault-1"]);
+            assert_eq!(mac.launch("1").get("k"), some("s"));
+        }
+    }
+
+    #[test]
+    fn the_highest_numbered_vault_is_used() {
+        let mac = Mac::default();
+        for n in [2, 10, 9] {
+            let blob = format!(r#"{{"v":1,"writer":"1","secrets":{{"k":"{n}"}}}}"#);
+            mac.put("1", &format!("vault-{n}"), &blob);
+        }
+        assert_eq!(mac.launch("1").get("k"), some("10"));
+    }
+
+    #[test]
+    fn an_unchanged_set_does_not_write() {
+        let mac = Mac::default();
+        let v = mac.launch("1");
+        v.set("k", "s").unwrap();
+        v.set("k", "s").unwrap();
+        v.delete("absent").unwrap();
+        assert_eq!(mac.with(|k| k.writes.clone()), ["vault-1"]);
+    }
+
+    #[test]
+    fn reload_reads_the_store_again() {
+        let mac = Mac::default();
+        let v = mac.launch("1");
+        v.set("k", "s").unwrap();
+        mac.launch("1").set("k", "t").unwrap();
+        assert_eq!(v.get("k"), some("s"));
         v.reload();
-        assert_eq!(v.get("k").unwrap().as_deref(), Some("changed"));
-        assert_eq!(v.get("late").unwrap().as_deref(), Some("l"));
+        assert_eq!(v.get("k"), some("t"));
     }
 
     #[test]
