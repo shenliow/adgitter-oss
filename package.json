@@ -1,6 +1,6 @@
 {
   "name": "adgitter",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "ADGitter — lightweight, cross-platform, gesture-driven Git visualization",
   "scripts": {

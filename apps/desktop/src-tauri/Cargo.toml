@@ -1,6 +1,6 @@
 [package]
 name = "adgitter"
-version = "0.1.2"
+version = "0.1.3"
 description = "ADGitter — gesture-driven visual Git client"
 authors = ["ADGitter Contributors"]
 edition.workspace = true
