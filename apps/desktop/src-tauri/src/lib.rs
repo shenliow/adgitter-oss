@@ -18,6 +18,7 @@ mod external_links;
 mod git_pat;
 mod loopback_auth;
 mod platform;
+mod secrets;
 mod themes;
 mod watch;
 

@@ -107,3 +107,8 @@ keyring = { version = "3", default-features = false, features = [
     "apple-native",
     "windows-native",
 ] }
+
+# Deleting a keychain item without reading it (and so without a macOS access
+# prompt), which `keyring` cannot do. Same version `keyring` already uses.
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3", default-features = false }
