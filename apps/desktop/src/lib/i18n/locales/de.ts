@@ -730,7 +730,9 @@ export const de: Catalog = {
   "plan.moreSeats": "Mehr als 20 Plätze nötig? Rufen Sie uns an.",
   "deviceSeat.limitTitle": "Gerätelimit erreicht",
   "deviceSeat.limitBody":
-    "Klicke auf „OK“, um dein ältestes Gerät abzumelden und dich hier anzumelden.",
+    "Dieses Konto hat sein Gerätelimit erreicht. „OK“ meldet das älteste Gerät ab und verwendet stattdessen dieses; bei „Abbrechen“ bleibt dieses Gerät abgemeldet.",
+  "deviceSeat.signedOut":
+    "Dieses Gerät wurde abgemeldet, weil dein Konto jetzt auf einem anderen Gerät verwendet wird. Melde dich erneut an, um es hier weiter zu nutzen.",
   "devices.usage": "{used} von {max} Geräten",
   "devices.thisDevice": "Dieses Gerät",
   "devices.remove": "Entfernen",

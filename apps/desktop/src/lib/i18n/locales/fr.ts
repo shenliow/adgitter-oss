@@ -730,7 +730,9 @@ export const fr: Catalog = {
   "plan.moreSeats": "Besoin de plus de 20 sièges ? Appelez-nous.",
   "deviceSeat.limitTitle": "Limite d'appareils atteinte",
   "deviceSeat.limitBody":
-    "Cliquez sur « OK » pour déconnecter votre appareil le plus ancien et vous connecter ici.",
+    "Ce compte a atteint sa limite d'appareils. « OK » déconnecte l'appareil le plus ancien et utilise celui-ci à la place ; « Annuler » laisse cet appareil déconnecté.",
+  "deviceSeat.signedOut":
+    "Cet appareil a été déconnecté, car votre compte est maintenant utilisé sur un autre appareil. Reconnectez-vous pour continuer à l'utiliser ici.",
   "devices.usage": "{used} sur {max} appareils",
   "devices.thisDevice": "Cet appareil",
   "devices.remove": "Retirer",

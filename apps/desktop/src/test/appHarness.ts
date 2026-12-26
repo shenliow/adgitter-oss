@@ -228,6 +228,9 @@ const ipc = vi.hoisted(() => ({
   tutorialDemoSimulateLog: vi.fn(),
   tutorialDemoRemove: vi.fn(),
   verifyLicense: vi.fn(),
+  renewLicense: vi.fn(),
+  cancelLoopbackAuth: vi.fn(),
+  destroyLocalCredentials: vi.fn(),
   checkFeature: vi.fn(),
   issueLicense: vi.fn(),
   getDeviceId: vi.fn(),
@@ -610,6 +613,9 @@ export function resetHarness(): void {
     features: [],
     ownedThemes: [],
   });
+  ipc.renewLicense.mockRejectedValue(new Error("offline"));
+  ipc.cancelLoopbackAuth.mockResolvedValue(undefined);
+  ipc.destroyLocalCredentials.mockResolvedValue({ tokenRemains: false });
   ipc.checkFeature.mockResolvedValue(false);
   ipc.issueLicense.mockResolvedValue({
     status: "invalid",

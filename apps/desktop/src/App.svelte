@@ -155,6 +155,8 @@
     initDeepLinks,
     restoreSession,
     refreshAccountProfile,
+    seatLostNotice,
+    dismissSeatLostNotice,
   } from './lib/auth.svelte';
   import {
     createRefreshScheduler,
@@ -3933,6 +3935,23 @@
       onDismiss={() => (trialNotice = null)}
     />
   {/if}
+  {#if seatLostNotice() && !tutorial.active}
+    <!-- Another device took this one's seat; stays until answered. -->
+    <Toast
+      message={t('deviceSeat.signedOut')}
+      kind="warning"
+      duration={0}
+      placement="bottom"
+      action={{
+        label: t('account.signIn'),
+        onClick: () => {
+          dismissSeatLostNotice();
+          void startSignIn();
+        },
+      }}
+      onDismiss={dismissSeatLostNotice}
+    />
+  {/if}
   <!-- Auto-pull's `notify` prompt lives in the toast snippet so it is
        top-centred in whichever host is mounted, exactly like a notice — and
        so it is NOT modal: no scrim, no focus trap, the app stays usable while
@@ -4469,8 +4488,8 @@
      only then does the licence call retry with `evictOldestDevice`. The server
      picks the victim (its oldest device by `last_seen`) and swaps atomically;
      nothing here names a device. Cancel/Escape/scrim decline, and the caller
-     falls back to its ordinary failure path — on startup that means the app
-     carries on from the cached licence with nothing said. -->
+     falls back to its failure path — at sign-in that ends signed out, and on
+     startup `refreshAccountProfile` signs this device out and says so. -->
 {#if seatPromptOpen()}
   <ConfirmDialog
     title={t('deviceSeat.limitTitle')}

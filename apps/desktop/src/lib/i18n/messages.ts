@@ -822,7 +822,9 @@ export const en = {
   "plan.moreSeats": "Need more than 20 seats? Contact us by phone.",
   "deviceSeat.limitTitle": "Device limit reached",
   "deviceSeat.limitBody":
-    "Click OK to sign out your oldest device and sign in here.",
+    "This account is at its device limit. OK signs out its oldest device and uses this one instead; Cancel leaves this device signed out.",
+  "deviceSeat.signedOut":
+    "This device was signed out because your account is now in use on another device. Sign in again to keep using it here.",
   // devices panel
   "devices.usage": "{used} of {max} devices",
   "devices.thisDevice": "This device",
@@ -1971,7 +1973,10 @@ const zhHant: Catalog = {
   "plan.seatsAddOn": "{seats}（可加購）",
   "plan.moreSeats": "需要 20 席以上？請來電洽詢。",
   "deviceSeat.limitTitle": "已達裝置上限",
-  "deviceSeat.limitBody": "按「確定」將登出最舊的裝置，並在此裝置登入。",
+  "deviceSeat.limitBody":
+    "此帳號的裝置數已達上限。按「確定」會登出最舊的裝置、改在這台使用；按「取消」則這台裝置維持登出。",
+  "deviceSeat.signedOut":
+    "這台裝置已登出：你的帳號正在其他裝置使用。重新登入即可在這裡繼續使用。",
   "devices.usage": "{used} / {max} 台裝置",
   "devices.thisDevice": "此裝置",
   "devices.remove": "移除",

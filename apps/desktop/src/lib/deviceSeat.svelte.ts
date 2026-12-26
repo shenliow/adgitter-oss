@@ -35,6 +35,8 @@
  * swallowed by the caller and the app carries on from its cached licence
  * exactly as before, with the cap enforced at the next ping that lands. The
  * prompt appears only when the server has actually answered "you are full".
+ * Declining it then does have a consequence: the startup ping's caller signs
+ * this device out (`refreshAccountProfile` in `auth.svelte.ts`).
  */
 import type { AdgitterError } from "./ipc";
 

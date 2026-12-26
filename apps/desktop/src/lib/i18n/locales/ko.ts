@@ -704,7 +704,9 @@ export const ko: Catalog = {
   "plan.moreSeats": "20석 이상이 필요하신가요? 전화로 문의해 주세요.",
   "deviceSeat.limitTitle": "기기 한도 도달",
   "deviceSeat.limitBody":
-    "“확인”을 클릭하면 가장 오래된 기기에서 로그아웃하고 이 기기로 로그인합니다.",
+    "이 계정은 기기 한도에 도달했습니다. “확인”을 누르면 가장 오래된 기기에서 로그아웃하고 대신 이 기기를 사용합니다. “취소”를 누르면 이 기기는 로그아웃 상태로 유지됩니다.",
+  "deviceSeat.signedOut":
+    "계정이 다른 기기에서 사용 중이므로 이 기기에서 로그아웃되었습니다. 여기에서 계속 사용하려면 다시 로그인하세요.",
   "devices.usage": "기기 {max}대 중 {used}대",
   "devices.thisDevice": "이 기기",
   "devices.remove": "제거",
