@@ -48,5 +48,15 @@ export default defineConfig(async () => ({
     // default 5s test timeout. Give the whole suite headroom rather than
     // special-casing App.test.ts.
     testTimeout: 20000,
+    // Node 25+ has its own global localStorage, undefined unless a file is
+    // given, and it hides jsdom's. The flag does not exist on Node 20.
+    poolOptions: {
+      forks: {
+        execArgv:
+          Number(process.versions.node.split('.')[0]) >= 25
+            ? ['--no-experimental-webstorage']
+            : [],
+      },
+    },
   },
 }));
