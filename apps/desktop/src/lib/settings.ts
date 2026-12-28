@@ -16,6 +16,7 @@ import {
   clampAutoPullSeconds,
   type AutoPullMode,
 } from "./autoPull";
+import type { TrialRecord } from "./trialReminders";
 import type { TutorialSettings } from "./tutorial/types";
 
 export type { TutorialSettings };
@@ -124,6 +125,8 @@ export interface Settings {
   logAnytime: LogAnytimeSettings;
   /** Guided tutorial / first-use intro progress flags. */
   tutorial: TutorialSettings;
+  /** The last free trial seen, and what was said about it. Null: none yet. */
+  trial: TrialRecord | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -163,6 +166,7 @@ export const DEFAULT_SETTINGS: Settings = {
     backgroundAutoPush: false,
   },
   tutorial: { completed: false, firstUseShown: false },
+  trial: null,
 };
 
 // --- Defensive merge -------------------------------------------------------
@@ -187,6 +191,19 @@ function strMap(v: unknown): Record<string, string> {
     if (typeof val === "string") out[k] = val;
   }
   return out;
+}
+
+function trialRecord(v: unknown): TrialRecord | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  if (typeof r.endsMs !== "number" || !Number.isFinite(r.endsMs)) return null;
+  return {
+    endsMs: r.endsMs,
+    reminded: Array.isArray(r.reminded)
+      ? r.reminded.filter((n): n is number => typeof n === "number")
+      : [],
+    endNotified: bool(r.endNotified, false),
+  };
 }
 
 /**
@@ -287,6 +304,7 @@ export function mergeSettings(raw: unknown): Settings {
       completed: bool(tu.completed, td.completed),
       firstUseShown: bool(tu.firstUseShown, td.firstUseShown),
     },
+    trial: trialRecord(r.trial),
   };
 }
 

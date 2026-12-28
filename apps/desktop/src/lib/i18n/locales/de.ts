@@ -66,6 +66,8 @@ export const de: Catalog = {
   "user.signedOut": "Nicht angemeldet",
   "user.signInUnavailable": "Anmeldung nicht verfügbar",
   "user.planCurrent": "Aktueller Plan: {plan}",
+  "user.planTrialDays": "Aktueller Plan: {plan} (Test · noch {n} Tage)",
+  "user.planTrialLastDay": "Aktueller Plan: {plan} (Test · letzter Tag)",
   "user.manageSubscription": "Abo verwalten",
   "user.manageSubscriptionTitle":
     "Öffnet im Browser: kündigen, Zahlungsmethode ändern oder Rechnungen ansehen",
@@ -701,6 +703,12 @@ export const de: Catalog = {
     "Der Test konnte nicht gestartet werden. Versuche es später erneut.",
   "trial.badge": "Test",
   "trial.buy": "{plan} kaufen",
+  "trial.activeDays": "{plan}-Test – noch {n} Tage (endet am {date}).",
+  "trial.activeLastDay": "{plan}-Test – letzter Tag (endet am {date}).",
+  "trial.expiring": "Dein {plan}-Test endet in {n} Tagen.",
+  "trial.expiringLastDay": "Dein {plan}-Test endet innerhalb von 24 Stunden.",
+  "trial.endedNotice":
+    "Dein {plan}-Test ist abgelaufen – du bist wieder im kostenlosen Plan.",
   "plan.feature": "Funktion",
   "plan.free": "Kostenlos",
   "plan.basic": "Basic",
@@ -722,7 +730,9 @@ export const de: Catalog = {
   "plan.moreSeats": "Mehr Plätze nötig? Schreiben Sie uns eine E-Mail.",
   "deviceSeat.limitTitle": "Gerätelimit erreicht",
   "deviceSeat.limitBody":
-    "Klicke auf „OK“, um dein ältestes Gerät abzumelden und dich hier anzumelden.",
+    "Dieses Konto hat sein Gerätelimit erreicht. „OK“ meldet das älteste Gerät ab und verwendet stattdessen dieses; bei „Abbrechen“ bleibt dieses Gerät abgemeldet.",
+  "deviceSeat.signedOut":
+    "Dieses Gerät wurde abgemeldet, weil dein Konto jetzt auf einem anderen Gerät verwendet wird. Melde dich erneut an, um es hier weiter zu nutzen.",
   "devices.usage": "{used} von {max} Geräten",
   "devices.thisDevice": "Dieses Gerät",
   "devices.remove": "Entfernen",

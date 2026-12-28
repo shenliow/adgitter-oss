@@ -64,6 +64,8 @@ export const ko: Catalog = {
   "user.signedOut": "로그인되지 않음",
   "user.signInUnavailable": "로그인할 수 없음",
   "user.planCurrent": "현재 플랜: {plan}",
+  "user.planTrialDays": "현재 플랜: {plan} (체험 중 · {n}일 남음)",
+  "user.planTrialLastDay": "현재 플랜: {plan} (체험 중 · 마지막 날)",
   "user.manageSubscription": "구독 관리",
   "user.manageSubscriptionTitle":
     "브라우저에서 열림: 구독 취소, 결제 수단 변경, 청구서 보기",
@@ -677,6 +679,11 @@ export const ko: Catalog = {
     "지금은 무료 체험을 시작할 수 없습니다. 잠시 후 다시 시도하세요.",
   "trial.badge": "체험 중",
   "trial.buy": "{plan} 구매",
+  "trial.activeDays": "{plan} 무료 체험 중 — {n}일 남음({date}까지).",
+  "trial.activeLastDay": "{plan} 무료 체험 중 — 마지막 날({date}까지).",
+  "trial.expiring": "{plan} 무료 체험이 {n}일 후에 끝납니다.",
+  "trial.expiringLastDay": "{plan} 무료 체험이 24시간 이내에 끝납니다.",
+  "trial.endedNotice": "{plan} 무료 체험이 끝나 무료 플랜으로 돌아왔습니다.",
   "plan.feature": "기능",
   "plan.free": "무료",
   "plan.basic": "Basic",
@@ -697,7 +704,9 @@ export const ko: Catalog = {
   "plan.moreSeats": "더 많은 좌석이 필요하신가요? 이메일로 문의해 주세요.",
   "deviceSeat.limitTitle": "기기 한도 도달",
   "deviceSeat.limitBody":
-    "“확인”을 클릭하면 가장 오래된 기기에서 로그아웃하고 이 기기로 로그인합니다.",
+    "이 계정은 기기 한도에 도달했습니다. “확인”을 누르면 가장 오래된 기기에서 로그아웃하고 대신 이 기기를 사용합니다. “취소”를 누르면 이 기기는 로그아웃 상태로 유지됩니다.",
+  "deviceSeat.signedOut":
+    "계정이 다른 기기에서 사용 중이므로 이 기기에서 로그아웃되었습니다. 여기에서 계속 사용하려면 다시 로그인하세요.",
   "devices.usage": "기기 {max}대 중 {used}대",
   "devices.thisDevice": "이 기기",
   "devices.remove": "제거",

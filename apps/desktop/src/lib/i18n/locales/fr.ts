@@ -66,6 +66,8 @@ export const fr: Catalog = {
   "user.signedOut": "Non connecté",
   "user.signInUnavailable": "Connexion indisponible",
   "user.planCurrent": "Forfait actuel : {plan}",
+  "user.planTrialDays": "Forfait actuel : {plan} (essai · {n} jours restants)",
+  "user.planTrialLastDay": "Forfait actuel : {plan} (essai · dernier jour)",
   "user.manageSubscription": "Gérer l'abonnement",
   "user.manageSubscriptionTitle":
     "S'ouvre dans le navigateur : résilier, changer de moyen de paiement ou consulter les factures",
@@ -699,6 +701,14 @@ export const fr: Catalog = {
     "Impossible de démarrer l’essai pour le moment. Réessayez plus tard.",
   "trial.badge": "Essai",
   "trial.buy": "Acheter {plan}",
+  "trial.activeDays":
+    "Essai {plan} — {n} jours restants (se termine le {date}).",
+  "trial.activeLastDay": "Essai {plan} — dernier jour (se termine le {date}).",
+  "trial.expiring": "Votre essai {plan} se termine dans {n} jours.",
+  "trial.expiringLastDay":
+    "Votre essai {plan} se termine dans moins de 24 heures.",
+  "trial.endedNotice":
+    "Votre essai {plan} est terminé — vous êtes revenu au forfait gratuit.",
   "plan.feature": "Fonctionnalité",
   "plan.free": "Gratuit",
   "plan.basic": "Basic",
@@ -720,7 +730,9 @@ export const fr: Catalog = {
   "plan.moreSeats": "Besoin de plus de sièges ? Écrivez-nous par e-mail.",
   "deviceSeat.limitTitle": "Limite d'appareils atteinte",
   "deviceSeat.limitBody":
-    "Cliquez sur « OK » pour déconnecter votre appareil le plus ancien et vous connecter ici.",
+    "Ce compte a atteint sa limite d'appareils. « OK » déconnecte l'appareil le plus ancien et utilise celui-ci à la place ; « Annuler » laisse cet appareil déconnecté.",
+  "deviceSeat.signedOut":
+    "Cet appareil a été déconnecté, car votre compte est maintenant utilisé sur un autre appareil. Reconnectez-vous pour continuer à l'utiliser ici.",
   "devices.usage": "{used} sur {max} appareils",
   "devices.thisDevice": "Cet appareil",
   "devices.remove": "Retirer",

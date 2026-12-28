@@ -61,6 +61,8 @@ export const zhHans: Catalog = {
   "user.signedOut": "尚未登录",
   "user.signInUnavailable": "目前无法登录",
   "user.planCurrent": "当前方案：{plan}",
+  "user.planTrialDays": "当前方案：{plan}（试用中 · 剩 {n} 天）",
+  "user.planTrialLastDay": "当前方案：{plan}（试用中 · 最后一天）",
   "user.manageSubscription": "管理订阅",
   "user.manageSubscriptionTitle":
     "在浏览器中打开：取消订阅、更改付款方式或查看账单",
@@ -629,6 +631,11 @@ export const zhHans: Catalog = {
   "trial.failed": "暂时无法开始试用，请稍后再试。",
   "trial.badge": "试用中",
   "trial.buy": "购买 {plan}",
+  "trial.activeDays": "{plan} 试用中，剩 {n} 天（到 {date} 结束）。",
+  "trial.activeLastDay": "{plan} 试用中，最后一天（到 {date} 结束）。",
+  "trial.expiring": "你的 {plan} 试用还剩 {n} 天。",
+  "trial.expiringLastDay": "你的 {plan} 试用将在 24 小时内结束。",
+  "trial.endedNotice": "你的 {plan} 试用已结束，已回到免费方案。",
   "plan.feature": "功能",
   "plan.free": "免费",
   "plan.basic": "Basic",
@@ -648,7 +655,10 @@ export const zhHans: Catalog = {
   "plan.seatsAddOn": "{seats}（可加购）",
   "plan.moreSeats": "需要更多席位？请发邮件咨询。",
   "deviceSeat.limitTitle": "已达设备上限",
-  "deviceSeat.limitBody": "点击“确定”将登出最早的设备，并在此设备登录。",
+  "deviceSeat.limitBody":
+    "此账号的设备数已达上限。点击“确定”会登出最早的设备，改在此设备使用；点击“取消”则此设备保持登出。",
+  "deviceSeat.signedOut":
+    "此设备已登出：你的账号正在其他设备上使用。重新登录即可在此继续使用。",
   "devices.usage": "{used} / {max} 台设备",
   "devices.thisDevice": "此设备",
   "devices.remove": "移除",

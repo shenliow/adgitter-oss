@@ -62,7 +62,11 @@ import {
 } from "./accountProfile";
 import { handleCheckoutReturn } from "./checkoutReturn.svelte";
 import { clerkPortalHost } from "./clerkHosts";
-import { withSeatEvictionPrompt } from "./deviceSeat.svelte";
+import {
+  isSeatLimitError,
+  seatPromptOpen,
+  withSeatEvictionPrompt,
+} from "./deviceSeat.svelte";
 import {
   awaitLoopbackAuth,
   cancelLoopbackAuth,
@@ -182,6 +186,19 @@ interface AuthView {
 
 let view = $state<AuthView>({ status: "signed-out" });
 
+/** A one-shot notice: this device was signed out for want of a seat. */
+let seatLost = $state(false);
+
+/** Reactive: whether to tell the user their device seat was taken. */
+export function seatLostNotice(): boolean {
+  return seatLost;
+}
+
+/** Dismiss {@link seatLostNotice}. A successful sign-in also clears it. */
+export function dismissSeatLostNotice(): void {
+  seatLost = false;
+}
+
 /**
  * Status-transition subscribers. `authState()` is enough for rendering, but the
  * lazy-sign-in checkout flow needs to *await* a transition (sign in, then
@@ -193,6 +210,7 @@ const statusListeners = new Set<(status: AuthStatus) => void>();
 
 function setView(next: AuthView): void {
   view = next;
+  if (next.status === "signed-in") seatLost = false;
   // Copy first: a listener may unsubscribe itself while we iterate.
   for (const listener of [...statusListeners]) listener(next.status);
 }
@@ -786,9 +804,12 @@ export async function restoreSession(): Promise<boolean> {
  * successful restore, it is "register the device UUID and its last-login time
  * with the server" with no second scheduler and no extra round trip. The one
  * case it surfaces anything is a full account (`DEVICE_SEAT_LIMIT`), which
- * raises the device-limit prompt; see `deviceSeat.svelte.ts`.
+ * raises the device-limit prompt; see `deviceSeat.svelte.ts`. If the user
+ * declines it, this device has no seat: it is signed out ({@link signOut}) and
+ * {@link seatLostNotice} is raised, rather than carrying on from the cached
+ * licence.
  *
- * **Offline-first: every failure is completely silent.** No
+ * **Offline-first: every other failure is completely silent.** No
  * network, a down server, or a renew the server rejects all leave the
  * existing signed-in session and its cached profile exactly as they were —
  * no error surfaced, no sign-out, no profile clear. An `invalid` result (the
@@ -812,11 +833,23 @@ export async function refreshAccountProfile(): Promise<boolean> {
     dto = await withSeatEvictionPrompt((evictOldest) =>
       renewLicense(evictOldest),
     );
-  } catch {
+  } catch (e) {
+    // A seat refusal with the prompt still open means another caller's
+    // question is on screen and this one was never asked: that caller
+    // decides. Otherwise the user declined, and the seat is not ours.
+    if (
+      isSeatLimitError(e) &&
+      !seatPromptOpen() &&
+      authState().status === "signed-in"
+    ) {
+      // `signOut` drops the view before its first await, so the notice and
+      // the signed-out state appear together.
+      const signedOut = signOut();
+      seatLost = true;
+      await signedOut;
+    }
     // Offline, server down, or a rejected renew: stay silent,
-    // leave the session and cached profile untouched. A declined device-limit
-    // prompt lands here too and is treated identically: the cached licence
-    // keeps working, and the cap is re-checked at the next ping that lands.
+    // leave the session and cached profile untouched.
     return false;
   }
   if (dto.status !== "active" && dto.status !== "grace") {

@@ -65,6 +65,8 @@ export const ja: Catalog = {
   "user.signedOut": "サインインしていません",
   "user.signInUnavailable": "サインインできません",
   "user.planCurrent": "現在のプラン：{plan}",
+  "user.planTrialDays": "現在のプラン：{plan}（無料体験中・残り {n} 日）",
+  "user.planTrialLastDay": "現在のプラン：{plan}（無料体験中・最終日）",
   "user.manageSubscription": "サブスクリプションを管理",
   "user.manageSubscriptionTitle":
     "ブラウザで開きます：解約、支払い方法の変更、請求書の確認",
@@ -694,6 +696,11 @@ export const ja: Catalog = {
     "現在、無料体験を開始できません。しばらくしてからもう一度お試しください。",
   "trial.badge": "無料体験中",
   "trial.buy": "{plan} を購入",
+  "trial.activeDays": "{plan} を無料体験中 — 残り {n} 日（{date} まで）。",
+  "trial.activeLastDay": "{plan} を無料体験中 — 最終日（{date} まで）。",
+  "trial.expiring": "{plan} の無料体験はあと {n} 日で終了します。",
+  "trial.expiringLastDay": "{plan} の無料体験は 24 時間以内に終了します。",
+  "trial.endedNotice": "{plan} の無料体験が終了し、無料プランに戻りました。",
   "plan.feature": "機能",
   "plan.free": "Free",
   "plan.basic": "Basic",
@@ -715,7 +722,9 @@ export const ja: Catalog = {
   "plan.moreSeats": "さらに席が必要な場合は、メールでご相談ください。",
   "deviceSeat.limitTitle": "デバイスの上限に達しました",
   "deviceSeat.limitBody":
-    "「OK」をクリックすると最も古いデバイスからサインアウトし、このデバイスでサインインします。",
+    "このアカウントはデバイス数の上限に達しています。「OK」を押すと最も古いデバイスをサインアウトして、代わりにこのデバイスを使います。「キャンセル」を押すと、このデバイスはサインアウトしたままになります。",
+  "deviceSeat.signedOut":
+    "お使いのアカウントが別のデバイスで使われているため、このデバイスはサインアウトされました。ここで引き続き使うには、もう一度サインインしてください。",
   "devices.usage": "{max} 台中 {used} 台のデバイス",
   "devices.thisDevice": "このデバイス",
   "devices.remove": "削除",

@@ -228,6 +228,9 @@ const ipc = vi.hoisted(() => ({
   tutorialDemoSimulateLog: vi.fn(),
   tutorialDemoRemove: vi.fn(),
   verifyLicense: vi.fn(),
+  renewLicense: vi.fn(),
+  cancelLoopbackAuth: vi.fn(),
+  destroyLocalCredentials: vi.fn(),
   checkFeature: vi.fn(),
   issueLicense: vi.fn(),
   getDeviceId: vi.fn(),
@@ -610,6 +613,9 @@ export function resetHarness(): void {
     features: [],
     ownedThemes: [],
   });
+  ipc.renewLicense.mockRejectedValue(new Error("offline"));
+  ipc.cancelLoopbackAuth.mockResolvedValue(undefined);
+  ipc.destroyLocalCredentials.mockResolvedValue({ tokenRemains: false });
   ipc.checkFeature.mockResolvedValue(false);
   ipc.issueLicense.mockResolvedValue({
     status: "invalid",
@@ -679,6 +685,7 @@ export interface SettingsOverride {
   /** Guided-tutorial flags. Default: both true (a returning user), so App
    *  tests never meet the first-launch welcome unless they ask for it. */
   tutorial?: Partial<Settings["tutorial"]>;
+  trial?: Settings["trial"];
 }
 
 export interface MountOverrides {

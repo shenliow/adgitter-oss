@@ -14,10 +14,13 @@
   import {
     getPlan,
     refreshEntitlement,
+    onTrial,
+    trialEndsMs,
     type Plan,
   } from '../lib/license.svelte';
+  import { trialDaysLeft } from '../lib/trialReminders';
+  import { trialUiAvailable } from '../lib/trialAvailable';
   import {
-    startCheckout,
     startSubscriptionPortal,
     checkoutNotice,
     inAppUpgradeTarget,
@@ -40,6 +43,7 @@
     configured = false,
     onSignIn = () => {},
     onSignOut = () => {},
+    onOpenPlans = () => {},
     onReplayTutorial,
   }: {
     locale?: string;
@@ -50,6 +54,8 @@
     configured?: boolean;
     onSignIn?: () => void;
     onSignOut?: () => void;
+    /** "Upgrade": show the in-app plan page (Settings → Plan). */
+    onOpenPlans?: () => void;
     /** "Watch the guided tour again". Absent ⇒ the item is not shown. */
     onReplayTutorial?: () => void;
   } = $props();
@@ -98,56 +104,46 @@
   // states are never confusable, since signed-out shows "Not signed in" where
   // the name goes.
   const paid = $derived(signedIn && plan !== 'free');
-  const planTitle = $derived(
-    t('user.planCurrent', { plan: t(PLAN_LABEL[plan]) }),
-  );
+  // Days left when the plan is a running free trial, else null.
+  const trialLeft = $derived.by(() => {
+    const ends = trialEndsMs();
+    return signedIn && ends !== null && onTrial() && trialUiAvailable()
+      ? trialDaysLeft(ends, Date.now())
+      : null;
+  });
+  const planTitle = $derived.by(() => {
+    const params = { plan: t(PLAN_LABEL[plan]) };
+    if (trialLeft === null) return t('user.planCurrent', params);
+    return trialLeft > 1
+      ? t('user.planTrialDays', { ...params, n: trialLeft })
+      : t('user.planTrialLastDay', params);
+  });
 
-  // ── The account button: upgrade below the top tier, manage at it ──────────
+  // ── The account button: see plans, or manage the subscription ─────────────
   //
-  // Enterprise is the top tier, so there is nothing left to sell. The button
-  // does not go inert there (it used to, and an inert control is a dead end for
-  // the one user who is definitely paying us) — it switches job and opens
-  // Polar's customer portal, where a subscriber cancels, changes their payment
-  // method and reads invoices. Enabled in both states; only the label, the
-  // tooltip and the icon change.
-  //
-  // `nextUp` is the tier an upgrade actually buys: the next one **above** the
-  // current plan, never a hardcoded tier. A single generic "Upgrade" button
-  // that charges an `advance` subscriber for `advance` again is the defect
-  // `Settings → Plan` still has (`PlanPanel.svelte` hardcodes
-  // `startCheckout('plan', 'advance')` and is not disabled at enterprise
-  // either); `nextPlanAbove` is shared from `checkoutFlow` so that panel can
-  // adopt it. `null` only at enterprise, which is exactly where the portal
-  // takes over — so the two branches are the same condition read two ways.
-  const nextUp = $derived<Plan | null>(inAppUpgradeTarget(plan));
-  const maxed = $derived(nextUp === null);
+  // "Upgrade" while there is a plan to buy in the app, or on a free trial
+  // (nothing bought yet, so there is no subscription to manage). Otherwise
+  // "Manage subscription", which opens the subscription portal.
+  const manage = $derived(!onTrial() && inAppUpgradeTarget(plan) === null);
 
-  // Whatever the last click has to say (null = nothing to say — on success the
-  // browser opening *is* the feedback, per `checkoutNotice`).
+  // What the last portal attempt has to say (null = nothing).
   let accountNotice = $state<MessageKey | null>(null);
-  // True while a checkout or a portal session — including any sign-in round
-  // trip — is in flight. `startCheckout`/`startSubscriptionPortal` never reject
-  // and never hang, and the `finally` is unconditional, so a cancelled sign-in
-  // (or a timeout, or a refusal) always releases the button rather than
-  // leaving it stuck mid-spin.
+  // True while a portal session, including any sign-in, is in flight.
   let busy = $state(false);
 
   /**
-   * Buy the next tier up, or manage the existing subscription at the top.
-   *
-   * Both paths go through the shared lazy sign-in flow, so a signed-out user
-   * still only clicks once: sign in, then the original action resumes by
-   * itself. Nothing here logs or renders the resolved URL — a portal URL
-   * carries a session token that grants billing management.
+   * Open the plan page, or the subscription portal (signing in first if
+   * needed). A portal URL is a credential: never log or render it.
    */
   async function accountAction() {
     accountNotice = null;
+    if (!manage) {
+      onOpenPlans();
+      return;
+    }
     busy = true;
     try {
-      const result = nextUp
-        ? await startCheckout('plan', nextUp)
-        : await startSubscriptionPortal();
-      accountNotice = checkoutNotice(result);
+      accountNotice = checkoutNotice(await startSubscriptionPortal());
     } finally {
       busy = false;
     }
@@ -156,7 +152,7 @@
   // ── DEV-ONLY plan switcher ────────────────────────────────────────────────
   //
   // Here rather than in Settings on purpose: the tier star, the plan label and
-  // the upgrade button's disabled state are all in this popover, so a change
+  // the account button are all in this popover, so a change
   // is visible in the same glance that made it — the shortest feedback loop
   // the app has for entitlement work.
   //
@@ -225,6 +221,10 @@
     {/if}
   </div>
 
+  {#if trialLeft !== null}
+    <p class="trial-plan">{planTitle}</p>
+  {/if}
+
   <select
     class="lang"
     aria-label={t('user.language')}
@@ -272,27 +272,19 @@ still come from the real licence. Not present in a release build."
 
   <div class="actions">
     {#if signedIn}
-      <!-- Live at every tier. Below the top one it starts a real Polar checkout
-           for the next tier up; at the top it opens Polar's customer portal,
-           enabled — the previous version went inert here, which left a paying
-           subscriber with no way to cancel or fix a card from the app at all.
-           The two states are visibly different (label, icon, tooltip) so it is
-           obvious the button now does something.
-
-           Below enterprise the title doubles as the plan tooltip for a free
-           user, who has no star to hover. `disabled` is only ever the in-flight
-           guard now, never a tier ceiling. -->
+      <!-- "Upgrade" or "Manage subscription" (see `manage`); the Upgrade title
+           is also a free user's only plan tooltip, as they have no star. -->
       <button
         class="btn"
-        class:manage={maxed}
+        class:manage
         disabled={busy}
         onclick={accountAction}
-        title={maxed ? t('user.manageSubscriptionTitle') : planTitle}
+        title={manage ? t('user.manageSubscriptionTitle') : planTitle}
         >{#if busy}{t('checkout.signingIn')}{:else}<Icon
-            name={maxed ? 'external' : 'edit'}
+            name={manage ? 'external' : 'edit'}
             size={13}
           />
-          {maxed
+          {manage
             ? t('user.manageSubscription')
             : t('user.upgrade')}{/if}</button
       >
@@ -312,10 +304,8 @@ still come from the real licence. Not present in a release build."
   </div>
 
   {#if accountNotice}
-    <!-- Only ever rendered for an outcome that needs words. A successful
-         checkout or portal session says nothing here (`checkoutNotice` returns
-         null) because the browser opening is the feedback — and the URL itself
-         must never reach the DOM, since a portal URL is a credential. -->
+    <!-- Only for a portal outcome that needs words; on success the browser
+         opening is the feedback. The URL never reaches the DOM. -->
     <p class="notice">{t(accountNotice)}</p>
   {/if}
 </div>
@@ -376,6 +366,11 @@ still come from the real licence. Not present in a release build."
     text-overflow: ellipsis;
   }
   /* Tier colours come from the `--plan-*` tokens in app.css, never inline. */
+  .trial-plan {
+    margin: 0;
+    font-size: 11px;
+    color: var(--fg-muted);
+  }
   .star {
     font-size: 18px;
     line-height: 1;
@@ -477,9 +472,7 @@ still come from the real licence. Not present in a release build."
     opacity: 0.55;
     cursor: not-allowed;
   }
-  /* Top tier: the button manages a subscription rather than selling one, so it
-     reads as the tier's own colour instead of a neutral action. The visible
-     difference from the old inert state is the point — this is now clickable. */
+  /* "Manage subscription" reads differently from "Upgrade". */
   .btn.manage {
     border: 1px solid var(--plan-enterprise);
     color: var(--plan-enterprise);

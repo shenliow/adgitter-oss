@@ -90,6 +90,8 @@ import {
   receiveDeepLink,
   restoreSession,
   refreshAccountProfile,
+  seatLostNotice,
+  dismissSeatLostNotice,
   REDIRECT_URL,
 } from "./auth.svelte";
 // The real entitlement store (its only dependency, `verifyLicense`, is mocked
@@ -177,6 +179,7 @@ beforeEach(() => {
   // The device-limit prompt is module state: a dialog left open by one case
   // would make the next case's `askToEvictOldestDevice` decline immediately.
   resetSeatPromptForTest();
+  dismissSeatLostNotice();
   void signOut();
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -1030,6 +1033,8 @@ describe("display profile from the sign-in bridge (account-profile completion)",
 // `refreshAccountProfile` is what actually asks the server (`renew_license`)
 // so a Clerk-side edit reaches a long-lived signed-in session.
 describe("refreshAccountProfile (Clerk-edit sync)", () => {
+  const SEAT_LIMIT = { code: "DEVICE_SEAT_LIMIT", message: "full" };
+
   it("is a no-op when signed out", async () => {
     await expect(refreshAccountProfile()).resolves.toBe(false);
     expect(renewLicense).not.toHaveBeenCalled();
@@ -1070,17 +1075,12 @@ describe("refreshAccountProfile (Clerk-edit sync)", () => {
     expect(renewLicense).toHaveBeenLastCalledWith(true);
   });
 
-  // Offline-first again: a declined prompt is just another silent failure. The
-  // cached licence keeps working and the cap is re-checked next time.
-  it("evicts nothing, and says nothing, when the user declines", async () => {
+  it("signs this device out, and says so, when the user declines", async () => {
     mocked(verifyLicense).mockResolvedValue(licenseDto("active", "advance"));
     await restoreSession();
     saveAccountProfile({ name: "Ada" });
-    const before = authState();
-    mocked(renewLicense).mockRejectedValueOnce({
-      code: "DEVICE_SEAT_LIMIT",
-      message: "full",
-    });
+    mocked(destroyLocalCredentials).mockClear();
+    mocked(renewLicense).mockRejectedValueOnce(SEAT_LIMIT);
 
     const pending = refreshAccountProfile();
     await vi.waitFor(() => expect(seatPromptOpen()).toBe(true));
@@ -1089,9 +1089,77 @@ describe("refreshAccountProfile (Clerk-edit sync)", () => {
     await expect(pending).resolves.toBe(false);
     expect(renewLicense).toHaveBeenCalledTimes(1);
     expect(renewLicense).not.toHaveBeenCalledWith(true);
-    expect(authState()).toBe(before);
+    expect(authState().status).toBe("signed-out");
+    expect(destroyLocalCredentials).toHaveBeenCalledTimes(1);
+    expect(loadAccountProfile()).toBeNull();
+    expect(seatLostNotice()).toBe(true);
+  });
+
+  // The startup ping and the Account panel's own refresh can overlap: the
+  // second is refused without being asked, and must not decide for the user.
+  it("leaves the decision to whoever owns an already open prompt", async () => {
+    mocked(verifyLicense).mockResolvedValue(licenseDto("active", "advance"));
+    await restoreSession();
+    mocked(destroyLocalCredentials).mockClear();
+    mocked(renewLicense)
+      .mockRejectedValueOnce(SEAT_LIMIT)
+      .mockRejectedValueOnce(SEAT_LIMIT)
+      .mockResolvedValueOnce(licenseDto("active", "advance"));
+
+    const owner = refreshAccountProfile();
+    await vi.waitFor(() => expect(seatPromptOpen()).toBe(true));
+    await expect(refreshAccountProfile()).resolves.toBe(false);
+
     expect(authState().status).toBe("signed-in");
-    expect(loadAccountProfile()).toMatchObject({ name: "Ada" });
+    expect(destroyLocalCredentials).not.toHaveBeenCalled();
+    expect(seatLostNotice()).toBe(false);
+    expect(seatPromptOpen()).toBe(true);
+
+    confirmSeatPrompt();
+    await expect(owner).resolves.toBe(true);
+    expect(authState().status).toBe("signed-in");
+    expect(seatLostNotice()).toBe(false);
+  });
+
+  it("does nothing when the view changed while the prompt was up", async () => {
+    mocked(verifyLicense).mockResolvedValue(licenseDto("active", "advance"));
+    await restoreSession();
+    mocked(renewLicense).mockRejectedValueOnce(SEAT_LIMIT);
+
+    const pending = refreshAccountProfile();
+    await vi.waitFor(() => expect(seatPromptOpen()).toBe(true));
+    await signOut();
+    mocked(destroyLocalCredentials).mockClear();
+    cancelSeatPrompt();
+
+    await expect(pending).resolves.toBe(false);
+    expect(destroyLocalCredentials).not.toHaveBeenCalled();
+    expect(seatLostNotice()).toBe(false);
+  });
+
+  /** Lose the seat: a refused ping with the prompt declined. */
+  async function loseSeat(): Promise<void> {
+    mocked(verifyLicense).mockResolvedValue(licenseDto("active", "advance"));
+    await restoreSession();
+    mocked(renewLicense).mockRejectedValueOnce(SEAT_LIMIT);
+    const pending = refreshAccountProfile();
+    await vi.waitFor(() => expect(seatPromptOpen()).toBe(true));
+    cancelSeatPrompt();
+    await pending;
+    expect(seatLostNotice()).toBe(true);
+  }
+
+  it("clears the lost-seat notice on dismiss", async () => {
+    await loseSeat();
+    dismissSeatLostNotice();
+    expect(seatLostNotice()).toBe(false);
+  });
+
+  it("clears the lost-seat notice on a successful sign-in", async () => {
+    await loseSeat();
+    handleCallback("adgitter://callback?token=jwt-1");
+    await expect(completeSignIn()).resolves.toBe(true);
+    expect(seatLostNotice()).toBe(false);
   });
 
   // The offline launch, which is the common case the prompt must never
@@ -1109,6 +1177,7 @@ describe("refreshAccountProfile (Clerk-edit sync)", () => {
       await expect(refreshAccountProfile()).resolves.toBe(false);
       expect(seatPromptOpen()).toBe(false);
       expect(authState().status).toBe("signed-in");
+      expect(seatLostNotice()).toBe(false);
     }
   });
 

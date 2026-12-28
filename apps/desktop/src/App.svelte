@@ -140,6 +140,8 @@
   import type { GraphAnimationHint } from './lib/graphAnimation';
   import {
     refreshEntitlement,
+    onTrial,
+    trialEndsMs,
     hasFeature,
     getPlan,
     entitlementReady,
@@ -153,6 +155,8 @@
     initDeepLinks,
     restoreSession,
     refreshAccountProfile,
+    seatLostNotice,
+    dismissSeatLostNotice,
   } from './lib/auth.svelte';
   import {
     createRefreshScheduler,
@@ -211,6 +215,12 @@
   import AdGate from './components/AdGate.svelte';
   import CrashConsentNotice from './components/CrashConsentNotice.svelte';
   import { adGateOpen, mayDeclineAds } from './lib/adGate';
+  import {
+    checkTrial,
+    nextTrialCheck,
+    type TrialNotice,
+  } from './lib/trialReminders';
+  import { trialUiAvailable } from './lib/trialAvailable';
   import { adsConfigured } from './lib/ads/config';
   import Welcome from './components/Welcome.svelte';
   import CloneDialog from './components/CloneDialog.svelte';
@@ -458,6 +468,45 @@
         mayDecline: canDeclineAds,
       }),
   );
+
+  // --- Free trial reminders ----------------------------------------------
+  // lib/trialReminders decides; this shows the toast, persists what was said
+  // and wakes at the next threshold. Main window only, so it is said once.
+  let settingsLoaded = $state(false);
+  let trialNotice = $state<TrialNotice | null>(null);
+  /** Bumped to look again: a timer, or the window coming back. */
+  let trialTick = $state(0);
+  $effect(() => {
+    void trialTick;
+    if (!settingsLoaded || !isMainWindow || !entitlementReady()) return;
+    const now = Date.now();
+    const next = checkTrial(settings.trial, {
+      now,
+      plan: getPlan(),
+      endsMs: trialEndsMs(),
+      quiet: !trialUiAvailable() || tutorial.active,
+    });
+    if (next.notice) trialNotice = next.notice;
+    if (next.record !== settings.trial) {
+      void persistSettings({ ...settings, trial: next.record });
+      return;
+    }
+    const wait = nextTrialCheck(next.record, now);
+    if (wait === null) return;
+    const timer = setTimeout(() => trialTick++, wait);
+    return () => clearTimeout(timer);
+  });
+  /** The pending notice while it is still true and nothing defers it. */
+  const trialMessage = $derived.by(() => {
+    if (!trialNotice || tutorial.active) return null;
+    const plan = t('plan.advance');
+    if (trialNotice.kind === 'ended')
+      return getPlan() === 'free' ? t('trial.endedNotice', { plan }) : null;
+    if (!onTrial()) return null;
+    return trialNotice.days > 1
+      ? t('trial.expiring', { plan, n: trialNotice.days })
+      : t('trial.expiringLastDay', { plan });
+  });
 
   // --- Guided tutorial -------------------------------------------------
   // The engine (lib/tutorial) decides what may run and when a step is done; App
@@ -2942,7 +2991,6 @@
     } catch (e) {
       console.error('listRecents failed', e);
     }
-    let settingsLoaded = false;
     try {
       settings = await loadSettings();
       settingsLoaded = true;
@@ -3125,6 +3173,8 @@
   }
 
   async function onFocusGained() {
+    // Timers stall while the machine sleeps.
+    trialTick++;
     if (!repoPath) return;
     // Mid-tutorial nothing prunes the demo's backups behind the script's back
     // (undo steps rely on them); the demo is thrown away afterwards anyway.
@@ -3864,6 +3914,44 @@
       onDismiss={() => (notice = null)}
     />
   {/if}
+  {#if trialMessage}
+    <!-- At the bottom, clear of errors and notices; stays until answered. -->
+    <Toast
+      message={trialMessage}
+      duration={0}
+      placement="bottom"
+      action={{
+        // Once it has ended the Plan tab sells the next tier up from Free, so
+        // the button names the tab rather than a plan it may not offer.
+        label:
+          trialNotice?.kind === 'ended'
+            ? t('ad.house.plans')
+            : t('trial.buy', { plan: t('plan.advance') }),
+        onClick: () => {
+          trialNotice = null;
+          openSettings('Plan');
+        },
+      }}
+      onDismiss={() => (trialNotice = null)}
+    />
+  {/if}
+  {#if seatLostNotice() && !tutorial.active}
+    <!-- Another device took this one's seat; stays until answered. -->
+    <Toast
+      message={t('deviceSeat.signedOut')}
+      kind="warning"
+      duration={0}
+      placement="bottom"
+      action={{
+        label: t('account.signIn'),
+        onClick: () => {
+          dismissSeatLostNotice();
+          void startSignIn();
+        },
+      }}
+      onDismiss={dismissSeatLostNotice}
+    />
+  {/if}
   <!-- Auto-pull's `notify` prompt lives in the toast snippet so it is
        top-centred in whichever host is mounted, exactly like a notice — and
        so it is NOT modal: no scrim, no focus trap, the app stays usable while
@@ -4129,7 +4217,11 @@
     <!-- Not during the tutorial: its overlay blocks the strip's buttons, and in
          a small window its steps need the room. -->
     {#if !tutorial.active}
-      <AdBanner consent={settings.adConsent} onOpenSettings={openSettings} />
+      <AdBanner
+        consent={settings.adConsent}
+        trialSeen={settings.trial !== null}
+        onOpenSettings={openSettings}
+      />
     {/if}
     <StatusBar
       branch={refs?.head.branch ?? null}
@@ -4179,6 +4271,10 @@
     configured={clerkConfigured()}
     onSignIn={startSignIn}
     onSignOut={signOut}
+    onOpenPlans={() => {
+      showUser = false;
+      openSettings('Plan');
+    }}
     onReplayTutorial={isMainWindow ? replayTutorial : undefined}
   />
 {/if}
@@ -4192,7 +4288,9 @@
     projectLogAnytime={projectLogAnytime()}
     {repoAccessToken}
     initialTab={settingsInitialTab}
-    onSave={persistSettings}
+    onSave={(next) =>
+      // The modal's copy dates from when it opened.
+      void persistSettings({ ...next, trial: settings.trial })}
     onSaveProjectSettings={persistProjectSettings}
     onClose={() => (showSettings = false)}
     onPersonalizePreview={(p) => (previewPersonalize = p)}
@@ -4394,8 +4492,8 @@
      only then does the licence call retry with `evictOldestDevice`. The server
      picks the victim (its oldest device by `last_seen`) and swaps atomically;
      nothing here names a device. Cancel/Escape/scrim decline, and the caller
-     falls back to its ordinary failure path — on startup that means the app
-     carries on from the cached licence with nothing said. -->
+     falls back to its failure path — at sign-in that ends signed out, and on
+     startup `refreshAccountProfile` signs this device out and says so. -->
 {#if seatPromptOpen()}
   <ConfirmDialog
     title={t('deviceSeat.limitTitle')}

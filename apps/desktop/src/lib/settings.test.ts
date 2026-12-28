@@ -283,3 +283,15 @@ describe("localeChosen flag", () => {
     expect(mergeSettings({ localeChosen: true }).localeChosen).toBe(true);
   });
 });
+
+describe("mergeSettings: the free-trial record", () => {
+  it("keeps a well-formed one and drops junk", () => {
+    const trial = { endsMs: 5, reminded: [3], endNotified: true };
+    expect(mergeSettings({ trial }).trial).toEqual(trial);
+    expect(
+      mergeSettings({ trial: { endsMs: 5, reminded: ["x", 1] } }).trial,
+    ).toEqual({ endsMs: 5, reminded: [1], endNotified: false });
+    for (const bad of [undefined, null, "x", {}, { endsMs: "5" }])
+      expect(mergeSettings({ trial: bad }).trial).toBeNull();
+  });
+});
