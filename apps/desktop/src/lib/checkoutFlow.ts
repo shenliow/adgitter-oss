@@ -79,8 +79,7 @@ const PAID_TIERS = ["basic", "advance", "team", "enterprise"] as const;
  * The order is free < basic < advance < team < enterprise.
  *
  * Shared so a surface cannot accidentally offer someone the tier they already
- * hold. (`PlanPanel.svelte` still hardcodes `'advance'` and therefore does
- * exactly that to an `advance` subscriber; see the note in `UserMenu.svelte`.)
+ * hold.
  */
 export function nextPlanAbove(plan: Plan): Plan | null {
   const i = PAID_TIERS.indexOf(plan as (typeof PAID_TIERS)[number]);

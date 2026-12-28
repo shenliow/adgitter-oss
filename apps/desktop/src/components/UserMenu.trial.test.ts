@@ -1,4 +1,4 @@
-/** The account popover's plan line while on a free trial. */
+/** The account popover while on a free trial. */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { mount, unmount, flushSync } from "svelte";
 
@@ -12,6 +12,7 @@ vi.mock("../lib/license.svelte", () => ({
 vi.mock("../lib/trialAvailable", () => ({ trialUiAvailable: () => true }));
 
 import UserMenu from "./UserMenu.svelte";
+import { setLocale } from "../lib/i18n/index.svelte";
 
 let host: HTMLDivElement;
 let app: ReturnType<typeof mount> | undefined;
@@ -22,11 +23,15 @@ afterEach(() => {
   app = undefined;
 });
 
-function render(ends: number | null) {
+function render(ends: number | null, onOpenPlans = () => {}) {
   lic.ends = ends;
   host = document.createElement("div");
   document.body.appendChild(host);
-  app = mount(UserMenu, { target: host, props: { status: "signed-in" } });
+  setLocale("en");
+  app = mount(UserMenu, {
+    target: host,
+    props: { status: "signed-in", onOpenPlans },
+  });
   flushSync();
   return host;
 }
@@ -37,6 +42,19 @@ describe("UserMenu free trial", () => {
     const line = "Current plan: Advance (trial · 5 days left)";
     expect(h.querySelector(".trial-plan")?.textContent).toBe(line);
     expect(h.querySelector(".star")?.getAttribute("title")).toBe(line);
+  });
+
+  // A trial user has bought nothing, so there is no subscription to manage.
+  it("reads Upgrade and opens the plan page", () => {
+    const onOpenPlans = vi.fn();
+    const h = render(Date.now() + 86_400_000, onOpenPlans);
+    const btn = h.querySelector<HTMLButtonElement>(
+      ".actions .btn:not(.ghost)",
+    )!;
+    expect(btn.textContent).toContain("Upgrade");
+    expect(btn.classList.contains("manage")).toBe(false);
+    btn.click();
+    expect(onOpenPlans).toHaveBeenCalledOnce();
   });
 
   it("adds no line for a bought plan", () => {

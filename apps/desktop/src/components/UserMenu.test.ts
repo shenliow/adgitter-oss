@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { mount, unmount, flushSync, type ComponentProps } from "svelte";
 
-// The account button now performs real work (a Polar checkout below the top
-// tier, a Polar customer-portal session at it), so the Tauri boundary is faked
+// The account button can do real work (a Polar customer-portal session), so
+// the Tauri boundary is faked
 // for the whole file. Everything above it — `checkoutFlow`, `ipc`, `auth` — is
 // the real module, so what the click tests assert is the observable behaviour:
 // which native commands ran, with what arguments, and what the popover says
@@ -241,20 +241,13 @@ describe("UserMenu plan star", () => {
   });
 });
 
-// ── The account button: upgrade below the top tier, manage at it ───────────
+// ── The account button: see plans, or manage the subscription ──────────────
 //
-// This button used to be inert at every tier, and *visibly* inert at
-// enterprise. It is now live in both states: below the top tier it starts a
-// real Polar checkout for the next tier up, and at the top it opens Polar's
-// customer portal — enabled, because an enterprise subscriber with no way to
-// cancel or replace a card is the worst-served user of the lot.
-//
-// Every test below pins the plan explicitly. A normal checkout's gitignored
-// `.env` sets `VITE_DEV_PLAN=enterprise`, so a test that let the entitlement
-// store carry whatever it happened to hold would exercise the *portal* branch
-// in one working copy and the *checkout* branch in another.
+// "Upgrade" opens the in-app plan page (`onOpenPlans`); where there is nothing
+// to buy in the app it reads "Manage subscription" and opens Polar's customer
+// portal. Every test pins the plan explicitly, because a checkout's gitignored
+// `.env` may set `VITE_DEV_PLAN`.
 
-const CHECKOUT_URL = "https://sandbox.polar.sh/checkout/co_1";
 /** A portal URL carries a `customer_session_token` — it is a credential. */
 const PORTAL_URL =
   "https://sandbox.polar.sh/org/portal?customer_session_token=tok_secret";
@@ -285,9 +278,12 @@ describe("UserMenu account button", () => {
   function argsOf(cmd: string) {
     return invoke.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1]);
   }
-  function mountOn(plan: Plan) {
+  function mountOn(
+    plan: Plan,
+    over: Partial<ComponentProps<typeof UserMenu>> = {},
+  ) {
     setPlan(plan);
-    return render({ status: "signed-in", user: { name: "Ada" } });
+    return render({ status: "signed-in", user: { name: "Ada" }, ...over });
   }
   function teardown() {
     unmount(app);
@@ -384,28 +380,17 @@ describe("UserMenu account button", () => {
 
   // ── What it does ─────────────────────────────────────────────────────────
 
-  // Not a hardcoded tier: a single generic "Upgrade" must never charge someone
-  // for the tier they already hold.
-  it("checks out the next tier ABOVE the current plan", async () => {
-    for (const [plan, expected] of [
-      ["free", "basic"],
-      ["basic", "advance"],
-    ] as const) {
+  it("opens the plan page on Upgrade, with no checkout and no portal", () => {
+    for (const plan of ["free", "basic"] as const) {
       invoke.mockReset();
-      backend((cmd) => (cmd === "create_checkout" ? CHECKOUT_URL : undefined));
-      const h = mountOn(plan);
-
+      const onOpenPlans = vi.fn();
+      const h = mountOn(plan, { onOpenPlans });
       accountBtn(h).click();
-      await vi.waitFor(() => expect(commands()).toContain("open_external_url"));
-
-      expect(argsOf("create_checkout"), plan).toEqual([
-        { kind: "plan", id: expected },
-      ]);
-      expect(argsOf("open_external_url"), plan).toEqual([
-        { url: CHECKOUT_URL },
-      ]);
-      // Never the portal below the top tier.
+      flushSync();
+      expect(onOpenPlans, plan).toHaveBeenCalledOnce();
+      expect(commands(), plan).not.toContain("create_checkout");
       expect(commands(), plan).not.toContain("create_customer_portal");
+      expect(accountBtn(h).disabled, plan).toBe(false);
       teardown();
     }
   });
@@ -418,9 +403,11 @@ describe("UserMenu account button", () => {
       backend((cmd) =>
         cmd === "create_customer_portal" ? PORTAL_URL : undefined,
       );
-      const h = mountOn(plan);
+      const onOpenPlans = vi.fn();
+      const h = mountOn(plan, { onOpenPlans });
       accountBtn(h).click();
       await vi.waitFor(() => expect(commands()).toContain("open_external_url"));
+      expect(onOpenPlans, plan).not.toHaveBeenCalled();
       expect(commands(), plan).not.toContain("create_checkout");
       expect(commands(), plan).toContain("create_customer_portal");
       teardown();
@@ -483,33 +470,6 @@ describe("UserMenu account button", () => {
   });
 
   // The guarantee that makes the busy flag safe: every ending releases it.
-  it("restores the button when the user cancels sign-in — upgrade", async () => {
-    backend((cmd) => {
-      if (cmd === "create_checkout") throw notSignedIn;
-      return undefined;
-    });
-    const h = mountOn("free");
-
-    accountBtn(h).click();
-    // Busy while the browser round trip is parked.
-    await vi.waitFor(() => expect(accountBtn(h).disabled).toBe(true));
-    await vi.waitFor(() => expect(settleCallback).not.toBeNull());
-
-    // The portal bounced back with a refusal (user cancelled / denied).
-    settleCallback!({
-      params: { error: "access_denied" },
-      timedOut: false,
-      cancelled: false,
-    });
-    settleCallback = null;
-
-    await vi.waitFor(() => expect(accountBtn(h).disabled).toBe(false));
-    expect(accountBtn(h).textContent).toContain("Upgrade");
-    expect(h.querySelector(".notice")?.textContent).toBe(
-      "Sign-in was cancelled — nothing was purchased.",
-    );
-  });
-
   it("restores the button when the user cancels sign-in — manage subscription", async () => {
     backend((cmd) => {
       if (cmd === "create_customer_portal") throw notSignedIn;
@@ -544,8 +504,8 @@ describe("UserMenu account button", () => {
 // ── DEV-ONLY plan switcher ─────────────────────────────────────────────────
 //
 // The control lives here, rather than in Settings, so a tier change is visible
-// in the same glance that made it: the star, the plan label and the upgrade
-// button's disabled state are all in this popover. These tests assert exactly
+// in the same glance that made it: the star, the plan label and the account
+// button are all in this popover. These tests assert exactly
 // that live feedback loop, plus the two things that make it safe — it is marked
 // as a development tool, and it is absent when `import.meta.env.DEV` is false.
 

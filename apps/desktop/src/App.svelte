@@ -4271,6 +4271,10 @@
     configured={clerkConfigured()}
     onSignIn={startSignIn}
     onSignOut={signOut}
+    onOpenPlans={() => {
+      showUser = false;
+      openSettings('Plan');
+    }}
     onReplayTutorial={isMainWindow ? replayTutorial : undefined}
   />
 {/if}
