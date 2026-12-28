@@ -646,7 +646,7 @@ export const zhHans: Catalog = {
   "plan.feat.seats": "团队席位",
   "plan.feat.devices": "同时登录设备",
   "plan.seatsAddOn": "{seats}（可加购）",
-  "plan.moreSeats": "需要 20 席以上？请致电咨询。",
+  "plan.moreSeats": "需要更多席位？请发邮件咨询。",
   "deviceSeat.limitTitle": "已达设备上限",
   "deviceSeat.limitBody": "点击“确定”将登出最早的设备，并在此设备登录。",
   "devices.usage": "{used} / {max} 台设备",

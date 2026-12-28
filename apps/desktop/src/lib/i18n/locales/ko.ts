@@ -694,7 +694,7 @@ export const ko: Catalog = {
   "plan.feat.seats": "팀 구성원 수",
   "plan.feat.devices": "동시 사용 기기 수",
   "plan.seatsAddOn": "{seats}(추가 구매 가능)",
-  "plan.moreSeats": "20석 이상이 필요하신가요? 전화로 문의해 주세요.",
+  "plan.moreSeats": "더 많은 좌석이 필요하신가요? 이메일로 문의해 주세요.",
   "deviceSeat.limitTitle": "기기 한도 도달",
   "deviceSeat.limitBody":
     "“확인”을 클릭하면 가장 오래된 기기에서 로그아웃하고 이 기기로 로그인합니다.",

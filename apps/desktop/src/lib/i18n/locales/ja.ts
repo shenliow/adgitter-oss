@@ -712,7 +712,7 @@ export const ja: Catalog = {
   "plan.feat.seats": "チームシート",
   "plan.feat.devices": "同時利用デバイス数",
   "plan.seatsAddOn": "{seats}（追加購入可）",
-  "plan.moreSeats": "21席以上が必要ですか？お電話でお問い合わせください。",
+  "plan.moreSeats": "さらに席が必要な場合は、メールでご相談ください。",
   "deviceSeat.limitTitle": "デバイスの上限に達しました",
   "deviceSeat.limitBody":
     "「OK」をクリックすると最も古いデバイスからサインアウトし、このデバイスでサインインします。",

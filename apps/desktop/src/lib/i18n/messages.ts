@@ -812,7 +812,7 @@ export const en = {
   "plan.feat.seats": "Team seats",
   "plan.feat.devices": "Concurrent devices",
   "plan.seatsAddOn": "{seats} (add-ons available)",
-  "plan.moreSeats": "Need more than 20 seats? Contact us by phone.",
+  "plan.moreSeats": "Need more seats? Email us.",
   "deviceSeat.limitTitle": "Device limit reached",
   "deviceSeat.limitBody":
     "Click OK to sign out your oldest device and sign in here.",
@@ -1955,7 +1955,7 @@ const zhHant: Catalog = {
   "plan.feat.seats": "團隊席次",
   "plan.feat.devices": "同時登入裝置",
   "plan.seatsAddOn": "{seats}（可加購）",
-  "plan.moreSeats": "需要 20 席以上？請來電洽詢。",
+  "plan.moreSeats": "需要更多席次？請來信洽詢。",
   "deviceSeat.limitTitle": "已達裝置上限",
   "deviceSeat.limitBody": "按「確定」將登出最舊的裝置，並在此裝置登入。",
   "devices.usage": "{used} / {max} 台裝置",

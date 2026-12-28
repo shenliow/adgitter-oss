@@ -717,7 +717,7 @@ export const fr: Catalog = {
   "plan.feat.seats": "Sièges d'équipe",
   "plan.feat.devices": "Appareils simultanés",
   "plan.seatsAddOn": "{seats} (sièges supplémentaires disponibles)",
-  "plan.moreSeats": "Besoin de plus de 20 sièges ? Appelez-nous.",
+  "plan.moreSeats": "Besoin de plus de sièges ? Écrivez-nous par e-mail.",
   "deviceSeat.limitTitle": "Limite d'appareils atteinte",
   "deviceSeat.limitBody":
     "Cliquez sur « OK » pour déconnecter votre appareil le plus ancien et vous connecter ici.",

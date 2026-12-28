@@ -697,7 +697,7 @@ export const hi: Catalog = {
   "plan.feat.seats": "टीम सीटें",
   "plan.feat.devices": "एक साथ उपयोग किए जाने वाले डिवाइस",
   "plan.seatsAddOn": "{seats} (अतिरिक्त सीटें ख़रीदी जा सकती हैं)",
-  "plan.moreSeats": "20 से अधिक सीटें चाहिए? कृपया फ़ोन करके संपर्क करें।",
+  "plan.moreSeats": "और सीटें चाहिए? कृपया ईमेल करें।",
   "deviceSeat.limitTitle": "डिवाइस सीमा पूरी हो गई",
   "deviceSeat.limitBody":
     "सबसे पुराने डिवाइस से साइन आउट करके यहाँ साइन इन करने के लिए “ठीक है” पर क्लिक करें।",

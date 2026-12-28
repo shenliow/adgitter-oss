@@ -58,8 +58,8 @@
   };
 
   // Temporary cap (Clerk's 20-member org limit): beyond 20 seats is sold by
-  // phone, so point at the website's company/contact page (it carries the
-  // number) instead of hard-coding it here.
+  // email, so point at the website's company/contact page (it carries the
+  // address) instead of hard-coding it here.
   const SITE_LANG: Record<string, string> = {
     'zh-Hant': 'zh-tw',
     'zh-Hans': 'zh-cn',

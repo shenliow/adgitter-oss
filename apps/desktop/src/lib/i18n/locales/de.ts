@@ -719,7 +719,7 @@ export const de: Catalog = {
   "plan.feat.seats": "Team-Plätze",
   "plan.feat.devices": "Gleichzeitige Geräte",
   "plan.seatsAddOn": "{seats} (Zusatzplätze erhältlich)",
-  "plan.moreSeats": "Mehr als 20 Plätze nötig? Rufen Sie uns an.",
+  "plan.moreSeats": "Mehr Plätze nötig? Schreiben Sie uns eine E-Mail.",
   "deviceSeat.limitTitle": "Gerätelimit erreicht",
   "deviceSeat.limitBody":
     "Klicke auf „OK“, um dein ältestes Gerät abzumelden und dich hier anzumelden.",
