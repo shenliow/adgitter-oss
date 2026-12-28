@@ -1785,8 +1785,7 @@ fn store_get_token(app: &AppHandle) -> Option<String> {
 
 /// Read the token from the OS keychain, or `None` when unset/unavailable.
 fn keychain_get_token() -> Option<String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).ok()?;
-    entry.get_password().ok()
+    crate::secrets::get(KEYCHAIN_ACCOUNT).ok().flatten()
 }
 
 /// Persist a verified token: keychain first, plugin-store file on any keychain
@@ -1816,8 +1815,8 @@ fn persist_token(app: &AppHandle, token: &str) {
 
 /// Store the token in the OS keychain. Errors bubble up so the caller can fall
 /// back to the plugin-store file.
-fn keychain_set_token(token: &str) -> Result<(), keyring::Error> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)?.set_password(token)
+fn keychain_set_token(token: &str) -> Result<(), String> {
+    crate::secrets::set(KEYCHAIN_ACCOUNT, token)
 }
 
 // ── Sign-out: local credential destruction (2026-08-18 decision) ────────────
@@ -1910,15 +1909,10 @@ struct AppCredentials<'a>(&'a AppHandle);
 
 impl CredentialStores for AppCredentials<'_> {
     fn delete_keychain_token(&self) -> bool {
-        let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT) else {
-            // No usable keychain backend (headless Linux/CI). Nothing of ours
-            // can be stored in one we cannot even address.
-            return true;
-        };
-        matches!(
-            entry.delete_credential(),
-            Ok(()) | Err(keyring::Error::NoEntry)
-        )
+        // No usable keychain backend (headless Linux/CI) counts as success:
+        // nothing of ours can be stored in one we cannot even address.
+        !crate::secrets::addressable(KEYCHAIN_ACCOUNT)
+            || crate::secrets::delete(KEYCHAIN_ACCOUNT).is_ok()
     }
 
     fn delete_store_token(&self) -> bool {
@@ -1934,7 +1928,9 @@ impl CredentialStores for AppCredentials<'_> {
 
     fn token_remains(&self) -> bool {
         // Uncached on purpose — see `destroy_credentials`. This is the
-        // assertion that a sign-out actually landed.
+        // assertion that a sign-out actually landed, so the secret store's
+        // in-memory copy is dropped too.
+        crate::secrets::reload();
         stored_token_uncached(self.0).is_some()
     }
 }

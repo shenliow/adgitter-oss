@@ -1,14 +1,14 @@
 //! Git HTTPS personal access tokens, kept in the OS credential store.
 //!
-//! One keychain item per repository (service `adgitter`, account
-//! `git-pat:<canonical repo path>`) plus one for the global/default token
-//! (account `git-pat:global`). The token never touches a JSON file.
+//! One entry per repository (account `git-pat:<canonical repo path>`) plus one
+//! for the global/default token (account `git-pat:global`), stored through
+//! [`crate::secrets`]. The token never touches a JSON file.
 
 use std::path::Path;
 
 use git_core::{AdgitterError, AdgitterResult};
 
-use crate::commands::KEYCHAIN_SERVICE;
+use crate::secrets;
 
 const ACCOUNT_PREFIX: &str = "git-pat:";
 const GLOBAL_KEY: &str = "global";
@@ -27,26 +27,15 @@ struct KeyringStore;
 
 impl PatStore for KeyringStore {
     fn get(&self, account: &str) -> Result<Option<String>, String> {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, account).map_err(|e| e.to_string())?;
-        match entry.get_password() {
-            Ok(p) => Ok(Some(p)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
+        secrets::get(account)
     }
 
     fn set(&self, account: &str, token: &str) -> Result<(), String> {
-        keyring::Entry::new(KEYCHAIN_SERVICE, account)
-            .and_then(|e| e.set_password(token))
-            .map_err(|e| e.to_string())
+        secrets::set(account, token)
     }
 
     fn delete(&self, account: &str) -> Result<(), String> {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, account).map_err(|e| e.to_string())?;
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
-        }
+        secrets::delete(account)
     }
 }
 
