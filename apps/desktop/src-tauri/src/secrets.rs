@@ -3,9 +3,10 @@
 //! macOS asks for the login password once **per keychain item** whenever the
 //! app binary's signature changed, so release builds on macOS keep all secrets
 //! in a single item (the "vault") that is read once per process. Everywhere
-//! else each secret is its own item: Windows limits a credential blob to 2560
-//! bytes, Linux has no per-app prompt, and a debug build is rebuilt constantly
-//! and must not take over the installed app's item.
+//! else each secret is its own item: Linux has no per-app prompt, and a debug
+//! build is rebuilt constantly and must not take over the installed app's item.
+//! Windows limits an item to 2560 bytes, so there a longer secret is split
+//! over several items (see [`split`]).
 //!
 //! Error strings never contain secret values.
 
@@ -114,7 +115,50 @@ mod store {
     }
 }
 
-#[cfg(not(all(target_os = "macos", not(debug_assertions))))]
+#[cfg(target_os = "windows")]
+mod store {
+    use super::{entry, read_item, split, write_item};
+
+    struct Items;
+
+    impl split::Backend for Items {
+        fn read(&self, account: &str) -> Result<Option<String>, String> {
+            read_item(account)
+        }
+
+        fn write(&self, account: &str, value: &str) -> Result<(), String> {
+            write_item(account, value)
+        }
+
+        fn remove(&self, account: &str) -> Result<bool, String> {
+            match entry(account)?.delete_credential() {
+                Ok(()) => Ok(true),
+                Err(keyring::Error::NoEntry) => Ok(false),
+                Err(e) => Err(e.to_string()),
+            }
+        }
+    }
+
+    static STORE: split::Store<Items> = split::Store::new(Items);
+
+    pub(crate) fn get(account: &str) -> Result<Option<String>, String> {
+        STORE.get(account)
+    }
+
+    pub(crate) fn set(account: &str, value: &str) -> Result<(), String> {
+        STORE.set(account, value)
+    }
+
+    /// Deleting a missing entry is not an error.
+    pub(crate) fn delete(account: &str) -> Result<(), String> {
+        STORE.delete(account)
+    }
+
+    /// Nothing is held in memory here: every `get` already reads the OS store.
+    pub(crate) fn reload() {}
+}
+
+#[cfg(not(any(target_os = "windows", all(target_os = "macos", not(debug_assertions)))))]
 mod store {
     use super::{entry, read_item, write_item};
 
@@ -139,6 +183,168 @@ mod store {
 }
 
 pub(crate) use store::{delete, get, reload, set};
+
+/// Compiled everywhere so it is unit tested everywhere; only used on Windows,
+/// whose credential store refuses more than 2560 bytes (1280 UTF-16 units) per
+/// item. OAuth tokens can be several times that.
+///
+/// A secret that fits is stored as it is, under its own account. A longer one
+/// is cut into parts, `<account>#<generation>.<n>`, and the account itself
+/// holds a header naming the generation and the number of parts. New parts go
+/// to the generation not in use, and the header is written last: until then the
+/// previous value is intact, so an interrupted write loses nothing.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod split {
+    use std::sync::{Mutex, MutexGuard};
+
+    pub(super) const MAX_UNITS: usize = 1280;
+    pub(super) const HEADER: &str = "adgitter-split-v1:";
+
+    pub(super) trait Backend: Send + Sync {
+        /// `Ok(None)` when there is no item.
+        fn read(&self, account: &str) -> Result<Option<String>, String>;
+        fn write(&self, account: &str, value: &str) -> Result<(), String>;
+        /// `Ok(false)` when there was no item.
+        fn remove(&self, account: &str) -> Result<bool, String>;
+    }
+
+    #[derive(Clone, Copy)]
+    struct Header {
+        generation: u8,
+        parts: usize,
+    }
+
+    impl Header {
+        fn encode(self) -> String {
+            format!("{HEADER}{}:{}", self.generation, self.parts)
+        }
+
+        /// `None` for a secret stored whole.
+        fn decode(item: &str) -> Result<Option<Header>, String> {
+            let Some(rest) = item.strip_prefix(HEADER) else {
+                return Ok(None);
+            };
+            rest.split_once(':')
+                .and_then(|(generation, parts)| {
+                    Some(Header {
+                        generation: generation.parse().ok()?,
+                        parts: parts.parse().ok()?,
+                    })
+                })
+                .map(Some)
+                .ok_or_else(|| "the stored secret is in an unreadable format".to_string())
+        }
+    }
+
+    fn part_name(account: &str, generation: u8, n: usize) -> String {
+        format!("{account}#{generation}.{n}")
+    }
+
+    /// Cut `value` into pieces of at most [`MAX_UNITS`] UTF-16 units each.
+    fn cut(value: &str) -> Vec<&str> {
+        let mut parts = Vec::new();
+        let (mut start, mut units) = (0, 0);
+        for (at, c) in value.char_indices() {
+            if units + c.len_utf16() > MAX_UNITS {
+                parts.push(&value[start..at]);
+                (start, units) = (at, 0);
+            }
+            units += c.len_utf16();
+        }
+        parts.push(&value[start..]);
+        parts
+    }
+
+    pub(super) struct Store<B: Backend> {
+        backend: B,
+        /// One secret is several items, so an access is several calls: without
+        /// this a reader could see the parts of two different values.
+        lock: Mutex<()>,
+    }
+
+    impl<B: Backend> Store<B> {
+        pub(super) const fn new(backend: B) -> Self {
+            Store {
+                backend,
+                lock: Mutex::new(()),
+            }
+        }
+
+        fn lock(&self) -> MutexGuard<'_, ()> {
+            self.lock.lock().unwrap_or_else(|e| e.into_inner())
+        }
+
+        /// Remove the parts of `generation` from number `from` on.
+        fn remove_parts(&self, account: &str, generation: u8, from: usize) -> Result<(), String> {
+            let mut n = from;
+            while self.backend.remove(&part_name(account, generation, n))? {
+                n += 1;
+            }
+            Ok(())
+        }
+
+        pub(super) fn get(&self, account: &str) -> Result<Option<String>, String> {
+            let _guard = self.lock();
+            let Some(item) = self.backend.read(account)? else {
+                return Ok(None);
+            };
+            let Some(header) = Header::decode(&item)? else {
+                return Ok(Some(item));
+            };
+            let mut value = String::new();
+            for n in 0..header.parts {
+                let part = self
+                    .backend
+                    .read(&part_name(account, header.generation, n))?
+                    .ok_or("the stored secret is incomplete")?;
+                value.push_str(&part);
+            }
+            Ok(Some(value))
+        }
+
+        pub(super) fn set(&self, account: &str, value: &str) -> Result<(), String> {
+            let _guard = self.lock();
+            // An unreadable header is about to be replaced: treat it as none.
+            let old = match self.backend.read(account)? {
+                Some(item) => Header::decode(&item).ok().flatten(),
+                None => None,
+            };
+            let parts = cut(value);
+            if parts.len() == 1 && !value.starts_with(HEADER) {
+                self.backend.write(account, value)?;
+            } else {
+                let generation = old.map_or(0, |h| u8::from(h.generation == 0));
+                for (n, part) in parts.iter().enumerate() {
+                    self.backend
+                        .write(&part_name(account, generation, n), part)?;
+                }
+                let header = Header {
+                    generation,
+                    parts: parts.len(),
+                };
+                self.backend.write(account, &header.encode())?;
+                // Left by a longer value, or by a write that was interrupted.
+                let _ = self.remove_parts(account, generation, parts.len());
+            }
+            // The new value is in place; what is left of the old one is only
+            // litter, which the next `set` or `delete` tries to remove again.
+            if let Some(old) = old {
+                let _ = self.remove_parts(account, old.generation, 0);
+            }
+            Ok(())
+        }
+
+        /// Deleting a missing secret is not an error. The parts go first: if
+        /// one cannot be removed, the header stays and this can be repeated.
+        pub(super) fn delete(&self, account: &str) -> Result<(), String> {
+            let _guard = self.lock();
+            for generation in [0, 1] {
+                self.remove_parts(account, generation, 0)?;
+            }
+            self.backend.remove(account).map(|_| ())
+        }
+    }
+}
 
 /// Compiled everywhere so it is unit tested everywhere; only used by macOS
 /// release builds.
@@ -428,6 +634,157 @@ mod vault {
             }
             gone
         }
+    }
+}
+
+#[cfg(test)]
+mod split_tests {
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    use super::split::{Backend, Store, HEADER, MAX_UNITS};
+
+    /// Refuses what Windows refuses, and any write to `fail_write`.
+    #[derive(Default)]
+    struct Windows {
+        items: Mutex<BTreeMap<String, String>>,
+        fail_write: Mutex<Option<String>>,
+    }
+
+    impl Backend for &Windows {
+        fn read(&self, account: &str) -> Result<Option<String>, String> {
+            Ok(self.items.lock().unwrap().get(account).cloned())
+        }
+
+        fn write(&self, account: &str, value: &str) -> Result<(), String> {
+            if value.encode_utf16().count() > MAX_UNITS {
+                return Err("too long".into());
+            }
+            if self.fail_write.lock().unwrap().as_deref() == Some(account) {
+                return Err("refused".into());
+            }
+            let mut items = self.items.lock().unwrap();
+            items.insert(account.into(), value.into());
+            Ok(())
+        }
+
+        fn remove(&self, account: &str) -> Result<bool, String> {
+            Ok(self.items.lock().unwrap().remove(account).is_some())
+        }
+    }
+
+    impl Windows {
+        fn names(&self) -> Vec<String> {
+            self.items.lock().unwrap().keys().cloned().collect()
+        }
+    }
+
+    /// Every character differs from its neighbours, so a lost or swapped part
+    /// cannot go unnoticed.
+    fn long(units: usize, seed: usize) -> String {
+        (0..units)
+            .map(|i| char::from(b'!' + ((i * 7 + i / MAX_UNITS + seed) % 90) as u8))
+            .collect()
+    }
+
+    #[test]
+    fn a_secret_that_fits_is_stored_as_it_is() {
+        let win = Windows::default();
+        let store = Store::new(&win);
+        let value = long(MAX_UNITS, 0);
+        store.set("a", &value).unwrap();
+        assert_eq!(win.names(), ["a"]);
+        assert_eq!(win.items.lock().unwrap()["a"], value);
+        assert_eq!(store.get("a").unwrap(), Some(value));
+        assert_eq!(store.get("b").unwrap(), None);
+    }
+
+    #[test]
+    fn a_long_secret_survives_and_leaves_nothing_when_replaced_or_deleted() {
+        let win = Windows::default();
+        let store = Store::new(&win);
+        for (seed, units) in [MAX_UNITS + 1, 6000, 3000, 20_000, 2 * MAX_UNITS, 10]
+            .into_iter()
+            .enumerate()
+        {
+            let value = long(units, seed);
+            store.set("a", &value).unwrap();
+            assert_eq!(store.get("a").unwrap(), Some(value), "{units} units");
+            let parts = units.div_ceil(MAX_UNITS);
+            let items = if parts == 1 { 1 } else { parts + 1 };
+            assert_eq!(win.names().len(), items, "{units} units: {:?}", win.names());
+        }
+        store.set("a", &long(5000, 9)).unwrap();
+        store.set("a2", "other").unwrap();
+        store.delete("a").unwrap();
+        assert_eq!(win.names(), ["a2"]);
+        assert_eq!(store.get("a").unwrap(), None);
+        store.delete("a").unwrap();
+    }
+
+    #[test]
+    fn characters_of_two_units_are_never_cut_in_half() {
+        let win = Windows::default();
+        let store = Store::new(&win);
+        let value = format!("x{}", "😀".repeat(MAX_UNITS));
+        store.set("a", &value).unwrap();
+        assert_eq!(store.get("a").unwrap(), Some(value));
+    }
+
+    #[test]
+    fn an_interrupted_write_keeps_the_previous_secret() {
+        let win = Windows::default();
+        let store = Store::new(&win);
+        let old = long(4000, 1);
+        store.set("a", &old).unwrap();
+        for refused in ["a#1.2", "a"] {
+            *win.fail_write.lock().unwrap() = Some(refused.into());
+            assert!(store.set("a", &long(6000, 2)).is_err());
+            assert_eq!(store.get("a").unwrap().as_deref(), Some(old.as_str()));
+        }
+        *win.fail_write.lock().unwrap() = None;
+        // What the interrupted writes left behind goes with the next one.
+        let new = long(3000, 3);
+        store.set("a", &new).unwrap();
+        assert_eq!(store.get("a").unwrap(), Some(new));
+        assert_eq!(win.names().len(), 4, "{:?}", win.names());
+    }
+
+    #[test]
+    fn a_secret_that_looks_like_a_header_is_not_mistaken_for_one() {
+        let win = Windows::default();
+        let store = Store::new(&win);
+        let value = format!("{HEADER}0:9");
+        store.set("a", &value).unwrap();
+        assert_eq!(store.get("a").unwrap(), Some(value));
+    }
+
+    /// The real Windows store, which refuses `value` as a single item.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_long_secret_round_trips_through_the_windows_store() {
+        let account = format!("split-test-{}", std::process::id());
+        let value = long(6000, 4);
+        assert!(super::write_item(&account, &value).is_err());
+        let stored = super::set(&account, &value);
+        let read = super::get(&account);
+        super::delete(&account).unwrap();
+        stored.unwrap();
+        assert_eq!(read.unwrap(), Some(value));
+        assert_eq!(super::get(&account).unwrap(), None);
+        assert_eq!(super::get(&format!("{account}#0.0")).unwrap(), None);
+    }
+
+    #[test]
+    fn a_missing_part_is_an_error_not_a_shorter_secret() {
+        let win = Windows::default();
+        let store = Store::new(&win);
+        store.set("a", &long(4000, 1)).unwrap();
+        (&win).remove("a#0.1").unwrap();
+        assert!(store.get("a").is_err());
+        // Signing in again replaces it.
+        store.set("a", "new").unwrap();
+        assert_eq!(store.get("a").unwrap().as_deref(), Some("new"));
     }
 }
 
